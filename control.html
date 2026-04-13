@@ -1,0 +1,865 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+<meta charset="UTF-8">
+<title>旧雨杯 · BP控制端</title>
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Noto+Sans+SC:wght@400;500;700&family=Oswald:wght@500;700&display=swap');
+*{margin:0;padding:0;box-sizing:border-box;}
+:root{
+  --p1:#e85c30;--p2:#3a8fff;--ban:#cc2020;--gold:#d4a020;--teal:#20c8a0;
+  --bg:#020810;--panel:rgba(4,12,30,0.95);--border:rgba(50,100,200,0.32);
+  --glow:rgba(80,160,255,0.55);--text:#c8deff;--muted:#4a70a0;
+  --font:'Noto Sans SC','Oswald',sans-serif;
+  --pk1:#f7a8c4;--pk2:#f4c6d8;
+  --pk-glow:rgba(247,168,196,0.55);--pk-border:rgba(244,198,216,0.45);
+  --pk-shadow:rgba(232,116,154,0.35);
+}
+html,body{width:100%;min-height:100vh;background:var(--bg);color:var(--text);font-family:var(--font);}
+
+/* 背景 */
+body::before{content:'';position:fixed;inset:0;z-index:0;
+  background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='60' height='52'%3E%3Cpolygon points='30,2 58,17 58,35 30,50 2,35 2,17' fill='none' stroke='rgba(28,65,160,0.09)' stroke-width='0.6'/%3E%3C/svg%3E");
+  background-size:60px 52px;pointer-events:none;}
+
+/* 图片边框四角（control端稍微淡一些） */
+.ctrl-frame-corner{
+  position:fixed;z-index:1;pointer-events:none;
+  width:160px;height:160px;
+  background-image:url('D:/Webiste/Bp/images2/aw.jpg');
+  background-size:cover;background-position:center 15%;
+  opacity:0.12;
+}
+#cfc-tl{top:0;left:0;
+  -webkit-mask:radial-gradient(ellipse 150px 150px at 0% 0%,rgba(0,0,0,1) 0%,rgba(0,0,0,0.4) 50%,transparent 70%);
+  mask:radial-gradient(ellipse 150px 150px at 0% 0%,rgba(0,0,0,1) 0%,rgba(0,0,0,0.4) 50%,transparent 70%);}
+#cfc-tr{top:0;right:0;transform:scaleX(-1);
+  -webkit-mask:radial-gradient(ellipse 150px 150px at 0% 0%,rgba(0,0,0,1) 0%,rgba(0,0,0,0.4) 50%,transparent 70%);
+  mask:radial-gradient(ellipse 150px 150px at 0% 0%,rgba(0,0,0,1) 0%,rgba(0,0,0,0.4) 50%,transparent 70%);}
+#cfc-bl{bottom:0;left:0;transform:scaleY(-1);
+  -webkit-mask:radial-gradient(ellipse 150px 150px at 0% 0%,rgba(0,0,0,1) 0%,rgba(0,0,0,0.4) 50%,transparent 70%);
+  mask:radial-gradient(ellipse 150px 150px at 0% 0%,rgba(0,0,0,1) 0%,rgba(0,0,0,0.4) 50%,transparent 70%);}
+#cfc-br{bottom:0;right:0;transform:scale(-1,-1);
+  -webkit-mask:radial-gradient(ellipse 150px 150px at 0% 0%,rgba(0,0,0,1) 0%,rgba(0,0,0,0.4) 50%,transparent 70%);
+  mask:radial-gradient(ellipse 150px 150px at 0% 0%,rgba(0,0,0,1) 0%,rgba(0,0,0,0.4) 50%,transparent 70%);}
+
+/* 粉色外框 */
+#ctrl-outer-border{position:fixed;inset:3px;z-index:2;pointer-events:none;
+  border:1px solid var(--pk-border);
+  box-shadow:0 0 14px var(--pk-shadow),0 0 32px rgba(232,116,154,0.08);}
+.ctrl-pk-corner{position:fixed;z-index:3;pointer-events:none;width:16px;height:16px;}
+.ctrl-pk-corner.tl{top:3px;left:3px;border-top:2px solid var(--pk1);border-left:2px solid var(--pk1);box-shadow:0 0 8px var(--pk-glow);}
+.ctrl-pk-corner.tr{top:3px;right:3px;border-top:2px solid var(--pk1);border-right:2px solid var(--pk1);box-shadow:0 0 8px var(--pk-glow);}
+.ctrl-pk-corner.bl{bottom:3px;left:3px;border-bottom:2px solid var(--pk1);border-left:2px solid var(--pk1);box-shadow:0 0 8px var(--pk-glow);}
+.ctrl-pk-corner.br{bottom:3px;right:3px;border-bottom:2px solid var(--pk1);border-right:2px solid var(--pk1);box-shadow:0 0 8px var(--pk-glow);}
+.ctrl-pk-edge-h{position:fixed;z-index:3;pointer-events:none;left:60px;right:60px;height:1px;
+  background:linear-gradient(90deg,transparent,var(--pk1) 20%,var(--pk2) 50%,var(--pk1) 80%,transparent);
+  box-shadow:0 0 6px var(--pk-glow),0 0 14px var(--pk-shadow);}
+.ctrl-pk-edge-h.top{top:3px;}.ctrl-pk-edge-h.bottom{bottom:3px;}
+
+/* 主内容 */
+#ctrl-app{
+  position:relative;z-index:10;
+  max-width:1200px;margin:0 auto;padding:16px;
+  display:flex;flex-direction:column;gap:10px;
+}
+
+/* Header */
+#ctrl-header{
+  display:flex;align-items:center;justify-content:space-between;
+  background:var(--panel);border:1px solid var(--pk-border);border-radius:4px;
+  padding:10px 18px;position:relative;overflow:hidden;
+}
+#ctrl-header::before{content:'';position:absolute;inset:0;
+  background:linear-gradient(90deg,transparent,rgba(247,168,196,0.04) 50%,transparent);}
+#ctrl-header::after{content:'';position:absolute;bottom:0;left:0;right:0;height:1px;
+  background:linear-gradient(90deg,transparent,var(--pk-border) 30%,rgba(80,160,255,0.5) 50%,var(--pk-border) 70%,transparent);}
+#ctrl-title{font-size:16px;font-weight:700;letter-spacing:4px;color:var(--pk1);}
+#ctrl-badge{font-size:10px;padding:3px 12px;border-radius:2px;
+  border:1px solid var(--pk-border);color:var(--pk1);background:rgba(247,168,196,0.08);letter-spacing:2px;}
+#sync-ok{font-size:10px;padding:3px 12px;border-radius:2px;
+  border:1px solid var(--teal);color:var(--teal);background:rgba(30,200,150,0.08);letter-spacing:2px;}
+
+/* 模式切换栏 */
+#mode-toggle-bar{
+  display:flex;align-items:center;gap:12px;
+  padding:8px 14px;
+  background:rgba(4,12,30,0.8);
+  border:1px solid var(--border);border-radius:4px;
+  position:relative;z-index:10;
+}
+#mode-badge{
+  font-size:10px;font-weight:700;letter-spacing:3px;
+  color:#ff9999;flex-shrink:0;
+  padding:3px 10px;border-radius:2px;
+  background:rgba(180,20,20,0.15);
+  border:1px solid rgba(200,30,30,0.3);
+}
+#mode-btns{display:flex;gap:6px;flex:1;}
+.mode-btn{
+  flex:1;padding:7px 12px;border-radius:3px;
+  font-family:var(--font);font-size:11px;font-weight:700;letter-spacing:2px;
+  cursor:pointer;transition:all 0.22s;
+  border:1px solid rgba(50,100,200,0.25);
+  background:rgba(10,20,50,0.4);color:var(--muted);
+}
+.mode-btn:hover{color:var(--text);border-color:rgba(100,160,255,0.4);}
+.mode-btn.m-active{
+  background:rgba(58,143,255,0.15);
+  border-color:rgba(58,143,255,0.55);
+  color:var(--p2);
+  box-shadow:0 0 10px rgba(58,143,255,0.2);
+}
+#mode-btn-ban-pick.m-active{
+  background:rgba(200,30,30,0.18);
+  border-color:rgba(220,50,50,0.55);
+  color:#ff9999;
+  box-shadow:0 0 10px rgba(200,30,30,0.2);
+}
+
+/* 倒计时 */
+#timer-box{display:flex;align-items:center;gap:10px;padding:3px 0;}
+.timer-dur-btns{display:flex;gap:4px;}
+.timer-dur-btn{
+  padding:3px 8px;border-radius:2px;font-family:var(--font);font-size:10px;font-weight:700;
+  letter-spacing:1px;cursor:pointer;
+  background:rgba(10,20,50,0.4);color:var(--muted);
+  border:1px solid rgba(40,80,160,0.28);transition:all 0.15s;
+}
+.timer-dur-btn:hover{color:var(--text);border-color:rgba(100,160,255,0.4);}
+.timer-dur-btn.t-active{background:rgba(58,143,255,0.15);border-color:rgba(58,143,255,0.5);color:var(--p2);}
+.g-card{user-select:none;}
+
+/* 玩家名称 */
+#player-names{display:grid;grid-template-columns:1fr 1fr;gap:10px;}
+.name-block{background:var(--panel);border:1px solid var(--border);border-radius:4px;padding:10px 14px;display:flex;flex-direction:column;gap:5px;}
+.name-block label{font-size:9px;letter-spacing:3px;color:var(--muted);}
+.name-input{background:rgba(4,12,36,0.9);border:1px solid var(--border);border-radius:2px;
+  color:var(--text);font-family:var(--font);font-size:13px;font-weight:700;padding:5px 10px;outline:none;letter-spacing:2px;width:100%;}
+.name-input:focus{border-color:var(--pk1);}
+.name-sub-input{background:rgba(4,12,36,0.9);border:1px solid rgba(40,80,160,0.2);border-radius:2px;
+  color:var(--muted);font-family:var(--font);font-size:11px;padding:4px 10px;outline:none;width:100%;}
+
+/* 主网格 */
+#main-grid{display:grid;grid-template-columns:220px 1fr;gap:10px;}
+
+/* BP状态 */
+#bp-status{background:var(--panel);border:1px solid var(--border);border-radius:4px;padding:12px;display:flex;flex-direction:column;gap:8px;}
+.bp-sec-label{font-size:9px;letter-spacing:3px;color:var(--muted);text-transform:uppercase;
+  padding-bottom:4px;border-bottom:1px solid rgba(40,80,160,0.18);}
+.seq-list{display:flex;flex-direction:column;gap:3px;}
+.seq-item{display:flex;align-items:center;gap:7px;padding:4px 8px;border-radius:2px;font-size:11px;border:1px solid transparent;transition:all 0.2s;}
+.seq-item.s-done{opacity:0.3;}
+.seq-item.s-current{background:rgba(247,168,196,0.08);border-color:var(--pk1);animation:seqpulse 1.4s ease-in-out infinite;}
+@keyframes seqpulse{0%,100%{background:rgba(247,168,196,0.05);}50%{background:rgba(247,168,196,0.14);}}
+.seq-item.s-ban{border-left:2px solid var(--ban)!important;}
+.seq-item.s-pick{border-left:2px solid var(--gold)!important;}
+.seq-ph-icon{width:30px;font-size:9px;letter-spacing:1px;text-align:center;padding:1px 3px;border-radius:1px;flex-shrink:0;}
+.icon-ban{background:rgba(200,30,30,0.18);color:var(--ban);}
+.icon-pick{background:rgba(212,160,32,0.14);color:var(--gold);}
+.seq-pname{font-size:11px;font-weight:700;letter-spacing:1px;}
+.seq-done-mark{margin-left:auto;color:var(--teal);font-size:10px;}
+.bp-action-box{background:rgba(3,8,24,0.85);border:1px solid var(--pk-border);border-radius:3px;padding:10px;display:flex;flex-direction:column;gap:7px;}
+.action-lbl{font-size:9px;letter-spacing:2px;color:var(--pk1);}
+.action-sel{font-size:15px;font-weight:700;color:var(--gold);letter-spacing:2px;min-height:22px;}
+
+/* Buttons */
+.btn{padding:6px 14px;border-radius:2px;font-family:var(--font);font-size:11px;font-weight:700;
+  letter-spacing:2px;cursor:pointer;border:1px solid;transition:all 0.15s;text-transform:uppercase;}
+.btn-primary{background:rgba(80,160,255,0.18);color:var(--glow);border-color:var(--glow);}
+.btn-primary:hover:not(:disabled){background:rgba(80,160,255,0.32);}
+.btn-primary:disabled{opacity:0.3;cursor:not-allowed;}
+.btn-danger{background:rgba(200,30,30,0.14);color:#e06060;border-color:rgba(200,30,30,0.35);}
+.btn-danger:hover{background:rgba(200,30,30,0.26);}
+.btn-ghost{background:transparent;color:var(--muted);border-color:rgba(50,90,180,0.28);}
+.btn-ghost:hover{color:var(--text);border-color:var(--muted);}
+.btn-teal{background:rgba(30,200,150,0.14);color:var(--teal);border-color:var(--teal);}
+.btn-teal:hover{background:rgba(30,200,150,0.26);}
+.btn-row{display:flex;gap:5px;flex-wrap:wrap;}
+
+/* 比分 */
+#score-row{display:grid;grid-template-columns:1fr 1fr;gap:8px;}
+.score-ctrl{background:var(--panel);border:1px solid var(--border);border-radius:4px;
+  padding:8px 12px;display:flex;align-items:center;gap:8px;}
+.score-ctrl-label{font-size:9px;letter-spacing:2px;color:var(--muted);flex:1;}
+.score-ctrl-num{font-family:'Oswald',sans-serif;font-size:30px;font-weight:700;}
+.sc-p1{color:var(--p1);}.sc-p2{color:var(--p2);}
+.score-btns{display:flex;flex-direction:column;gap:3px;}
+.score-btn{width:26px;height:20px;background:rgba(40,80,180,0.18);border:1px solid var(--border);
+  border-radius:2px;color:var(--text);cursor:pointer;font-size:13px;font-family:var(--font);}
+.score-btn:hover{background:rgba(247,168,196,0.15);border-color:var(--pk1);}
+
+/* 角色选择 */
+#char-panel{background:var(--panel);border:1px solid var(--border);border-radius:4px;padding:12px;display:flex;flex-direction:column;gap:8px;}
+#char-filter-row{display:flex;gap:5px;flex-wrap:wrap;align-items:center;}
+.el-btn{padding:3px 9px;border-radius:2px;cursor:pointer;font-size:9px;letter-spacing:2px;
+  background:transparent;color:var(--muted);border:1px solid rgba(40,80,160,0.28);
+  font-family:var(--font);transition:all 0.15s;}
+.el-btn.active,.el-btn:hover{color:var(--pk1);border-color:var(--pk1);background:rgba(247,168,196,0.08);}
+#char-search{flex:1;max-width:200px;background:rgba(4,12,36,0.9);border:1px solid var(--border);
+  border-radius:2px;color:var(--text);font-family:var(--font);font-size:11px;padding:4px 10px;outline:none;}
+#char-search:focus{border-color:var(--pk1);}
+#char-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(80px,1fr));
+  gap:5px;overflow-y:auto;max-height:460px;
+  scrollbar-width:thin;scrollbar-color:rgba(247,168,196,0.2) transparent;}
+.g-card{background:rgba(4,10,30,0.9);border:1px solid rgba(25,55,130,0.35);
+  border-radius:3px;padding:5px;cursor:pointer;
+  display:flex;flex-direction:column;align-items:center;gap:3px;
+  transition:all 0.12s;position:relative;overflow:hidden;}
+.g-card:hover:not(.g-na){border-color:var(--pk1);background:rgba(247,168,196,0.06);}
+.g-card.g-sel{border-color:var(--gold);background:rgba(212,160,32,0.1);}
+.g-card.g-na{opacity:0.2;cursor:not-allowed;}
+.g-card.g-na::after{content:'';position:absolute;inset:0;
+  background:repeating-linear-gradient(45deg,transparent,transparent 5px,rgba(0,0,0,0.25) 5px,rgba(0,0,0,0.25) 7px);}
+.g-avatar{width:64px;height:64px;border-radius:3px;background:rgba(4,12,36,0.9);overflow:hidden;}
+.g-avatar img{width:100%;height:100%;object-fit:cover;object-position:top center;}
+.g-name{font-size:10px;font-weight:700;letter-spacing:1px;text-align:center;color:var(--text);}
+.g-el{font-size:8px;letter-spacing:1px;text-align:center;}
+.el-Fusion{color:#ff7040;}.el-Glacio{color:#60c8ff;}.el-Electro{color:#b070ff;}
+.el-Aero{color:#40d890;}.el-Spectro{color:#ffe040;}.el-Havoc{color:#d060d0;}
+
+/* 角色提示卡 */
+#char-tooltip{
+  position:fixed;z-index:9998;
+  background:rgba(2,6,24,0.97);
+  border:1px solid var(--pk-border);
+  border-radius:4px;padding:10px 14px;
+  min-width:168px;pointer-events:none;
+  opacity:0;transition:opacity 0.12s;
+  box-shadow:0 4px 24px var(--pk-shadow),0 0 12px rgba(247,168,196,0.12);
+}
+#char-tooltip.show{opacity:1;}
+.tt-name{font-size:12px;font-weight:700;letter-spacing:2px;color:var(--text);margin-bottom:4px;}
+.tt-el{font-size:9px;letter-spacing:2px;margin-bottom:6px;padding-bottom:5px;border-bottom:1px solid rgba(40,80,160,0.25);}
+.tt-row{display:flex;align-items:flex-start;gap:6px;margin-bottom:3px;}
+.tt-label{font-size:8px;letter-spacing:1px;color:var(--muted);width:28px;flex-shrink:0;padding-top:1px;}
+.tt-val{font-size:10px;font-weight:700;color:var(--text);}
+.tt-syn{display:flex;gap:4px;flex-wrap:wrap;}
+.tt-syn-tag{font-size:9px;padding:1px 6px;border-radius:2px;
+  background:rgba(247,168,196,0.1);border:1px solid rgba(247,168,196,0.22);
+  color:var(--pk1);letter-spacing:1px;}
+
+/* 全息控制 */
+#holo-ctrl{background:var(--panel);border:1px solid rgba(30,200,150,0.28);border-radius:4px;padding:12px 16px;display:flex;flex-direction:column;gap:8px;}
+#holo-ctrl-title{font-size:9px;letter-spacing:4px;color:var(--teal);border-bottom:1px solid rgba(30,200,150,0.18);padding-bottom:4px;}
+#holo-enemies-edit{display:grid;grid-template-columns:repeat(3,1fr);gap:5px;}
+.holo-input-row{display:flex;align-items:center;gap:5px;}
+.holo-idx{font-size:10px;color:var(--teal);width:14px;flex-shrink:0;}
+.holo-name-input{flex:1;background:rgba(4,12,36,0.9);border:1px solid rgba(30,200,150,0.22);
+  border-radius:2px;color:var(--text);font-family:var(--font);font-size:11px;padding:4px 8px;outline:none;}
+.holo-name-input:focus{border-color:var(--teal);}
+#holo-score-ctrl{display:flex;align-items:center;gap:10px;}
+#holo-score-val{font-family:'Oswald',sans-serif;font-size:26px;font-weight:700;color:var(--teal);}
+
+/* Toast */
+#toast{position:fixed;top:18px;left:50%;transform:translateX(-50%);
+  background:var(--pk1);color:#2a0a18;
+  padding:6px 20px;border-radius:2px;font-size:12px;font-weight:700;letter-spacing:2px;
+  z-index:9999;opacity:0;transition:opacity 0.25s;pointer-events:none;white-space:nowrap;}
+#toast.show{opacity:1;}
+</style>
+<script src="./mqtt.min.js"></script>
+<script src="./sync-config.js"></script>
+<script>
+(function(){
+  const ch=window.SYNC_CHANNEL;
+  if(!ch||ch.includes('填入'))return;
+  const client=mqtt.connect('wss://broker.emqx.io:8084/mqtt',{
+    clientId:'wuwa_ctrl_'+(Math.random()*1e9|0).toString(36),
+    reconnectPeriod:3000,connectTimeout:10000,clean:true
+  });
+  let _mine='';
+  client.on('connect',()=>{
+    client.subscribe(ch);
+    const badge=document.getElementById('sync-ok');
+    if(badge){badge.textContent='● 远程同步已连接';badge.style.borderColor='#20c8a0';badge.style.color='#20c8a0';}
+    console.log('%c✓ 实时同步已连接 · 频道:'+ch,'color:#20c8a0;font-weight:700');
+  });
+  client.on('message',(t,msg)=>{
+    const j=msg.toString();
+    if(j===_mine)return;
+    if(j!==localStorage.getItem('wuwa_bp_state')){
+      localStorage.setItem('wuwa_bp_state',j);
+      window.dispatchEvent(new StorageEvent('storage',{key:'wuwa_bp_state'}));
+    }
+  });
+  client.on('error',e=>console.warn('同步错误',e));
+  window._syncPush=obj=>{
+    const j=JSON.stringify(obj);_mine=j;
+    if(client.connected)client.publish(ch,j,{qos:1,retain:true});
+  };
+})();
+</script>
+</head>
+<body>
+
+<!-- 图片边框四角 -->
+<div class="ctrl-frame-corner" id="cfc-tl"></div>
+<div class="ctrl-frame-corner" id="cfc-tr"></div>
+<div class="ctrl-frame-corner" id="cfc-bl"></div>
+<div class="ctrl-frame-corner" id="cfc-br"></div>
+<div id="ctrl-outer-border"></div>
+<div class="ctrl-pk-corner tl"></div><div class="ctrl-pk-corner tr"></div>
+<div class="ctrl-pk-corner bl"></div><div class="ctrl-pk-corner br"></div>
+<div class="ctrl-pk-edge-h top"></div><div class="ctrl-pk-edge-h bottom"></div>
+
+<div id="ctrl-app">
+  <div id="ctrl-header">
+    <div id="ctrl-title">旧雨杯 · BP 控制端</div>
+    <div id="ctrl-badge">操作界面 · 观众不可见</div>
+    <div id="sync-ok">● 实时同步中</div>
+  </div>
+
+  <!-- 模式切换 -->
+  <div id="mode-toggle-bar">
+    <div id="mode-badge">16强 · BAN/PICK</div>
+    <div id="mode-btns">
+      <button id="mode-btn-ban-pick" class="mode-btn m-active" onclick="setMode('ban_pick')">
+        ⚔ 16强淘汰赛 · BAN/PICK
+      </button>
+      <button id="mode-btn-pick-only" class="mode-btn" onclick="setMode('pick_only')">
+        ◈ 24进16 · 仅选角色
+      </button>
+    </div>
+  </div>
+
+  <div id="player-names">
+    <div class="name-block">
+      <label>P1 玩家名称</label>
+      <input class="name-input" id="p1-name-input" value="玩家一" placeholder="玩家一名称" oninput="syncNames()">
+      <input class="name-sub-input" id="p1-sub-input" value="旧雨杯参赛选手" placeholder="副标题" oninput="syncNames()">
+    </div>
+    <div class="name-block">
+      <label>P2 玩家名称</label>
+      <input class="name-input" id="p2-name-input" value="玩家二" placeholder="玩家二名称" oninput="syncNames()">
+      <input class="name-sub-input" id="p2-sub-input" value="旧雨杯参赛选手" placeholder="副标题" oninput="syncNames()">
+    </div>
+  </div>
+
+  <div id="main-grid">
+    <div id="bp-status">
+      <div class="bp-sec-label">BP 进度</div>
+      <div class="seq-list" id="seq-list"></div>
+      <div class="bp-sec-label" style="margin-top:4px;">当前操作</div>
+      <div class="bp-action-box">
+        <div class="action-lbl" id="action-label">玩家一 · 禁用阶段</div>
+        <div class="action-sel" id="action-selected">— 请在右侧选择角色 —</div>
+        <div id="timer-box">
+          <svg id="timer-ring-ctrl" width="52" height="52" viewBox="0 0 52 52">
+            <circle cx="26" cy="26" r="21" fill="none" stroke="rgba(40,80,160,0.14)" stroke-width="3"/>
+            <circle id="timer-arc-ctrl" cx="26" cy="26" r="21" fill="none"
+              stroke="#3a8fff" stroke-width="3" stroke-linecap="round"
+              stroke-dasharray="131.9" stroke-dashoffset="0"
+              transform="rotate(-90,26,26)"/>
+            <text id="timer-num-ctrl" x="26" y="31" text-anchor="middle"
+              fill="rgba(100,140,200,0.4)" font-family="Oswald,sans-serif" font-size="14" font-weight="700">—</text>
+          </svg>
+          <div style="flex:1">
+            <div class="action-lbl" style="margin-bottom:4px;">思考时限 <span id="timer-kb-hint" style="color:rgba(80,120,180,0.45);font-size:8px;letter-spacing:1px;">Enter确认 · Esc取消</span></div>
+            <div class="timer-dur-btns" id="timer-dur-btns">
+              <button class="timer-dur-btn" data-dur="30" onclick="setTimerDur(30)">30s</button>
+              <button class="timer-dur-btn t-active" data-dur="60" onclick="setTimerDur(60)">60s</button>
+              <button class="timer-dur-btn" data-dur="90" onclick="setTimerDur(90)">90s</button>
+              <button class="timer-dur-btn" data-dur="0" onclick="setTimerDur(0)">∞</button>
+            </div>
+          </div>
+        </div>
+        <div class="btn-row">
+          <button class="btn btn-primary" id="confirm-btn" onclick="confirmAction()" disabled>确 认</button>
+          <button class="btn btn-teal" id="random-btn" onclick="randomPick()">随 机</button>
+          <button class="btn btn-ghost" onclick="resetBP()">重 置 BP</button>
+        </div>
+      </div>
+      <div class="bp-sec-label" style="margin-top:4px;">比分调整</div>
+      <div id="score-row">
+        <div class="score-ctrl">
+          <div><div class="score-ctrl-label">玩家一</div><div class="score-ctrl-num sc-p1" id="sc1">0</div></div>
+          <div class="score-btns">
+            <button class="score-btn" onclick="adjScore(1,1)">＋</button>
+            <button class="score-btn" onclick="adjScore(1,-1)">－</button>
+          </div>
+        </div>
+        <div class="score-ctrl">
+          <div><div class="score-ctrl-label">玩家二</div><div class="score-ctrl-num sc-p2" id="sc2">0</div></div>
+          <div class="score-btns">
+            <button class="score-btn" onclick="adjScore(2,1)">＋</button>
+            <button class="score-btn" onclick="adjScore(2,-1)">－</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div id="char-panel">
+      <div class="bp-sec-label">选择角色</div>
+      <div id="char-filter-row">
+        <div id="filter-btns"></div>
+        <input id="char-search" placeholder="搜索角色..." oninput="filterGrid()">
+      </div>
+      <div id="char-grid"></div>
+    </div>
+  </div>
+
+  <div id="holo-ctrl">
+    <div id="holo-ctrl-title">全息战略 · 挑战控制</div>
+    <div id="holo-enemies-edit"></div>
+    <div id="holo-score-ctrl">
+      <span style="font-size:9px;letter-spacing:2px;color:var(--teal)">当前积分</span>
+      <span id="holo-score-val">0</span>
+      <div class="btn-row">
+        <button class="btn btn-teal" onclick="saveHolo()">保存配置</button>
+        <button class="btn btn-primary" onclick="defeatEnemy()">击 败 怪 物 +1</button>
+        <button class="btn btn-danger" onclick="challengerDied()">角色阵亡 清零</button>
+        <button class="btn btn-ghost" onclick="resetHolo()">重置挑战</button>
+      </div>
+    </div>
+  </div>
+</div>
+<div id="char-tooltip">
+  <div class="tt-name" id="tt-name"></div>
+  <div class="tt-el" id="tt-el"></div>
+  <div class="tt-row"><span class="tt-label">定位</span><span class="tt-val" id="tt-role">—</span></div>
+  <div class="tt-row"><span class="tt-label">搭档</span><div class="tt-syn" id="tt-syn"></div></div>
+</div>
+<div id="toast"></div>
+
+<script>
+const CHARS=[
+  {name:'今汐',el:'Spectro',img:'./images/jx.jpg'},
+  {name:'珂莱塔',el:'Glacio',img:'./images/klt.jpg'},
+  {name:'椿',el:'Havoc',img:'./images/c.jpg'},
+  {name:'漂泊者·衍射',el:'Spectro',img:'./images/manys.jpg'},
+  {name:'漂泊者·湮灭',el:'Havoc',img:'./images/manym.jpg'},
+  {name:'吟霖',el:'Electro',img:'./images/ys.jpg'},
+  {name:'维里奈',el:'Spectro',img:'./images/wln.jpg'},
+  {name:'相里要',el:'Electro',img:'./images/xly.jpg'},
+  {name:'长离',el:'Fusion',img:'./images/cl.jpg'},
+  {name:'布兰特',el:'Fusion',img:'./images/blt.jpg'},
+  {name:'折枝',el:'Glacio',img:'./images/zz.jpg'},
+  {name:'卡卡罗',el:'Electro',img:'./images/kkl.jpg'},
+  {name:'凌阳',el:'Glacio',img:'./images/ly.jpg'},
+  {name:'安可',el:'Fusion',img:'./images/ak.jpg'},
+  {name:'守岸人',el:'Spectro',img:'./images/sar.jpg'},
+  {name:'菲比',el:'Spectro',img:'./images/fb.jpg'},
+  {name:'忌炎',el:'Aero',img:'./images/jy.jpg'},
+  {name:'坎特蕾拉',el:'Havoc',img:'./images/ll.jpg'},
+  {name:'赞妮',el:'Spectro',img:'./images/zn.jpg'},
+  {name:'夏空',el:'Aero',img:'./images/xk.jpg'},
+  {name:'卡提希娅',el:'Aero',img:'./images/kt.jpg'},
+  {name:'露帕',el:'Fusion',img:'./images/lp.jpg'},
+  {name:'琳奈',el:'Spectro',img:'./images/ln.jpg'},
+  {name:'莫宁',el:'Fusion',img:'./images/mn.jpg'},
+  {name:'爱弥斯',el:'Fusion',img:'./images/am.jpg'},
+  {name:'陆·赫斯',el:'Spectro',img:'./images/lh.jpg'},
+  {name:'西格莉卡',el:'Aero',img:'./images/SG.jpg'},
+  {name:'洛可可',el:'Havoc',img:'./images/lkk.jpg'},
+  {name:'奥古斯塔',el:'Electro',img:'./images/ag.jpg'},
+  {name:'尤诺',el:'Glacio',img:'./images/yn.jpg'},
+  {name:'仇远',el:'Aero',img:'./images/cy.jpg'},
+  {name:'弗洛洛',el:'Havoc',img:'./images/fll.jpg'},
+  {name:'千咲',el:'Havoc',img:'./images/qx.jpg'},
+  {name:'秧秧',el:'Aero',img:'./images/yy.jpg'},
+  {name:'白芷',el:'Glacio',img:'./images/bz.jpg'},
+  {name:'炽霞',el:'Fusion',img:'./images/cx.jpg'},
+  {name:'散华',el:'Glacio',img:'./images/sh.jpg'},
+  {name:'釉瑚',el:'Glacio',img:'./images/yh.jpg'},
+  {name:'丹瑾',el:'Havoc',img:'./images/dj.jpg'},
+  {name:'莫特斐',el:'Fusion',img:'./images/mtf.jpg'},
+  {name:'渊武',el:'Electro',img:'./images/yw.jpg'},
+  {name:'秋水',el:'Aero',img:'./images/qs.jpg'},
+  {name:'桃祈',el:'Havoc',img:'./images/tq.jpg'},
+  {name:'灯灯',el:'Electro',img:'./images/dd.jpg'},
+  {name:'卜灵',el:'Electro',img:'./images/bl.jpg'},
+  {name:'鉴心',el:'Aero',img:'./images/jx1.jpg'},
+];
+const EL_ZH={Fusion:'热熔',Glacio:'冷凝',Electro:'导电',Aero:'气动',Spectro:'衍射',Havoc:'湮灭'};
+const CHAR_TIPS={
+  '今汐':{role:'主C',synergy:['维里奈','吟霖']},
+  '珂莱塔':{role:'主C',synergy:['散华','凌阳']},
+  '椿':{role:'主C',synergy:['丹瑾','桃祈']},
+  '漂泊者·衍射':{role:'主C',synergy:['维里奈','守岸人']},
+  '漂泊者·湮灭':{role:'主C',synergy:['丹瑾','桃祈']},
+  '吟霖':{role:'副C/辅助',synergy:['今汐','卡卡罗']},
+  '维里奈':{role:'治疗/辅助',synergy:['今汐','菲比']},
+  '相里要':{role:'主C',synergy:['灯灯','卜灵']},
+  '长离':{role:'主C',synergy:['布兰特','莫宁']},
+  '布兰特':{role:'副C',synergy:['长离','莫宁']},
+  '折枝':{role:'辅助',synergy:['珂莱塔','凌阳']},
+  '卡卡罗':{role:'主C',synergy:['吟霖','今汐']},
+  '凌阳':{role:'辅助',synergy:['珂莱塔','折枝']},
+  '安可':{role:'主C',synergy:['炽霞','莫特斐']},
+  '守岸人':{role:'辅助/治疗',synergy:['漂泊者·衍射','菲比']},
+  '菲比':{role:'主C',synergy:['维里奈','守岸人']},
+  '忌炎':{role:'主C',synergy:['维里奈','卡提希娅']},
+  '坎特蕾拉':{role:'主C',synergy:['吟霖','维里奈']},
+  '赞妮':{role:'辅助',synergy:['吟霖','今汐']},
+  '夏空':{role:'主C',synergy:['忌炎','卡提希娅']},
+  '卡提希娅':{role:'辅助',synergy:['忌炎','夏空']},
+  '露帕':{role:'主C',synergy:['布兰特','长离']},
+  '琳奈':{role:'主C',synergy:['守岸人','维里奈']},
+  '莫宁':{role:'副C',synergy:['长离','布兰特']},
+  '爱弥斯':{role:'主C',synergy:['莫宁','布兰特']},
+  '陆·赫斯':{role:'主C',synergy:['守岸人','维里奈']},
+  '西格莉卡':{role:'主C',synergy:['卡提希娅','忌炎']},
+  '洛可可':{role:'主C',synergy:['丹瑾','桃祈']},
+  '奥古斯塔':{role:'主C',synergy:['灯灯','卜灵']},
+  '尤诺':{role:'辅助',synergy:['珂莱塔','散华']},
+  '仇远':{role:'主C',synergy:['卡提希娅','忌炎']},
+  '弗洛洛':{role:'主C',synergy:['丹瑾','椿']},
+  '千咲':{role:'主C',synergy:['桃祈','丹瑾']},
+  '秧秧':{role:'辅助',synergy:['忌炎','仇远']},
+  '白芷':{role:'治疗/辅助',synergy:['珂莱塔','散华']},
+  '炽霞':{role:'副C',synergy:['安可','莫特斐']},
+  '散华':{role:'辅助',synergy:['珂莱塔','凌阳']},
+  '釉瑚':{role:'辅助',synergy:['折枝','珂莱塔']},
+  '丹瑾':{role:'副C',synergy:['椿','洛可可']},
+  '莫特斐':{role:'副C',synergy:['安可','炽霞']},
+  '渊武':{role:'主C',synergy:['灯灯','卜灵']},
+  '秋水':{role:'主C',synergy:['守岸人','维里奈']},
+  '桃祈':{role:'辅助',synergy:['椿','洛可可']},
+  '灯灯':{role:'治疗/辅助',synergy:['相里要','渊武']},
+  '卜灵':{role:'辅助',synergy:['相里要','渊武']},
+  '鉴心':{role:'主C',synergy:['维里奈','守岸人']},
+};
+const ELEMENTS=['全部','Fusion','Glacio','Electro','Aero','Spectro','Havoc'];
+const SEQ_BAN_PICK=[
+  // 第1轮BAN：各禁2个
+  {phase:'ban',player:1},{phase:'ban',player:2},
+  {phase:'ban',player:1},{phase:'ban',player:2},
+  // 第1组PICK：2号先手
+  {phase:'pick',player:2},{phase:'pick',player:1},
+  {phase:'pick',player:2},{phase:'pick',player:2},
+  {phase:'pick',player:1},{phase:'pick',player:1},
+  // 第2轮BAN：2号先手 各禁2个
+  {phase:'ban',player:2},{phase:'ban',player:1},
+  {phase:'ban',player:2},{phase:'ban',player:1},
+  // 第2组PICK：1号先手
+  {phase:'pick',player:1},{phase:'pick',player:2},
+  {phase:'pick',player:2},{phase:'pick',player:1},
+  {phase:'pick',player:1},{phase:'pick',player:2},
+  // 第3组PICK：2号先手（反转）
+  {phase:'pick',player:2},{phase:'pick',player:1},
+  {phase:'pick',player:1},{phase:'pick',player:2},
+  {phase:'pick',player:2},{phase:'pick',player:1},
+];
+const SEQ_PICK_ONLY=[
+  // 第1组：2号先手
+  {phase:'pick',player:2},{phase:'pick',player:1},
+  {phase:'pick',player:2},{phase:'pick',player:2},
+  {phase:'pick',player:1},{phase:'pick',player:1},
+  // 第2组：1号先手
+  {phase:'pick',player:1},{phase:'pick',player:2},
+  {phase:'pick',player:2},{phase:'pick',player:1},
+  {phase:'pick',player:1},{phase:'pick',player:2},
+  // 第3组：2号先手（反转）
+  {phase:'pick',player:2},{phase:'pick',player:1},
+  {phase:'pick',player:1},{phase:'pick',player:2},
+  {phase:'pick',player:2},{phase:'pick',player:1},
+];
+let SEQ=SEQ_BAN_PICK;
+let BANS_EACH=4;
+const PICKS_EACH=9;
+
+let S={
+  step:0,p1bans:[],p2bans:[],p1picks:[],p2picks:[],
+  selected:null,done:false,scoreP1:0,scoreP2:0,
+  statsRecorded:false,bpTimeline:[],
+  filterEl:'全部',search:'',
+  p1name:'玩家一',p2name:'玩家二',
+  p1sub:'旧雨杯参赛选手',p2sub:'旧雨杯参赛选手',
+  holoEnemies:['飞廉之猩','燎照之骑','无冠者','芙露德莉斯','赫卡忒','罗蕾莱'],
+  holoCurrentEnemy:0,holoScore:0,
+  mode:'ban_pick',
+  timerStart:null,timerDuration:60,
+};
+
+function setMode(mode){
+  if(S.mode===mode)return;
+  S.mode=mode;
+  SEQ=mode==='pick_only'?SEQ_PICK_ONLY:SEQ_BAN_PICK;
+  BANS_EACH=mode==='pick_only'?0:4;
+  document.getElementById('mode-btn-ban-pick').classList.toggle('m-active',mode==='ban_pick');
+  document.getElementById('mode-btn-pick-only').classList.toggle('m-active',mode==='pick_only');
+  document.getElementById('mode-badge').textContent=mode==='pick_only'?'24进16 · 仅选角色':'16强 · BAN/PICK';
+  document.getElementById('mode-badge').style.color=mode==='pick_only'?'var(--p2)':'#ff9999';
+  // 重置BP并同步
+  S.timerStart=null;_timerStop();
+  S.step=0;S.p1bans=[];S.p2bans=[];S.p1picks=[];S.p2picks=[];
+  S.selected=null;S.done=false;S.statsRecorded=false;S.bpTimeline=[];
+  saveState();renderAll();toast(mode==='pick_only'?'已切换：24进16 仅选角色':'已切换：16强 BAN/PICK',2500);
+}
+
+function saveState(){
+  const out={...S};delete out.selected;delete out.filterEl;delete out.search;
+  localStorage.setItem('wuwa_bp_state',JSON.stringify(out));
+  if(window._syncPush)window._syncPush(out);
+}
+function toast(msg,d=2000){
+  const t=document.getElementById('toast');t.textContent=msg;t.classList.add('show');
+  setTimeout(()=>t.classList.remove('show'),d);
+}
+function imgErr(img,n){img.style.display='none';img.parentNode.insertAdjacentHTML('beforeend',
+  `<div style="width:100%;height:100%;display:flex;align-items:center;justify-content:center;font-size:9px;font-weight:700;color:rgba(160,200,255,0.7);text-align:center;padding:3px;line-height:1.3;">${n}</div>`);}
+function bannedNames(){return[...S.p1bans,...S.p2bans].map(c=>c.name);}
+function pickedNames(){return[...S.p1picks,...S.p2picks].map(c=>c.name);}
+function isUnavail(name){return bannedNames().includes(name)||pickedNames().includes(name);}
+
+function renderAll(){renderSeq();renderGrid();renderActionBar();renderScores();renderHoloCtrl();}
+
+function renderSeq(){
+  document.getElementById('seq-list').innerHTML=SEQ.map((s,i)=>{
+    const pn=s.player===1?(S.p1name||'玩家一'):(S.p2name||'玩家二');
+    const done=i<S.step||S.done;
+    let cls='seq-item s-'+(s.phase==='ban'?'ban':'pick');
+    if(done)cls+=' s-done';if(i===S.step&&!S.done)cls+=' s-current';
+    return `<div class="${cls}">
+      <span class="seq-ph-icon ${s.phase==='ban'?'icon-ban':'icon-pick'}">${s.phase==='ban'?'BAN':'PICK'}</span>
+      <span class="seq-pname" style="color:${s.player===1?'var(--p1)':'var(--p2)'}">${pn}</span>
+      ${done?`<span class="seq-done-mark">✓</span>`:''}
+    </div>`;
+  }).join('');
+}
+
+function renderActionBar(){
+  if(S.done||S.step>=SEQ.length){
+    document.getElementById('action-label').textContent='BP 完成';
+    document.getElementById('action-selected').textContent='双方阵容已确定';
+    document.getElementById('confirm-btn').disabled=true;return;
+  }
+  const cur=SEQ[S.step];
+  const pn=cur.player===1?(S.p1name||'玩家一'):(S.p2name||'玩家二');
+  document.getElementById('action-label').textContent=`${pn} · ${cur.phase==='ban'?'禁用阶段':'选择阶段'}`;
+  document.getElementById('action-selected').textContent=S.selected?S.selected.name:'— 请在右侧点击角色 —';
+  document.getElementById('confirm-btn').disabled=!S.selected;
+}
+
+function buildFilterBtns(){
+  document.getElementById('filter-btns').innerHTML=ELEMENTS.map(el=>
+    `<button class="el-btn${S.filterEl===el?' active':''}" onclick="setFilter('${el}')">${el==='全部'?'全部':(EL_ZH[el]||el)}</button>`
+  ).join('');
+}
+function setFilter(el){S.filterEl=el;buildFilterBtns();renderGrid();}
+function filterGrid(){S.search=document.getElementById('char-search').value;renderGrid();}
+
+function renderGrid(){
+  const s=S.search.toLowerCase();
+  const list=CHARS.filter(c=>{
+    if(S.filterEl!=='全部'&&c.el!==S.filterEl)return false;
+    if(s&&!c.name.includes(s))return false;return true;
+  });
+  document.getElementById('char-grid').innerHTML=list.map(c=>{
+    const na=isUnavail(c.name);
+    let cls='g-card';if(na)cls+=' g-na';else if(S.selected&&S.selected.name===c.name)cls+=' g-sel';
+    return `<div class="${cls}" data-name="${c.name}" onmousedown="${na?'':'selectChar(\''+c.name+'\')'}">
+      <div class="g-avatar"><img src="${c.img}" onerror="imgErr(this,'${c.name}')" alt="${c.name}"></div>
+      <div class="g-name">${c.name}</div>
+      <div class="g-el el-${c.el}">${EL_ZH[c.el]}</div>
+    </div>`;
+  }).join('');
+}
+
+function selectChar(name){
+  if(isUnavail(name))return;
+  const prev=S.selected?S.selected.name:null;
+  S.selected=CHARS.find(c=>c.name===name);
+  if(prev!==name)_timerStart();
+  renderGrid();renderActionBar();
+}
+
+function confirmAction(){
+  if(!S.selected||S.done||S.step>=SEQ.length)return;
+  S.timerStart=null;_timerStop();
+  const cur=SEQ[S.step];const c=S.selected;
+  S.bpTimeline.push({step:S.step,phase:cur.phase,player:cur.player,char:{name:c.name,img:c.img,el:c.el},ts:Date.now()});
+  if(cur.phase==='ban'){if(cur.player===1)S.p1bans.push(c);else S.p2bans.push(c);}
+  else{if(cur.player===1)S.p1picks.push(c);else S.p2picks.push(c);}
+  S.selected=null;S.step++;
+  if(S.step>=SEQ.length)S.done=true;
+  saveState();renderAll();
+  if(S.done){toast('BP 完成！双方阵容已确定',3000);recordBPStats();}
+}
+function recordBPStats(){
+  if(S.statsRecorded)return;
+  S.statsRecorded=true;
+  try{
+    let st=JSON.parse(localStorage.getItem('wuwa_tour_stats')||'{"totalGames":0,"chars":{},"lastUpdate":null}');
+    st.totalGames++;st.lastUpdate=Date.now();
+    const addPick=ch=>{if(!st.chars[ch.name])st.chars[ch.name]={picks:0,bans:0};st.chars[ch.name].picks++;};
+    const addBan=ch=>{if(!st.chars[ch.name])st.chars[ch.name]={picks:0,bans:0};st.chars[ch.name].bans++;};
+    S.p1picks.forEach(addPick);S.p2picks.forEach(addPick);
+    S.p1bans.forEach(addBan);S.p2bans.forEach(addBan);
+    localStorage.setItem('wuwa_tour_stats',JSON.stringify(st));
+  }catch(e){console.error(e);}
+}
+
+function resetBP(){
+  S.timerStart=null;_timerStop();
+  S.step=0;S.p1bans=[];S.p2bans=[];S.p1picks=[];S.p2picks=[];S.selected=null;S.done=false;S.statsRecorded=false;S.bpTimeline=[];
+  saveState();renderAll();toast('BP 已重置');
+}
+/* ── 倒计时 ── */
+let _timerRaf=null;
+
+function setTimerDur(secs){
+  S.timerDuration=secs;
+  document.querySelectorAll('.timer-dur-btn').forEach(b=>{
+    b.classList.toggle('t-active',parseInt(b.dataset.dur)===secs);
+  });
+}
+
+function _timerStart(){
+  if(S.done||S.step>=SEQ.length)return;
+  S.timerStart=Date.now();
+  saveState();
+  _timerRun();
+}
+
+function _timerStop(){
+  if(_timerRaf){cancelAnimationFrame(_timerRaf);_timerRaf=null;}
+  _timerDraw(1);
+}
+
+function _timerFrac(){
+  if(!S.timerStart||!S.timerDuration)return 1;
+  return Math.max(0,1-(Date.now()-S.timerStart)/(S.timerDuration*1000));
+}
+
+function _timerDraw(frac){
+  const arc=document.getElementById('timer-arc-ctrl');
+  const num=document.getElementById('timer-num-ctrl');
+  if(!arc||!num)return;
+  const C=2*Math.PI*21; // r=21
+  if(!S.timerDuration){
+    arc.style.strokeDashoffset=0;
+    arc.setAttribute('stroke','rgba(58,143,255,0.28)');
+    num.textContent='∞';num.setAttribute('fill','rgba(80,130,200,0.45)');
+    return;
+  }
+  arc.style.strokeDashoffset=C*(1-frac);
+  const col=frac>0.5?'#3a8fff':frac>0.2?'#d4a020':'#cc2020';
+  arc.setAttribute('stroke',col);
+  if(!S.timerStart){
+    num.textContent='—';num.setAttribute('fill','rgba(100,140,200,0.4)');
+  } else {
+    const rem=Math.max(0,S.timerDuration-(Date.now()-S.timerStart)/1000);
+    num.textContent=Math.ceil(rem);
+    num.setAttribute('fill',col);
+  }
+}
+
+function _timerRun(){
+  if(_timerRaf){cancelAnimationFrame(_timerRaf);_timerRaf=null;}
+  function tick(){
+    const frac=_timerFrac();
+    _timerDraw(frac);
+    if(S.timerStart&&(!S.timerDuration||frac>0)){
+      _timerRaf=requestAnimationFrame(tick);
+    } else {
+      _timerRaf=null;
+    }
+  }
+  _timerRaf=requestAnimationFrame(tick);
+}
+
+/* ── 随机选角色 ── */
+function randomPick(){
+  if(S.done||S.step>=SEQ.length)return;
+  const avail=CHARS.filter(c=>!isUnavail(c.name));
+  if(!avail.length){toast('没有可选角色');return;}
+  const pick=avail[Math.floor(Math.random()*avail.length)];
+  selectChar(pick.name);
+  toast(`随机：${pick.name}`,1500);
+}
+
+/* ── 快捷键 ── */
+document.addEventListener('keydown',e=>{
+  if(e.target.tagName==='INPUT'||e.target.tagName==='TEXTAREA')return;
+  if(e.key==='Enter'||e.code==='NumpadEnter'){
+    e.preventDefault();
+    if(!document.getElementById('confirm-btn').disabled)confirmAction();
+  } else if(e.key==='Escape'){
+    e.preventDefault();
+    if(S.selected){
+      S.selected=null;S.timerStart=null;_timerStop();
+      saveState();renderGrid();renderActionBar();
+    }
+  }
+});
+
+function renderScores(){
+  document.getElementById('sc1').textContent=S.scoreP1;
+  document.getElementById('sc2').textContent=S.scoreP2;
+}
+function adjScore(p,d){
+  if(p===1)S.scoreP1=Math.max(0,S.scoreP1+d);else S.scoreP2=Math.max(0,S.scoreP2+d);
+  saveState();renderScores();
+}
+function syncNames(){
+  S.p1name=document.getElementById('p1-name-input').value;
+  S.p2name=document.getElementById('p2-name-input').value;
+  S.p1sub=document.getElementById('p1-sub-input').value;
+  S.p2sub=document.getElementById('p2-sub-input').value;
+  saveState();renderSeq();
+}
+function renderHoloCtrl(){
+  document.getElementById('holo-enemies-edit').innerHTML=
+    Array.from({length:6},(_,i)=>`<div class="holo-input-row">
+      <span class="holo-idx">${i+1}</span>
+      <input class="holo-name-input" placeholder="怪物${i+1}" value="${S.holoEnemies[i]||''}">
+    </div>`).join('');
+  document.getElementById('holo-score-val').textContent=S.holoScore;
+}
+function saveHolo(){
+  const inputs=document.querySelectorAll('.holo-name-input');
+  S.holoEnemies=Array.from(inputs).map(i=>i.value.trim()).filter(Boolean);
+  S.holoCurrentEnemy=0;S.holoScore=0;
+  saveState();renderHoloCtrl();toast('挑战配置已保存');
+}
+function defeatEnemy(){
+  if(S.holoCurrentEnemy>=S.holoEnemies.length){toast('所有怪物已击败！');return;}
+  const name=S.holoEnemies[S.holoCurrentEnemy];
+  S.holoScore++;S.holoCurrentEnemy++;
+  saveState();document.getElementById('holo-score-val').textContent=S.holoScore;
+  toast(`击败 ${name}！积分 → ${S.holoScore}`);
+}
+function challengerDied(){
+  const prev=S.holoScore;S.holoScore=0;
+  saveState();document.getElementById('holo-score-val').textContent=0;
+  toast(`角色阵亡！积分清零（${prev}→0）`);
+}
+function resetHolo(){
+  S.holoCurrentEnemy=0;S.holoScore=0;
+  saveState();renderHoloCtrl();toast('挑战已重置');
+}
+
+// 角色提示卡交互
+(function(){
+  const tip=document.getElementById('char-tooltip');
+  const grid=document.getElementById('char-grid');
+  function showTip(e,name){
+    const d=CHAR_TIPS[name];
+    if(!d){tip.classList.remove('show');return;}
+    const c=CHARS.find(x=>x.name===name);
+    document.getElementById('tt-name').textContent=name;
+    const elEl=document.getElementById('tt-el');
+    elEl.textContent=(c?EL_ZH[c.el]||c.el:'')+(c?' · '+c.el:'');
+    elEl.className='tt-el el-'+(c?c.el:'');
+    document.getElementById('tt-role').textContent=d.role;
+    document.getElementById('tt-syn').innerHTML=d.synergy.map(s=>`<span class="tt-syn-tag">${s}</span>`).join('');
+    const tx=e.clientX+14, ty=e.clientY-8;
+    const tw=tip.offsetWidth||175, th=tip.offsetHeight||115;
+    tip.style.left=(tx+tw>window.innerWidth?tx-tw-28:tx)+'px';
+    tip.style.top=(ty+th>window.innerHeight?window.innerHeight-th-8:Math.max(4,ty))+'px';
+    tip.classList.add('show');
+  }
+  grid.addEventListener('mousemove',e=>{
+    const card=e.target.closest('.g-card');
+    if(card&&!card.classList.contains('g-na')&&card.dataset.name){showTip(e,card.dataset.name);}
+    else{tip.classList.remove('show');}
+  });
+  grid.addEventListener('mouseleave',()=>tip.classList.remove('show'));
+})();
+
+buildFilterBtns();renderAll();saveState();_timerDraw(1);
+</script>
+</body>
+</html>

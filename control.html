@@ -7,19 +7,19 @@
 @import url('https://fonts.googleapis.com/css2?family=Noto+Sans+SC:wght@400;500;700&family=Oswald:wght@500;700&display=swap');
 *{margin:0;padding:0;box-sizing:border-box;}
 :root{
-  --p1:#e85c30;--p2:#3a8fff;--ban:#cc2020;--gold:#d4a020;--teal:#20c8a0;
-  --bg:#020810;--panel:rgba(4,12,30,0.95);--border:rgba(50,100,200,0.32);
-  --glow:rgba(80,160,255,0.55);--text:#c8deff;--muted:#4a70a0;
+  --p1:#ff6b30;--p2:#40aaff;--ban:#e02020;--gold:#ffcc20;--teal:#20e8a0;
+  --bg:#080502;--panel:rgba(15,9,2,0.96);--border:rgba(200,140,20,0.35);
+  --glow:rgba(240,170,40,0.55);--text:#fff8e0;--muted:#9a7840;
   --font:'Noto Sans SC','Oswald',sans-serif;
-  --pk1:#f7a8c4;--pk2:#f4c6d8;
-  --pk-glow:rgba(247,168,196,0.55);--pk-border:rgba(244,198,216,0.45);
-  --pk-shadow:rgba(232,116,154,0.35);
+  --pk1:#ffd060;--pk2:#ffe8a0;
+  --pk-glow:rgba(255,210,80,0.55);--pk-border:rgba(255,200,60,0.45);
+  --pk-shadow:rgba(220,160,20,0.35);
 }
 html,body{width:100%;min-height:100vh;background:var(--bg);color:var(--text);font-family:var(--font);}
 
 /* 背景 */
 body::before{content:'';position:fixed;inset:0;z-index:0;
-  background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='60' height='52'%3E%3Cpolygon points='30,2 58,17 58,35 30,50 2,35 2,17' fill='none' stroke='rgba(28,65,160,0.09)' stroke-width='0.6'/%3E%3C/svg%3E");
+  background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='60' height='52'%3E%3Cpolygon points='30,2 58,17 58,35 30,50 2,35 2,17' fill='none' stroke='rgba(200,150,20,0.09)' stroke-width='0.6'/%3E%3C/svg%3E");
   background-size:60px 52px;pointer-events:none;}
 
 /* 图片边框四角（control端稍微淡一些） */
@@ -84,7 +84,7 @@ body::before{content:'';position:fixed;inset:0;z-index:0;
 #mode-toggle-bar{
   display:flex;align-items:center;gap:12px;
   padding:8px 14px;
-  background:rgba(4,12,30,0.8);
+  background:rgba(18,11,0,0.85);
   border:1px solid var(--border);border-radius:4px;
   position:relative;z-index:10;
 }
@@ -100,10 +100,10 @@ body::before{content:'';position:fixed;inset:0;z-index:0;
   flex:1;padding:7px 12px;border-radius:3px;
   font-family:var(--font);font-size:11px;font-weight:700;letter-spacing:2px;
   cursor:pointer;transition:all 0.22s;
-  border:1px solid rgba(50,100,200,0.25);
-  background:rgba(10,20,50,0.4);color:var(--muted);
+  border:1px solid rgba(160,110,10,0.3);
+  background:rgba(18,11,0,0.5);color:var(--muted);
 }
-.mode-btn:hover{color:var(--text);border-color:rgba(100,160,255,0.4);}
+.mode-btn:hover{color:var(--text);border-color:rgba(220,160,40,0.5);}
 .mode-btn.m-active{
   background:rgba(58,143,255,0.15);
   border-color:rgba(58,143,255,0.55);
@@ -123,21 +123,21 @@ body::before{content:'';position:fixed;inset:0;z-index:0;
 .timer-dur-btn{
   padding:3px 8px;border-radius:2px;font-family:var(--font);font-size:10px;font-weight:700;
   letter-spacing:1px;cursor:pointer;
-  background:rgba(10,20,50,0.4);color:var(--muted);
-  border:1px solid rgba(40,80,160,0.28);transition:all 0.15s;
+  background:rgba(18,11,0,0.5);color:var(--muted);
+  border:1px solid rgba(160,110,10,0.3);transition:all 0.15s;
 }
-.timer-dur-btn:hover{color:var(--text);border-color:rgba(100,160,255,0.4);}
-.timer-dur-btn.t-active{background:rgba(58,143,255,0.15);border-color:rgba(58,143,255,0.5);color:var(--p2);}
+.timer-dur-btn:hover{color:var(--text);border-color:rgba(220,160,40,0.5);}
+.timer-dur-btn.t-active{background:rgba(240,170,40,0.15);border-color:rgba(240,170,40,0.5);color:var(--gold);}
 .g-card{user-select:none;}
 
 /* 玩家名称 */
 #player-names{display:grid;grid-template-columns:1fr 1fr;gap:10px;}
 .name-block{background:var(--panel);border:1px solid var(--border);border-radius:4px;padding:10px 14px;display:flex;flex-direction:column;gap:5px;}
 .name-block label{font-size:9px;letter-spacing:3px;color:var(--muted);}
-.name-input{background:rgba(4,12,36,0.9);border:1px solid var(--border);border-radius:2px;
+.name-input{background:rgba(18,11,0,0.9);border:1px solid var(--border);border-radius:2px;
   color:var(--text);font-family:var(--font);font-size:13px;font-weight:700;padding:5px 10px;outline:none;letter-spacing:2px;width:100%;}
 .name-input:focus{border-color:var(--pk1);}
-.name-sub-input{background:rgba(4,12,36,0.9);border:1px solid rgba(40,80,160,0.2);border-radius:2px;
+.name-sub-input{background:rgba(18,11,0,0.9);border:1px solid rgba(160,110,10,0.25);border-radius:2px;
   color:var(--muted);font-family:var(--font);font-size:11px;padding:4px 10px;outline:none;width:100%;}
 
 /* 主网格 */
@@ -159,19 +159,19 @@ body::before{content:'';position:fixed;inset:0;z-index:0;
 .icon-pick{background:rgba(212,160,32,0.14);color:var(--gold);}
 .seq-pname{font-size:11px;font-weight:700;letter-spacing:1px;}
 .seq-done-mark{margin-left:auto;color:var(--teal);font-size:10px;}
-.bp-action-box{background:rgba(3,8,24,0.85);border:1px solid var(--pk-border);border-radius:3px;padding:10px;display:flex;flex-direction:column;gap:7px;}
+.bp-action-box{background:rgba(18,11,0,0.88);border:1px solid var(--pk-border);border-radius:3px;padding:10px;display:flex;flex-direction:column;gap:7px;}
 .action-lbl{font-size:9px;letter-spacing:2px;color:var(--pk1);}
 .action-sel{font-size:15px;font-weight:700;color:var(--gold);letter-spacing:2px;min-height:22px;}
 
 /* Buttons */
 .btn{padding:6px 14px;border-radius:2px;font-family:var(--font);font-size:11px;font-weight:700;
   letter-spacing:2px;cursor:pointer;border:1px solid;transition:all 0.15s;text-transform:uppercase;}
-.btn-primary{background:rgba(80,160,255,0.18);color:var(--glow);border-color:var(--glow);}
-.btn-primary:hover:not(:disabled){background:rgba(80,160,255,0.32);}
+.btn-primary{background:rgba(240,170,40,0.18);color:var(--glow);border-color:var(--glow);}
+.btn-primary:hover:not(:disabled){background:rgba(240,170,40,0.32);}
 .btn-primary:disabled{opacity:0.3;cursor:not-allowed;}
-.btn-danger{background:rgba(200,30,30,0.14);color:#e06060;border-color:rgba(200,30,30,0.35);}
+.btn-danger{background:rgba(200,30,30,0.14);color:#ff7060;border-color:rgba(200,30,30,0.35);}
 .btn-danger:hover{background:rgba(200,30,30,0.26);}
-.btn-ghost{background:transparent;color:var(--muted);border-color:rgba(50,90,180,0.28);}
+.btn-ghost{background:transparent;color:var(--muted);border-color:rgba(160,110,10,0.35);}
 .btn-ghost:hover{color:var(--text);border-color:var(--muted);}
 .btn-teal{background:rgba(30,200,150,0.14);color:var(--teal);border-color:var(--teal);}
 .btn-teal:hover{background:rgba(30,200,150,0.26);}
@@ -185,7 +185,7 @@ body::before{content:'';position:fixed;inset:0;z-index:0;
 .score-ctrl-num{font-family:'Oswald',sans-serif;font-size:30px;font-weight:700;}
 .sc-p1{color:var(--p1);}.sc-p2{color:var(--p2);}
 .score-btns{display:flex;flex-direction:column;gap:3px;}
-.score-btn{width:26px;height:20px;background:rgba(40,80,180,0.18);border:1px solid var(--border);
+.score-btn{width:26px;height:20px;background:rgba(160,110,10,0.18);border:1px solid var(--border);
   border-radius:2px;color:var(--text);cursor:pointer;font-size:13px;font-family:var(--font);}
 .score-btn:hover{background:rgba(247,168,196,0.15);border-color:var(--pk1);}
 
@@ -193,16 +193,16 @@ body::before{content:'';position:fixed;inset:0;z-index:0;
 #char-panel{background:var(--panel);border:1px solid var(--border);border-radius:4px;padding:12px;display:flex;flex-direction:column;gap:8px;}
 #char-filter-row{display:flex;gap:5px;flex-wrap:wrap;align-items:center;}
 .el-btn{padding:3px 9px;border-radius:2px;cursor:pointer;font-size:9px;letter-spacing:2px;
-  background:transparent;color:var(--muted);border:1px solid rgba(40,80,160,0.28);
+  background:transparent;color:var(--muted);border:1px solid rgba(160,110,10,0.35);
   font-family:var(--font);transition:all 0.15s;}
 .el-btn.active,.el-btn:hover{color:var(--pk1);border-color:var(--pk1);background:rgba(247,168,196,0.08);}
-#char-search{flex:1;max-width:200px;background:rgba(4,12,36,0.9);border:1px solid var(--border);
+#char-search{flex:1;max-width:200px;background:rgba(18,11,0,0.9);border:1px solid var(--border);
   border-radius:2px;color:var(--text);font-family:var(--font);font-size:11px;padding:4px 10px;outline:none;}
 #char-search:focus{border-color:var(--pk1);}
 #char-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(80px,1fr));
   gap:5px;overflow-y:auto;max-height:460px;
   scrollbar-width:thin;scrollbar-color:rgba(247,168,196,0.2) transparent;}
-.g-card{background:rgba(4,10,30,0.9);border:1px solid rgba(25,55,130,0.35);
+.g-card{background:rgba(18,11,0,0.9);border:1px solid rgba(160,110,10,0.35);
   border-radius:3px;padding:5px;cursor:pointer;
   display:flex;flex-direction:column;align-items:center;gap:3px;
   transition:all 0.12s;position:relative;overflow:hidden;}
@@ -211,7 +211,7 @@ body::before{content:'';position:fixed;inset:0;z-index:0;
 .g-card.g-na{opacity:0.2;cursor:not-allowed;}
 .g-card.g-na::after{content:'';position:absolute;inset:0;
   background:repeating-linear-gradient(45deg,transparent,transparent 5px,rgba(0,0,0,0.25) 5px,rgba(0,0,0,0.25) 7px);}
-.g-avatar{width:64px;height:64px;border-radius:3px;background:rgba(4,12,36,0.9);overflow:hidden;}
+.g-avatar{width:64px;height:64px;border-radius:3px;background:rgba(18,11,0,0.9);overflow:hidden;}
 .g-avatar img{width:100%;height:100%;object-fit:cover;object-position:top center;}
 .g-name{font-size:10px;font-weight:700;letter-spacing:1px;text-align:center;color:var(--text);}
 .g-el{font-size:8px;letter-spacing:1px;text-align:center;}
@@ -221,7 +221,7 @@ body::before{content:'';position:fixed;inset:0;z-index:0;
 /* 角色提示卡 */
 #char-tooltip{
   position:fixed;z-index:9998;
-  background:rgba(2,6,24,0.97);
+  background:rgba(18,11,0,0.97);
   border:1px solid var(--pk-border);
   border-radius:4px;padding:10px 14px;
   min-width:168px;pointer-events:none;
@@ -230,7 +230,7 @@ body::before{content:'';position:fixed;inset:0;z-index:0;
 }
 #char-tooltip.show{opacity:1;}
 .tt-name{font-size:12px;font-weight:700;letter-spacing:2px;color:var(--text);margin-bottom:4px;}
-.tt-el{font-size:9px;letter-spacing:2px;margin-bottom:6px;padding-bottom:5px;border-bottom:1px solid rgba(40,80,160,0.25);}
+.tt-el{font-size:9px;letter-spacing:2px;margin-bottom:6px;padding-bottom:5px;border-bottom:1px solid rgba(160,110,10,0.3);}
 .tt-row{display:flex;align-items:flex-start;gap:6px;margin-bottom:3px;}
 .tt-label{font-size:8px;letter-spacing:1px;color:var(--muted);width:28px;flex-shrink:0;padding-top:1px;}
 .tt-val{font-size:10px;font-weight:700;color:var(--text);}
@@ -245,7 +245,7 @@ body::before{content:'';position:fixed;inset:0;z-index:0;
 #holo-enemies-edit{display:grid;grid-template-columns:repeat(3,1fr);gap:5px;}
 .holo-input-row{display:flex;align-items:center;gap:5px;}
 .holo-idx{font-size:10px;color:var(--teal);width:14px;flex-shrink:0;}
-.holo-name-input{flex:1;background:rgba(4,12,36,0.9);border:1px solid rgba(30,200,150,0.22);
+.holo-name-input{flex:1;background:rgba(18,11,0,0.9);border:1px solid rgba(30,200,150,0.22);
   border-radius:2px;color:var(--text);font-family:var(--font);font-size:11px;padding:4px 8px;outline:none;}
 .holo-name-input:focus{border-color:var(--teal);}
 #holo-score-ctrl{display:flex;align-items:center;gap:10px;}
@@ -346,13 +346,13 @@ body::before{content:'';position:fixed;inset:0;z-index:0;
         <div class="action-sel" id="action-selected">— 请在右侧选择角色 —</div>
         <div id="timer-box">
           <svg id="timer-ring-ctrl" width="52" height="52" viewBox="0 0 52 52">
-            <circle cx="26" cy="26" r="21" fill="none" stroke="rgba(40,80,160,0.14)" stroke-width="3"/>
+            <circle cx="26" cy="26" r="21" fill="none" stroke="rgba(160,110,10,0.18)" stroke-width="3"/>
             <circle id="timer-arc-ctrl" cx="26" cy="26" r="21" fill="none"
-              stroke="#3a8fff" stroke-width="3" stroke-linecap="round"
+              stroke="#ffcc20" stroke-width="3" stroke-linecap="round"
               stroke-dasharray="131.9" stroke-dashoffset="0"
               transform="rotate(-90,26,26)"/>
             <text id="timer-num-ctrl" x="26" y="31" text-anchor="middle"
-              fill="rgba(100,140,200,0.4)" font-family="Oswald,sans-serif" font-size="14" font-weight="700">—</text>
+              fill="rgba(220,170,50,0.6)" font-family="Oswald,sans-serif" font-size="14" font-weight="700">—</text>
           </svg>
           <div style="flex:1">
             <div class="action-lbl" style="margin-bottom:4px;">思考时限 <span id="timer-kb-hint" style="color:rgba(80,120,180,0.45);font-size:8px;letter-spacing:1px;">Enter确认 · Esc取消</span></div>
@@ -470,6 +470,7 @@ const CHARS=[
   {name:'灯灯',el:'Electro',img:'./images/dd.jpg'},
   {name:'卜灵',el:'Electro',img:'./images/bl.jpg'},
   {name:'鉴心',el:'Aero',img:'./images/jx1.jpg'},
+  {name:'漂泊者·气动',el:'Aero',img:'./images/qd.png'},
 ];
 const EL_ZH={Fusion:'热熔',Glacio:'冷凝',Electro:'导电',Aero:'气动',Spectro:'衍射',Havoc:'湮灭'};
 const CHAR_TIPS={
@@ -519,6 +520,7 @@ const CHAR_TIPS={
   '灯灯':{role:'治疗/辅助',synergy:['相里要','渊武']},
   '卜灵':{role:'辅助',synergy:['相里要','渊武']},
   '鉴心':{role:'主C',synergy:['维里奈','守岸人']},
+  '漂泊者·气动':{role:'主C',synergy:['忌炎','秋水']},
 };
 const ELEMENTS=['全部','Fusion','Glacio','Electro','Aero','Spectro','Havoc'];
 const SEQ_BAN_PICK=[
@@ -542,18 +544,11 @@ const SEQ_BAN_PICK=[
   {phase:'pick',player:2},{phase:'pick',player:1},
 ];
 const SEQ_PICK_ONLY=[
-  // 第1组：2号先手
-  {phase:'pick',player:2},{phase:'pick',player:1},
+  // 1号先選1個，2号選2個，1号再選2個，2号再選2個
+  {phase:'pick',player:1},
   {phase:'pick',player:2},{phase:'pick',player:2},
   {phase:'pick',player:1},{phase:'pick',player:1},
-  // 第2组：1号先手
-  {phase:'pick',player:1},{phase:'pick',player:2},
-  {phase:'pick',player:2},{phase:'pick',player:1},
-  {phase:'pick',player:1},{phase:'pick',player:2},
-  // 第3组：2号先手（反转）
-  {phase:'pick',player:2},{phase:'pick',player:1},
-  {phase:'pick',player:1},{phase:'pick',player:2},
-  {phase:'pick',player:2},{phase:'pick',player:1},
+  {phase:'pick',player:2},{phase:'pick',player:2},
 ];
 let SEQ=SEQ_BAN_PICK;
 let BANS_EACH=4;

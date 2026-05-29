@@ -3,8 +3,8 @@
   "configurations": [
     {
       "name": "bp-static",
-      "runtimeExecutable": "ruby",
-      "runtimeArgs": ["-run", "-e", "httpd", "--", "-p", "7788", "."],
+      "runtimeExecutable": "python3",
+      "runtimeArgs": ["-m", "http.server", "7788", "--directory", "/Volumes/软件工程/Webiste/Bp"],
       "port": 7788
     }
   ]

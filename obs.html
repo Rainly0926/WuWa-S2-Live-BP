@@ -266,7 +266,7 @@ html,body{width:1920px;height:1080px;overflow:hidden;background:transparent;font
 }
 .ban-card .bc-overlay{
   position:absolute;inset:0;
-  background:rgba(110,8,8,0.68);
+  background:rgba(110,8,8,0.38);
   display:flex;align-items:center;justify-content:center;
 }
 .ban-card .bc-overlay svg{width:30px;height:30px;filter:drop-shadow(0 0 8px rgba(255,50,50,0.8));}
@@ -293,100 +293,118 @@ html,body{width:1920px;height:1080px;overflow:hidden;background:transparent;font
   50%{box-shadow:0 0 24px rgba(210,30,30,0.6),inset 0 0 28px rgba(210,30,30,0.12);}
 }
 
-/* ── PICK portrait cards (3×3 grid) ── */
+/* ── PICK portrait cards — vertical list ── */
 .pick-section{flex:1;display:flex;flex-direction:column;min-height:0;position:relative;z-index:2;}
 .pick-cards-col{
   flex:1;min-height:0;
-  display:grid;
-  grid-template-columns:repeat(3,1fr);
-  grid-template-rows:repeat(3,1fr);
-  grid-auto-flow:column;
-  gap:3px;
-  padding:4px 5px;
+  display:flex;
+  flex-direction:column;
+  gap:1px;
+  padding:2px 4px 4px;
 }
 
 .pick-card{
-  position:relative;overflow:hidden;border-radius:3px;
-  background:rgba(5,10,32,0.95);
-  border:1px solid rgba(60,100,180,0.18);
+  flex:1;min-height:0;
+  position:relative;overflow:hidden;border-radius:2px;
+  background:rgba(4,8,24,0.98);
+  border:1px solid rgba(50,88,155,0.14);
+  display:flex;align-items:stretch;
   transition:border-color 0.35s,box-shadow 0.35s;
 }
-.pick-card img{
+
+/* Text side */
+.pc-text-side{
+  flex:1;min-width:0;
+  display:flex;flex-direction:column;justify-content:center;
+  padding:0 8px 0 11px;
+  position:relative;z-index:2;
+}
+#p2-panel .pc-text-side{
+  padding:0 11px 0 8px;
+  align-items:flex-end;text-align:right;
+}
+
+/* Portrait side */
+.pc-port-side{
+  width:108px;flex-shrink:0;
+  position:relative;overflow:hidden;
+}
+#p2-panel .pc-port-side{order:-1;}
+.pc-port-side img{
   width:100%;height:100%;
   object-fit:cover;object-position:top center;
   display:block;
 }
-.pick-card .pc-empty{
-  position:absolute;inset:0;
-  display:flex;align-items:center;justify-content:center;
-  flex-direction:column;gap:3px;
+/* Fade blend from portrait into text area */
+#p1-panel .pc-port-side::before{
+  content:'';position:absolute;left:0;top:0;bottom:0;width:38px;z-index:1;
+  background:linear-gradient(90deg,rgba(4,8,24,0.95),transparent);
 }
-.pick-card .pc-empty-icon{
-  width:22px;height:22px;border-radius:50%;
-  border:1px dashed rgba(60,100,160,0.2);
-  display:flex;align-items:center;justify-content:center;
-  font-size:12px;color:rgba(60,100,160,0.2);
+#p2-panel .pc-port-side::before{
+  content:'';position:absolute;right:0;top:0;bottom:0;width:38px;z-index:1;
+  background:linear-gradient(270deg,rgba(4,8,24,0.95),transparent);
 }
-.pick-card .pc-empty-txt{font-size:7px;color:rgba(60,100,160,0.22);letter-spacing:1px;}
-.pick-card .pc-info{
-  position:absolute;bottom:0;left:0;right:0;
-  padding:16px 4px 4px;
-  background:linear-gradient(0deg,rgba(2,5,18,0.97) 0%,rgba(2,5,18,0.68) 55%,transparent 100%);
-}
-.pick-card .pc-name{
-  font-size:10px;font-weight:700;letter-spacing:1px;
-  color:#e8f4ff;text-shadow:0 0 8px rgba(168,216,247,0.4);
+
+/* Text elements */
+.pc-seq{font-size:7px;letter-spacing:2px;color:rgba(90,140,220,0.42);margin-bottom:2px;}
+.pc-name{
+  font-size:13px;font-weight:700;letter-spacing:1px;
+  color:#d8eeff;text-shadow:0 0 10px rgba(168,216,247,0.28);
   white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
 }
-.pick-card .pc-el{font-size:7px;letter-spacing:1px;margin-top:1px;}
-.pick-card .pc-badge{
-  position:absolute;top:3px;left:3px;
-  font-size:7px;letter-spacing:1px;padding:1px 4px;border-radius:1px;
-  background:rgba(2,8,30,0.82);
-  border:1px solid rgba(106,184,240,0.24);
-  color:var(--ice2);
+.pc-el{font-size:9px;letter-spacing:1px;margin-top:2px;}
+
+/* Empty state */
+.pick-card .pc-empty-v{
+  position:absolute;inset:0;
+  display:flex;align-items:center;justify-content:center;
+  color:rgba(50,88,155,0.16);font-size:8px;letter-spacing:2px;
 }
+
 /* active waiting slot */
 .pick-card.active{
-  border-color:rgba(106,184,240,0.5);
+  border-color:rgba(106,184,240,0.42);
   animation:pick-pulse 1.4s ease-in-out infinite;
 }
 @keyframes pick-pulse{
-  0%,100%{box-shadow:0 0 10px rgba(106,184,240,0.18);}
-  50%{box-shadow:0 0 22px rgba(106,184,240,0.42);}
+  0%,100%{box-shadow:0 0 8px rgba(106,184,240,0.15);}
+  50%{box-shadow:0 0 20px rgba(106,184,240,0.38);}
 }
 .pick-card.p1-active{
-  border-color:rgba(232,92,48,0.55);
+  border-color:rgba(232,92,48,0.5);
   animation:pick-pulse-p1 1.4s ease-in-out infinite;
 }
 @keyframes pick-pulse-p1{
-  0%,100%{box-shadow:0 0 10px rgba(232,92,48,0.2);}
-  50%{box-shadow:0 0 22px rgba(232,92,48,0.5);}
+  0%,100%{box-shadow:0 0 8px rgba(232,92,48,0.18);}
+  50%{box-shadow:0 0 20px rgba(232,92,48,0.45);}
 }
 .pick-card.p2-active{
-  border-color:rgba(58,143,255,0.55);
+  border-color:rgba(58,143,255,0.5);
   animation:pick-pulse-p2 1.4s ease-in-out infinite;
 }
 @keyframes pick-pulse-p2{
-  0%,100%{box-shadow:0 0 10px rgba(58,143,255,0.2);}
-  50%{box-shadow:0 0 22px rgba(58,143,255,0.5);}
+  0%,100%{box-shadow:0 0 8px rgba(58,143,255,0.18);}
+  50%{box-shadow:0 0 20px rgba(58,143,255,0.45);}
 }
 /* filled pick card */
 .pick-card.p1-filled{
-  border-color:rgba(232,92,48,0.38);
-  box-shadow:0 0 8px rgba(232,92,48,0.12);
+  border-color:rgba(232,92,48,0.28);
+  box-shadow:inset 0 0 0 0 transparent;
 }
 .pick-card.p2-filled{
-  border-color:rgba(58,143,255,0.38);
-  box-shadow:0 0 8px rgba(58,143,255,0.12);
+  border-color:rgba(58,143,255,0.28);
 }
 
 /* element colors */
 .el-Fusion{color:#ff7040;}.el-Glacio{color:#60c8ff;}.el-Electro{color:#b070ff;}
 .el-Aero{color:#40d890;}.el-Spectro{color:#ffe040;}.el-Havoc{color:#d060d0;}
 
+/* Ban section only in center bottom row — hide from side panels */
+#p1-panel .ban-section,#p2-panel .ban-section{display:none;}
+#p1-panel .panel-player-hdr,#p2-panel .panel-player-hdr{display:none;}
+#p1-panel .section-lbl,#p2-panel .section-lbl{display:none;}
+
 /* ── 24进16 仅PICK 模式 ── */
-.mode-pick-only .ban-section{display:none;}
 .mode-pick-only #ban-row{display:none;}
 
 /* ══════════════════════════════════════
@@ -602,7 +620,7 @@ html,body{width:1920px;height:1080px;overflow:hidden;background:transparent;font
 .ban-avatar.p2-ban{border-color:rgba(58,143,255,0.55);box-shadow:0 0 8px rgba(58,143,255,0.22);}
 .ban-avatar.filled::after{content:'✕';position:absolute;inset:0;
   display:flex;align-items:center;justify-content:center;
-  background:rgba(130,8,8,0.62);font-size:20px;font-weight:900;color:#fff;
+  background:rgba(130,8,8,0.35);font-size:20px;font-weight:900;color:#fff;
   text-shadow:0 0 10px #ff2020;}
 
 /* ── bottom bar ── */
@@ -683,16 +701,17 @@ html,body{width:1920px;height:1080px;overflow:hidden;background:transparent;font
 
 /* ── BP countdown timer ── */
 #bp-timer{
-  position:absolute;bottom:14px;right:14px;z-index:15;
-  display:flex;flex-direction:column;align-items:center;gap:2px;
+  position:absolute;bottom:22px;left:50%;transform:translateX(-50%);
+  z-index:15;
+  display:flex;flex-direction:column;align-items:center;gap:5px;
   opacity:0;transition:opacity 0.4s ease;
   pointer-events:none;
 }
 #bp-timer.t-show{opacity:1;}
 #bp-timer-sub{
-  font-size:8px;letter-spacing:3px;font-weight:700;
-  color:rgba(106,184,240,0.55);
-  text-shadow:0 0 8px rgba(106,184,240,0.3);
+  font-size:10px;letter-spacing:5px;font-weight:700;
+  color:rgba(160,200,245,0.65);
+  text-shadow:none;
 }
 
 /* ── floating score + death flash ── */
@@ -725,6 +744,480 @@ html,body{width:1920px;height:1080px;overflow:hidden;background:transparent;font
   70%{opacity:1;}
   100%{opacity:0;transform:translate(-50%,-50%) scale(0.9);}
 }
+
+/* ═══════════════════════════════════════════════════
+   今州杯-风格美学重塑：去赛博朋克，还素雅深空
+   ─ 移除所有冰晶角标 / 扫描线 / 霓虹边框
+   ─ 立绘无框浮于深色背景
+   ─ 字体更大更素，留白优先
+═══════════════════════════════════════════════════ */
+
+/* 移除全部装饰性 chrome */
+#scanlines,
+.fl-top,.fl-bottom,.fl-left,.fl-right,
+.fl-ti,.fl-bi,.fl-li,.fl-ri,
+.fc,.fd,.fm,.fq { display:none !important; }
+
+/* 背景遮罩：更柔和，保留星空感 */
+#bg-dim {
+  background:
+    linear-gradient(90deg,
+      rgba(3,6,18,0.97) 0%,  rgba(3,6,18,0.94) 13%,
+      rgba(4,9,24,0.68) 22%, rgba(4,9,24,0.46) 32%,
+      rgba(4,9,24,0.46) 68%, rgba(4,9,24,0.68) 78%,
+      rgba(3,6,18,0.94) 87%, rgba(3,6,18,0.97) 100%),
+    linear-gradient(180deg,
+      rgba(3,6,18,0.99) 0%,  rgba(3,6,18,0.84) 9%,
+      rgba(3,6,18,0.56) 17%, rgba(3,6,18,0.44) 24%,
+      rgba(3,6,18,0.44) 76%, rgba(3,6,18,0.84) 90%,
+      rgba(3,6,18,1)    100%);
+}
+
+/* 侧边面板：半透明深蓝，无高亮竖线 */
+#p1-panel {
+  background:rgba(4,8,22,0.86) !important;
+  border-right:1px solid rgba(90,130,210,0.07) !important;
+}
+#p2-panel {
+  background:rgba(4,8,22,0.86) !important;
+  border-left:1px solid rgba(90,130,210,0.07) !important;
+}
+#p1-panel::after { display:none !important; }
+.p2-vline        { display:none !important; }
+#p1-panel::before,#p2-panel::before { opacity:0.03 !important; }
+
+/* 立绘卡片：无边框，人物浮于背景 */
+.pick-card {
+  background:transparent !important;
+  border:none !important;
+  border-bottom:1px solid rgba(70,100,170,0.06) !important;
+  box-shadow:none !important;
+  animation:none !important;
+}
+.pick-card.p1-filled,
+.pick-card.p2-filled {
+  background:rgba(5,9,24,0.9) !important;
+  border-bottom-color:rgba(70,100,170,0.05) !important;
+}
+/* 选中等待态：只用左/右色条示意，不发光 */
+.pick-card.p1-active {
+  background:rgba(10,8,20,0.88) !important;
+  border-left:2px solid rgba(232,92,48,0.55) !important;
+  animation:none !important; box-shadow:none !important;
+}
+.pick-card.p2-active {
+  background:rgba(8,10,20,0.88) !important;
+  border-right:2px solid rgba(58,143,255,0.55) !important;
+  animation:none !important; box-shadow:none !important;
+}
+
+/* 文字：更大、不发光 */
+.pc-name {
+  font-size:15px !important;
+  letter-spacing:2px !important;
+  color:rgba(210,228,255,0.96) !important;
+  text-shadow:none !important;
+}
+.pc-seq { color:rgba(90,130,190,0.32) !important; font-size:8px !important; }
+.pc-el  { opacity:0.68 !important; font-size:9px !important; }
+
+/* 立绘区域更宽，渐变更柔 */
+.pc-port-side { width:130px !important; }
+#p1-panel .pc-port-side::before {
+  width:50px !important;
+  background:linear-gradient(90deg,rgba(4,8,22,0.92),transparent) !important;
+}
+#p2-panel .pc-port-side::before {
+  width:50px !important;
+  background:linear-gradient(270deg,rgba(4,8,22,0.92),transparent) !important;
+}
+
+/* 空格：极简占位 */
+.pick-card .pc-empty-v {
+  color:rgba(50,80,150,0.12) !important;
+  font-size:11px !important;
+  letter-spacing:4px !important;
+}
+
+/* Header：去掉橙/蓝侧栏，标题更素雅 */
+#p1-header-area::before,
+#p2-header-area::before { opacity:0 !important; }
+#p1-header-area::after,
+#p2-header-area::after  { display:none !important; }
+#header::before { opacity:0.12 !important; }
+.hdr-line {
+  background:linear-gradient(90deg,
+    transparent,rgba(110,150,220,0.22) 25%,
+    rgba(170,200,255,0.28) 50%,
+    rgba(110,150,220,0.22) 75%,transparent) !important;
+  box-shadow:none !important;
+}
+#main-title {
+  letter-spacing:14px !important;
+  font-size:26px !important;
+  color:rgba(210,228,255,0.95) !important;
+  text-shadow:none !important;
+}
+#sub-title  { color:rgba(120,150,200,0.4) !important; letter-spacing:6px !important; }
+#phase-tag  {
+  border-color:rgba(100,140,210,0.2) !important;
+  background:transparent !important;
+  color:rgba(120,155,220,0.55) !important;
+  text-shadow:none !important;
+}
+.player-name-hdr { text-shadow:none !important; }
+.player-label     { color:rgba(100,130,180,0.45) !important; }
+.player-sub-hdr   { color:rgba(90,120,170,0.38) !important; }
+
+/* Sponsor bar */
+#sponsor-bar::after {
+  background:linear-gradient(90deg,transparent,rgba(90,130,200,0.18) 30%,
+    rgba(90,130,200,0.18) 70%,transparent) !important;
+}
+
+/* BP 序列条：无霓虹 */
+#bp-seq-bar {
+  background:rgba(3,5,16,0.92) !important;
+  border-bottom:1px solid rgba(70,100,170,0.07) !important;
+}
+
+/* 视频区角标：去掉 */
+.vc { display:none !important; }
+.vf-l,.vf-r,.vf-t { display:none !important; }
+
+/* Ban 行：更素 */
+#ban-row::before { background:rgba(3,5,16,0.95) !important; }
+#ban-row::after  { opacity:0.02 !important; }
+.br-line {
+  background:linear-gradient(90deg,transparent,rgba(90,130,210,0.18) 30%,
+    rgba(130,170,255,0.18) 50%,rgba(90,130,210,0.18) 70%,transparent) !important;
+  box-shadow:none !important;
+}
+#ban-center-label {
+  border-color:rgba(160,20,20,0.2) !important;
+  background:rgba(80,5,5,0.08) !important;
+  text-shadow:none !important;
+  letter-spacing:6px !important;
+}
+.ban-avatar {
+  border-color:rgba(50,75,140,0.14) !important;
+  box-shadow:none !important;
+}
+.ban-avatar.p1-ban { border-color:rgba(232,92,48,0.35) !important; box-shadow:none !important; }
+.ban-avatar.p2-ban { border-color:rgba(58,143,255,0.35) !important; box-shadow:none !important; }
+
+/* 底部状态栏 */
+#bottom::before {
+  background:linear-gradient(0deg,rgba(2,4,14,0.98),rgba(3,6,20,0.95)) !important;
+}
+.bt-line {
+  background:linear-gradient(90deg,transparent,rgba(90,130,210,0.18) 20%,
+    rgba(130,170,255,0.18) 50%,rgba(90,130,210,0.18) 80%,transparent) !important;
+  box-shadow:none !important;
+}
+.score-num {
+  text-shadow:0 0 40px currentColor !important;
+  font-size:54px !important;
+}
+#holo-title {
+  color:rgba(30,190,145,0.65) !important;
+  text-shadow:none !important;
+}
+
+/* ── 今州杯风格艺术细线框 ── */
+.ef-edge {
+  position:fixed;pointer-events:none;z-index:30;
+}
+/* 四边极细线：中段稍亮、两端渐淡 */
+.ef-top {
+  top:0;left:0;right:0;height:1px;
+  background:linear-gradient(90deg,
+    transparent 0%,rgba(180,210,255,0.12) 8%,
+    rgba(210,230,255,0.38) 32%,rgba(235,245,255,0.48) 50%,
+    rgba(210,230,255,0.38) 68%,rgba(180,210,255,0.12) 92%,
+    transparent 100%);
+}
+.ef-bottom {
+  bottom:0;left:0;right:0;height:1px;
+  background:linear-gradient(90deg,
+    transparent 0%,rgba(180,210,255,0.10) 8%,
+    rgba(210,230,255,0.32) 32%,rgba(235,245,255,0.40) 50%,
+    rgba(210,230,255,0.32) 68%,rgba(180,210,255,0.10) 92%,
+    transparent 100%);
+}
+.ef-left {
+  left:0;top:0;bottom:0;width:1px;
+  background:linear-gradient(180deg,
+    transparent 0%,rgba(180,210,255,0.12) 10%,
+    rgba(210,230,255,0.30) 50%,
+    rgba(180,210,255,0.12) 90%,transparent 100%);
+}
+.ef-right {
+  right:0;top:0;bottom:0;width:1px;
+  background:linear-gradient(180deg,
+    transparent 0%,rgba(180,210,255,0.12) 10%,
+    rgba(210,230,255,0.30) 50%,
+    rgba(180,210,255,0.12) 90%,transparent 100%);
+}
+/* L 型角标：四角，38×38px，线条 1px */
+.ef-corner {
+  position:fixed;pointer-events:none;z-index:31;
+  width:38px;height:38px;
+  border-color:rgba(200,220,255,0.42);
+  border-style:solid;
+  border-width:0;
+}
+.ef-corner.tl{top:14px;left:14px;border-top-width:1px;border-left-width:1px;}
+.ef-corner.tr{top:14px;right:14px;border-top-width:1px;border-right-width:1px;}
+.ef-corner.bl{bottom:14px;left:14px;border-bottom-width:1px;border-left-width:1px;}
+.ef-corner.br{bottom:14px;right:14px;border-bottom-width:1px;border-right-width:1px;}
+/* 角尖小点 */
+.ef-dot {
+  position:fixed;pointer-events:none;z-index:32;
+  width:3px;height:3px;border-radius:50%;
+  background:rgba(210,230,255,0.55);
+}
+.ef-dot.tl{top:13px;left:13px;}
+.ef-dot.tr{top:13px;right:13px;}
+.ef-dot.bl{bottom:13px;left:13px;}
+.ef-dot.br{bottom:13px;right:13px;}
+/* 四边中点刻度线 */
+.ef-tick {
+  position:fixed;pointer-events:none;z-index:30;
+  background:rgba(200,220,255,0.28);
+}
+.ef-tick.t{top:0;left:50%;transform:translateX(-50%);width:1px;height:6px;}
+.ef-tick.b{bottom:0;left:50%;transform:translateX(-50%);width:1px;height:6px;}
+.ef-tick.l{left:0;top:50%;transform:translateY(-50%);width:6px;height:1px;}
+.ef-tick.r{right:0;top:50%;transform:translateY(-50%);width:6px;height:1px;}
+
+/* ═══════════════════════════════════════════════════
+   三区域完整重设计：今州杯风格
+═══════════════════════════════════════════════════ */
+
+/* ── AREA 1 · Header：深色菱形徽章 + 大号选手名 ── */
+
+/* Grid 行高调大，给 header 更多空间 */
+#app { grid-template-rows:105px 38px 1fr 95px !important; }
+
+/* header 背景重做：左右暗、中心透 */
+#header::before { opacity:0.18 !important; }
+#header::after {
+  background:
+    linear-gradient(90deg,
+      rgba(2,5,16,0.96) 0%,rgba(2,5,16,0.90) 18%,
+      transparent 36%,transparent 64%,
+      rgba(2,5,16,0.90) 82%,rgba(2,5,16,0.96) 100%),
+    linear-gradient(180deg,rgba(2,5,16,0.88),rgba(2,5,16,0.72)) !important;
+}
+
+/* 中心徽章：深色倒梯形 */
+#center-header {
+  position:relative;
+  padding:0 30px !important;
+}
+#center-header::before {
+  content:'';
+  position:absolute;
+  inset:0;
+  z-index:0;
+  background:linear-gradient(180deg,rgba(4,7,20,0.95) 0%,rgba(5,9,24,0.90) 100%);
+  clip-path:polygon(6% 0%,94% 0%,88% 100%,12% 100%);
+}
+/* 分隔细线（徽章两侧） */
+#center-header::after {
+  content:'';
+  position:absolute;
+  inset:15% 0;
+  z-index:0;
+  box-shadow:
+    -1px 0 0 rgba(180,210,255,0.14) inset,
+     1px 0 0 rgba(180,210,255,0.14) inset;
+  pointer-events:none;
+}
+#center-header > * { position:relative;z-index:1; }
+
+#main-title {
+  font-size:30px !important;
+  letter-spacing:18px !important;
+  font-weight:700 !important;
+  color:rgba(225,238,255,0.97) !important;
+  text-shadow:none !important;
+}
+#sub-title {
+  font-size:9px !important;
+  letter-spacing:7px !important;
+  color:rgba(140,165,210,0.38) !important;
+}
+#phase-tag {
+  font-size:9px !important;
+  letter-spacing:5px !important;
+}
+
+/* 选手名：大号白字，不发光 */
+.player-name-hdr {
+  font-size:26px !important;
+  letter-spacing:4px !important;
+  font-weight:900 !important;
+  color:rgba(235,242,255,0.97) !important;
+  text-shadow:none !important;
+}
+.player-label {
+  font-size:8px !important;
+  letter-spacing:4px !important;
+  color:rgba(120,150,200,0.38) !important;
+}
+.player-sub-hdr {
+  font-size:9px !important;
+  color:rgba(100,130,180,0.36) !important;
+}
+/* 去掉橙/蓝侧色块干扰 */
+#p1-header-area::before,#p2-header-area::before{opacity:0 !important;}
+#p1-header-area::after,#p2-header-area::after{display:none !important;}
+
+/* ── AREA 2 · Bottom bar：今州杯播出条风格 ── */
+
+/* 背景更轻，透出一点纹理 */
+#bottom::before {
+  background:linear-gradient(180deg,rgba(6,11,28,0.98),rgba(4,8,22,1)) !important;
+}
+#bottom::after { opacity:0.06 !important; }
+
+/* 状态区 → 播出标签样式 */
+#status-area {
+  width:260px !important;
+  border-right:1px solid rgba(100,140,210,0.08) !important;
+  padding:0 20px !important;
+  gap:4px !important;
+}
+#status-who {
+  font-size:18px !important;
+  font-weight:700 !important;
+  letter-spacing:3px !important;
+}
+#status-phase {
+  font-size:9px !important;
+  letter-spacing:3px !important;
+}
+/* seq 点更小更轻 */
+.seq-dot {
+  width:14px !important;
+  height:4px !important;
+}
+
+/* 分数区：缩小一点，和下方协调 */
+#score-area { gap:28px !important; padding:0 16px !important; }
+.score-num  { font-size:52px !important; }
+.score-divider { font-size:34px !important; }
+
+/* Holo 区 → 今州杯游戏模式卡片风格 */
+#holo-area {
+  border-left:1px solid rgba(100,140,210,0.08) !important;
+  padding:6px 14px !important;
+  gap:6px !important;
+}
+#holo-title {
+  font-size:8px !important;
+  letter-spacing:5px !important;
+  color:rgba(120,170,220,0.45) !important;
+  border-bottom:1px solid rgba(100,140,210,0.08) !important;
+  padding-bottom:4px !important;
+  text-shadow:none !important;
+}
+/* enemy-slot → 今州杯风格模式卡 */
+#holo-enemies { gap:6px !important; align-items:stretch !important; }
+.enemy-slot {
+  flex-direction:column !important;
+  align-items:stretch !important;
+  gap:0 !important;
+  border-radius:3px !important;
+  overflow:hidden !important;
+}
+.enemy-avatar {
+  width:72px !important;
+  height:52px !important;
+  border-radius:0 !important;
+  border:1px solid rgba(80,120,200,0.16) !important;
+  font-size:13px !important;
+  font-weight:700 !important;
+  background:rgba(6,12,32,0.92) !important;
+}
+.enemy-name {
+  font-size:8px !important;
+  max-width:72px !important;
+  color:rgba(160,185,230,0.7) !important;
+  letter-spacing:1px !important;
+  white-space:nowrap !important;
+  padding:2px 0 !important;
+}
+.enemy-slot.current .enemy-avatar {
+  border-color:rgba(140,200,255,0.5) !important;
+  background:rgba(10,22,50,0.94) !important;
+  box-shadow:none !important;
+  animation:none !important;
+}
+.enemy-slot.defeated .enemy-avatar { filter:grayscale(1) !important; opacity:0.25 !important; }
+
+/* ── AREA 3 · 侧边面板：星空透视 + 细线分隔 ── */
+
+/* 面板半透明 → 让底层粒子 & 背景图穿透 */
+#p1-panel {
+  background:rgba(5,10,28,0.60) !important;
+}
+#p2-panel {
+  background:rgba(5,10,28,0.60) !important;
+}
+#p1-panel::before,#p2-panel::before { opacity:0.08 !important; }
+
+/* 立绘卡片：完全透明背景，只留细线 */
+.pick-card {
+  background:transparent !important;
+  border:none !important;
+  border-bottom:1px solid rgba(160,200,255,0.10) !important;
+  box-shadow:none !important;
+  animation:none !important;
+}
+/* 已填充：给一层极浅深色让立绘更突出 */
+.pick-card.p1-filled,
+.pick-card.p2-filled {
+  background:rgba(5,10,26,0.38) !important;
+  border-bottom:1px solid rgba(160,200,255,0.08) !important;
+}
+/* 等待选择：仅用左/右侧细彩线 */
+.pick-card.p1-active {
+  background:rgba(232,92,48,0.04) !important;
+  border-left:2px solid rgba(232,92,48,0.55) !important;
+  border-bottom:1px solid rgba(160,200,255,0.08) !important;
+}
+.pick-card.p2-active {
+  background:rgba(58,143,255,0.04) !important;
+  border-right:2px solid rgba(58,143,255,0.55) !important;
+  border-bottom:1px solid rgba(160,200,255,0.08) !important;
+}
+/* 渐变融合宽一点 */
+.pc-port-side { width:136px !important; }
+#p1-panel .pc-port-side::before {
+  width:55px !important;
+  background:linear-gradient(90deg,rgba(5,10,28,0.85),transparent) !important;
+}
+#p2-panel .pc-port-side::before {
+  width:55px !important;
+  background:linear-gradient(270deg,rgba(5,10,28,0.85),transparent) !important;
+}
+/* 名字更大更白 */
+.pc-name {
+  font-size:16px !important;
+  letter-spacing:3px !important;
+  color:rgba(225,238,255,0.97) !important;
+  font-weight:700 !important;
+}
+.pc-seq { color:rgba(100,140,200,0.28) !important; }
+.pc-el  { opacity:0.60 !important; font-size:9px !important; }
+.pick-card .pc-empty-v {
+  color:rgba(120,160,220,0.10) !important;
+  font-size:13px !important;
+  letter-spacing:6px !important;
+}
 </style>
 <script src="./mqtt.min.js"></script>
 <script src="./sync-config.js"></script>
@@ -752,6 +1245,24 @@ html,body{width:1920px;height:1080px;overflow:hidden;background:transparent;font
 </script>
 </head>
 <body>
+<!-- 今州杯风格艺术细线框 -->
+<div class="ef-edge ef-top"></div>
+<div class="ef-edge ef-bottom"></div>
+<div class="ef-edge ef-left"></div>
+<div class="ef-edge ef-right"></div>
+<div class="ef-corner tl"></div>
+<div class="ef-corner tr"></div>
+<div class="ef-corner bl"></div>
+<div class="ef-corner br"></div>
+<div class="ef-dot tl"></div>
+<div class="ef-dot tr"></div>
+<div class="ef-dot bl"></div>
+<div class="ef-dot br"></div>
+<div class="ef-tick t"></div>
+<div class="ef-tick b"></div>
+<div class="ef-tick l"></div>
+<div class="ef-tick r"></div>
+
 <div id="bg-main"></div>
 <div id="bg-dim"></div>
 <div id="bg-side-l"></div>
@@ -842,6 +1353,10 @@ html,body{width:1920px;height:1080px;overflow:hidden;background:transparent;font
     <div class="sp-item">
       <div><div class="sp-text c-white" style="font-size:13px;letter-spacing:3px;">赵礼杰天下第一</div><div class="sp-sub">赞助支持</div></div>
     </div>
+    <div class="sp-div"></div>
+    <div class="sp-item">
+      <div><div class="sp-text c-teal" style="font-size:13px;letter-spacing:3px;">Rainly 雨屿</div><div class="sp-sub">技术支持</div></div>
+    </div>
   </div>
 
   <!-- ── P1 panel ── -->
@@ -867,15 +1382,15 @@ html,body{width:1920px;height:1080px;overflow:hidden;background:transparent;font
       <div class="vf-t"></div>
       <!-- BP countdown timer -->
       <div id="bp-timer">
-        <svg width="110" height="110" viewBox="0 0 110 110">
-          <circle cx="55" cy="55" r="50" fill="rgba(2,6,20,0.68)"/>
-          <circle cx="55" cy="55" r="46" fill="none" stroke="rgba(40,80,160,0.12)" stroke-width="5"/>
-          <circle id="bp-timer-arc" cx="55" cy="55" r="46" fill="none"
+        <svg width="150" height="150" viewBox="0 0 150 150">
+          <circle cx="75" cy="75" r="68" fill="rgba(3,6,20,0.72)"/>
+          <circle cx="75" cy="75" r="63" fill="none" stroke="rgba(50,90,170,0.15)" stroke-width="5"/>
+          <circle id="bp-timer-arc" cx="75" cy="75" r="63" fill="none"
             stroke="#3a8fff" stroke-width="5" stroke-linecap="round"
-            stroke-dasharray="289.0" stroke-dashoffset="0"
-            transform="rotate(-90,55,55)"/>
-          <text id="bp-timer-num" x="55" y="64" text-anchor="middle"
-            fill="#d8eeff" font-family="Oswald" font-size="32" font-weight="700">—</text>
+            stroke-dasharray="395.8" stroke-dashoffset="0"
+            transform="rotate(-90,75,75)"/>
+          <text id="bp-timer-num" x="75" y="88" text-anchor="middle"
+            fill="#d8eeff" font-family="Oswald" font-size="52" font-weight="700">—</text>
         </svg>
         <div id="bp-timer-sub">P1 · PICK</div>
       </div>
@@ -1089,22 +1604,26 @@ function renderPickCards(id,slots,player,activeInfo){
     const pCls=player===1?'p1':'p2';
     if(c){
       h+=`<div class="pick-card ${pCls}-filled">
-        <img src="${c.img}" onerror="imgErr(this,'${c.name}')" alt="${c.name}">
-        <div class="pc-info">
+        <div class="pc-text-side">
+          <div class="pc-seq">P${i+1}</div>
           <div class="pc-name">${c.name}</div>
           <div class="pc-el el-${c.el}">${EL_ZH[c.el]||c.el}</div>
         </div>
-        <div class="pc-badge">P${i+1}</div>
+        <div class="pc-port-side">
+          <img src="${c.img}" onerror="imgErr(this,'${c.name}')" alt="${c.name}">
+        </div>
       </div>`;
     } else {
       const activeCls=isActive?` active ${pCls}-active`:'';
       const pVar=player===1?'var(--p1)':'var(--p2)';
       h+=`<div class="pick-card${activeCls}">
-        <div class="pc-empty">
-          <div class="pc-empty-icon">${isActive?'◈':'+'}</div>
-          <div class="pc-empty-txt">${isActive?'选择中...':'— 待选 —'}</div>
-        </div>
-        ${isActive?`<div class="pc-badge" style="border-color:${pVar};color:${pVar};">P${i+1}</div>`:''}
+        ${isActive
+          ?`<div class="pc-text-side">
+              <div class="pc-seq" style="color:${pVar}">P${i+1}</div>
+              <div class="pc-name" style="color:${pVar};opacity:0.75;font-size:11px;">选择中...</div>
+            </div>`
+          :`<div class="pc-empty-v">—</div>`
+        }
       </div>`;
     }
   }
@@ -1437,7 +1956,7 @@ function _bpTimerRender(){
   }
 
   const frac=_bpTimerFrac();
-  const C=2*Math.PI*46;
+  const C=2*Math.PI*63;
   arc.style.strokeDashoffset=C*(1-frac);
   const col=frac>0.5?'#3a8fff':frac>0.2?'#d4a020':'#cc2020';
   arc.setAttribute('stroke',col);

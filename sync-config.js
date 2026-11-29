@@ -1,17 +1,38 @@
-// ══════════════════════════════════════════════════
-//  旧雨杯 BP · 远程同步配置
-//
-//  使用方法：
-//  1. 把下面的频道名改成你自己独一无二的名字
-//     建议格式：wuwa_你的赛事名_年份_第几场
-//     例如：wuwa_jyb2024_s1
-//
-//  2. 把修改好的这个文件发给所有参与者（导播+选手）
-//     大家都用同一个频道名才能同步
-//
-//  3. 每场比赛可以改一次频道名，防止不同场次互相干扰
-// ══════════════════════════════════════════════════
+// 源码默认离线。正式角色包由 delivery/build_handoff.py 写入新频道和本角色密钥。
+// 频道是比赛分组；角色包中的签名密钥负责验证消息权限，请勿混用旧包。
+window.SYNC_CHANNEL = '';
+window.MQTT_BROKER = (new URLSearchParams(location.search).get('broker')) || window.MQTT_BROKER || 'wss://broker.emqx.io:8084/mqtt';
 
-window.SYNC_CHANNEL = 'wuwa_bp_114514';
-
-// 示例：window.SYNC_CHANNEL = 'wuwa_jyb2024_s1';
+// 可选的 STUN/TURN 配置由部署方提供。
+window.ICE_SERVERS = window.ICE_SERVERS || null;
+(function(){
+ 'use strict';
+ const q=new URLSearchParams(location.search),local=q.get('local')==='1';
+ if(local)window.SYNC_CHANNEL='';
+ else if(q.has('channel')&&/^[a-zA-Z0-9_-]{3,100}$/.test(q.get('channel')))window.SYNC_CHANNEL=q.get('channel');
+ const channel=window.SYNC_CHANNEL,scope=channel?'__v3::channel::'+channel:'__v3::local';
+ window.SYNC_STORAGE_SCOPE=scope;
+ const bases=['wuwa_bp_state','jiuyu_broadcast_v1','jiuyu_broadcast_v2'];
+ const keys=['BP_STATE_KEY','BROADCAST_LEGACY_STATE_KEY','BROADCAST_STATE_KEY'];
+ bases.forEach((base,i)=>{window[keys[i]]=base+scope;});
+ // 只复制明确属于某个旧远程频道的数据，保留原值，且绝不覆盖新版已有状态。
+ // 旧 __local 同时可能来自 local=1 或 channel=local，无法安全判定归属；原键留作人工恢复。
+ if(channel&&channel!=='local'&&channel!=='wuwa_bp_114514'){
+  try{
+   bases.forEach(base=>{
+    for(const extra of ['', '__conflict_snapshot','__conflict_backup','__conflict_id','__conflict_step']){
+     const target=base+scope+extra,old=localStorage.getItem(base+'__'+channel+extra);
+     if(old!==null&&localStorage.getItem(target)===null)localStorage.setItem(target,old);
+    }
+   });
+  }catch(e){window.SYNC_MIGRATION_WARNING='旧数据保留在原位置；浏览器存储不可写，未迁移。';}
+ }
+ window.SyncConfig={
+  url:function(file,current){
+   const target=new URL(file,current||location.href),params=new URL(current||location.href).searchParams;
+   for(const key of ['local','channel','broker'])if(params.has(key))target.searchParams.set(key,params.get(key));
+   if(!params.has('channel')&&channel)target.searchParams.set('channel',channel);
+   return target.href;
+  }
+ };
+})();

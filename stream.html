@@ -3,11 +3,12 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>旧雨杯 · 选手投屏</title>
+<title>旧雨杯第二季S2 · 选手投屏</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+SC:wght@300;400;700;900&family=Oswald:wght@400;600;700&display=swap">
-<script src="./mqtt.min.js"></script>
-<script src="./sync-config.js"></script>
+<script src="./mqtt.min.js"></script><script src="sync-security.js"></script>
+<script src="./sync-config.js?v=20261024audit"></script>
+<script src="./stream-signaling.js?v=20261022signaling"></script>
 <style>
 *{margin:0;padding:0;box-sizing:border-box;}
 html,body{min-height:100vh;
@@ -81,6 +82,15 @@ body::before{content:'';position:fixed;inset:0;pointer-events:none;
   background:#e8b84b;box-shadow:0 0 8px rgba(232,184,75,0.6);}
 #preview-box{flex:1;min-height:320px;position:relative;background:#000;overflow:hidden;}
 #preview-video{width:100%;height:100%;object-fit:contain;display:block;}
+#crop-layer{position:absolute;inset:0;z-index:5;pointer-events:none}
+#crop-layer.selecting{pointer-events:auto;cursor:crosshair;background:rgba(255,224,138,.06)}
+#crop-box{position:absolute;border:2px dashed #ffe08a;box-shadow:0 0 0 9999px rgba(0,0,0,.55);pointer-events:none;display:none}
+#crop-bar{display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:10px 16px;border-top:1px solid #1d2b3d}
+#crop-bar button{padding:8px 14px;font-weight:700;border-radius:4px;border:1px solid #6b8bab;background:#17283b;color:#eaf4ff;cursor:pointer;font-size:13px}
+#crop-bar button:disabled{opacity:.4;cursor:not-allowed}
+#crop-bar #crop-start{background:#ffe08a;color:#142032;border-color:#fff0bc}
+#crop-info{font-size:12px;color:#9db3c9;line-height:1.5}
+
 #preview-placeholder{
   position:absolute;inset:0;display:flex;flex-direction:column;
   align-items:center;justify-content:center;gap:12px;color:#6888aa;}
@@ -180,7 +190,7 @@ body::before{content:'';position:fixed;inset:0;pointer-events:none;
       <div id="hdr-icon"><div id="hdr-icon-inner">▶</div></div>
       <div>
         <div id="hdr-title">玩家一 · 投屏端</div>
-        <div id="hdr-sub">旧雨杯 · SCREEN SHARE</div>
+        <div id="hdr-sub">旧雨杯第二季S2 · SCREEN SHARE</div>
       </div>
     </div>
     <div id="hdr-status">
@@ -200,7 +210,9 @@ body::before{content:'';position:fixed;inset:0;pointer-events:none;
           <div id="preview-hint">点击「开始投屏」后预览将出现在这里</div>
         </div>
         <div id="live-badge">● LIVE</div>
+        <div id="crop-layer"><div id="crop-box"></div></div>
       </div>
+      <div id="crop-bar"><button id="crop-start" type="button" disabled>✂ 框选：只要直播画面</button><button id="crop-reset" type="button" disabled>↺ 全画面</button><span id="crop-info">开始投屏后，可以框选只传直播的视频画面（去掉观众席、按钮等），声音照常。</span></div>
     </div>
 
     <!-- 右侧控制 -->
@@ -267,13 +279,6 @@ body::before{content:'';position:fixed;inset:0;pointer-events:none;
 
 <script>
 /* ══ 配置 ══ */
-const ICE_SERVERS=[
-  {urls:'stun:stun.l.google.com:19302'},
-  {urls:'stun:stun1.l.google.com:19302'},
-  {urls:'stun:stun.cloudflare.com:3478'},
-  {urls:'stun:stun.miwifi.com:3478'},
-];
-
 const QUALITY={
   high:  {width:1920,height:1080,frameRate:30,bitrate:4000000},
   medium:{width:1280,height:720, frameRate:24,bitrate:2000000},
@@ -283,12 +288,34 @@ const QUALITY={
 /* ══ 状态 ══ */
 let myPlayer=null;
 let mqttClient=null;
-let pc=null;              // RTCPeerConnection
 let localStream=null;
 let isStreaming=false;
 let qualityKey='high';
 let obsConnected=false;
-const CH=window.SYNC_CHANNEL||'wuwa_bp_114514';
+const CH=window.SYNC_CHANNEL;
+const signalSender=window.StreamSignaling.createSender({
+  createPeer:()=>new RTCPeerConnection({iceServers:window.StreamSignaling.getIceServers()}),
+  send:data=>sendSignal(data.type==='offer'?{...data,quality:qualityKey}:data),
+  onAnswer:()=>{
+    obsConnected=true;
+    document.getElementById('info-obs').textContent='已连接';
+    document.getElementById('info-obs').className='info-val ok';
+    setStatus('streaming','● 投屏中');
+    document.getElementById('info-state').textContent='投屏中';
+    document.getElementById('info-state').className='info-val ok';
+    document.getElementById('live-badge').classList.add('show');
+    toast('导播端已接收画面！');
+  },
+  onState:state=>{
+    if(state==='disconnected'||state==='failed'){
+      obsConnected=false;
+      document.getElementById('info-obs').textContent='已断开';
+      document.getElementById('info-obs').className='info-val err';
+      setStatus('connecting','等待重连...');
+    }
+  },
+  onStop:()=>stopStream()
+});
 
 /* ══ 玩家选择 ══ */
 function choosePlayer(p){
@@ -307,14 +334,18 @@ function choosePlayer(p){
 
 /* ══ MQTT 信令 ══ */
 function initMQTT(){
-  mqttClient=mqtt.connect('wss://broker.emqx.io:8084/mqtt',{
+  if(!CH){setMqttStatus(false,'本机离线模式，投屏需远程信令');return;}
+  mqttClient=mqtt.connect(window.MQTT_BROKER||'wss://broker.emqx.io:8084/mqtt',{
     clientId:`wuwa_stream_p${myPlayer}_`+(Math.random()*1e9|0).toString(36),
     reconnectPeriod:3000,connectTimeout:10000,clean:true,
   });
   mqttClient.on('connect',()=>{
     // 订阅 OBS 发给我的信令
     const answerCh=`${CH}_stream_obs_p${myPlayer}`;
-    mqttClient.subscribe(answerCh);
+    mqttClient.subscribe(answerCh,error=>{
+      if(error){setMqttStatus(false,'无法订阅投屏信令');return;}
+      if(isStreaming)signalSender.receive({type:'receiver-ready'}).catch(e=>toast('重新连接失败：'+e.message));
+    });
     setMqttStatus(true,`频道 ${CH}`);
     document.getElementById('info-mqtt').textContent='已连接';
     document.getElementById('info-mqtt').className='info-val ok';
@@ -323,7 +354,7 @@ function initMQTT(){
   mqttClient.on('message',(topic,msg)=>{
     try{
       const data=JSON.parse(msg.toString());
-      handleObsSignal(data);
+      handleObsSignal(data).catch(e=>toast('投屏信令失败：'+e.message));
     }catch{}
   });
   mqttClient.on('error',()=>setMqttStatus(false,'连接错误'));
@@ -342,28 +373,11 @@ function setMqttStatus(ok,msg){
 /* 发送信令到 OBS */
 function sendSignal(data){
   if(!mqttClient)return;
-  mqttClient.publish(`${CH}_stream_p${myPlayer}`,JSON.stringify(data));
+  if(mqttClient.connected)mqttClient.publish(`${CH}_stream_p${myPlayer}`,JSON.stringify(data));
 }
 
 /* 接收来自 OBS 的信令 */
-async function handleObsSignal(data){
-  if(!pc)return;
-  if(data.type==='answer'){
-    await pc.setRemoteDescription(new RTCSessionDescription({type:'answer',sdp:data.sdp}));
-    obsConnected=true;
-    document.getElementById('info-obs').textContent='已连接';
-    document.getElementById('info-obs').className='info-val ok';
-    setStatus('streaming','● 投屏中');
-    document.getElementById('info-state').textContent='投屏中';
-    document.getElementById('info-state').className='info-val ok';
-    document.getElementById('live-badge').classList.add('show');
-    toast('导播端已接收画面！');
-  } else if(data.type==='ice'&&data.candidate){
-    try{await pc.addIceCandidate(new RTCIceCandidate(data.candidate));}catch{}
-  } else if(data.type==='stop'){
-    stopStream();
-  }
-}
+function handleObsSignal(data){return signalSender.receive(data);}
 
 /* ══ 画质 ══ */
 function setQuality(key,btn){
@@ -381,6 +395,7 @@ async function toggleStream(){
 }
 
 async function startStream(){
+  if(!mqttClient?.connected){toast('请等待信令连接后再开始投屏');return;}
   const q=QUALITY[qualityKey];
   const btn=document.getElementById('btn-start');
   btn.disabled=true;
@@ -405,18 +420,7 @@ async function startStream(){
     btn.disabled=false;return;
   }
 
-  // 1b. 可选：同时采集麦克风并混入
-  try{
-    const mic=await navigator.mediaDevices.getUserMedia({
-      audio:{echoCancellation:false,noiseSuppression:false,autoGainControl:false},
-      video:false,
-    });
-    mic.getAudioTracks().forEach(t=>localStream.addTrack(t));
-  }catch(e){
-    // 麦克风未授权时静默跳过，只传系统声音
-    console.warn('[stream] 麦克风不可用，仅传系统音频',e);
-  }
-
+  // 只发送用户在屏幕分享窗口明确选择的画面和音轨。
   // 2. 预览（本地预览保持静音避免回声）
   const vid=document.getElementById('preview-video');
   vid.srcObject=localStream;
@@ -424,31 +428,18 @@ async function startStream(){
   vid.style.display='block';
   document.getElementById('preview-placeholder').style.display='none';
 
-  // 3. WebRTC
-  pc=new RTCPeerConnection({iceServers:ICE_SERVERS});
-  localStream.getTracks().forEach(t=>pc.addTrack(t,localStream));
+  // 3. 每次接收页刷新或切回投屏，都用同一捕获流建立新协商。
+  const captured=localStream;
+  const videoTrack=captured.getVideoTracks()[0];
+  if(!videoTrack){stopStream();toast('没有获取到画面，请重新选择分享窗口');return;}
+  videoTrack.onended=()=>{if(localStream===captured)stopStream();};
+  try{const saved=JSON.parse(localStorage.getItem(cropKey())||'null');if(saved&&saved.w>0.05&&saved.h>0.05)cropRect=saved;}catch(e){}
+  vid.onloadedmetadata=()=>drawCropBox();
+  try{await signalSender.start(croppedStream(captured));}
+  catch(error){if(localStream===captured)stopStream();toast('投屏连接失败：'+error.message);return;}
+  if(localStream!==captured)return;
 
-  pc.onicecandidate=e=>{
-    if(e.candidate)sendSignal({type:'ice',candidate:e.candidate.toJSON()});
-  };
-  pc.onconnectionstatechange=()=>{
-    const st=pc.connectionState;
-    if(st==='disconnected'||st==='failed'){
-      obsConnected=false;
-      document.getElementById('info-obs').textContent='已断开';
-      document.getElementById('info-obs').className='info-val err';
-      setStatus('connecting','等待重连...');
-    }
-  };
-  // 流结束（用户在系统层停止分享）
-  localStream.getTracks()[0].onended=()=>stopStream();
-
-  // 4. 创建 offer
-  const offer=await pc.createOffer();
-  await pc.setLocalDescription(offer);
-  sendSignal({type:'offer',sdp:offer.sdp,quality:qualityKey});
-
-  isStreaming=true;
+  isStreaming=true;cropUI(true);
   btn.disabled=false;
   btn.className='streaming';
   btn.textContent='■ 停 止 投 屏';
@@ -462,7 +453,7 @@ async function startStream(){
 }
 
 function stopStream(){
-  if(pc){pc.close();pc=null;}
+  signalSender.stop();cropUI(false);
   if(localStream){localStream.getTracks().forEach(t=>t.stop());localStream=null;}
   const vid=document.getElementById('preview-video');
   vid.srcObject=null;vid.style.display='none';
@@ -479,9 +470,10 @@ function stopStream(){
   setStatus('','未投屏');
   document.getElementById('info-state').textContent='已停止';
   document.getElementById('info-state').className='info-val';
-  sendSignal({type:'stop'});
   toast('已停止投屏');
 }
+
+addEventListener('beforeunload',()=>{signalSender.stop();localStream?.getTracks().forEach(t=>t.stop());mqttClient?.end();});
 
 /* ══ UI 辅助 ══ */
 function setStatus(cls,txt){
@@ -495,6 +487,75 @@ function toast(msg,dur=2800){
   clearTimeout(toast._t);
   toast._t=setTimeout(()=>el.classList.remove('show'),dur);
 }
+
+/* 导播代选手采集：?side=1/2 自动选好 A/B 方，省去选择身份这一步 */
+(function(){
+  const q=typeof URLSearchParams==='function'&&typeof location!=='undefined'?new URLSearchParams(location.search||''):null,side=q?Number(q.get('side')):NaN;
+  if(side===1||side===2){
+    choosePlayer(side);
+    if(q.get('from')==='director')setTimeout(()=>toast('导播代采集：点“开始投屏”→ 选直播间标签页（或整个屏幕）→ 勾选分享音频；开始后用“框选”只留直播画面'),600);
+  }
+})();
+
+/* ══ 框选裁剪：只把直播画面传到舞台（去掉观众席、按钮、侧栏）；声音照常传 ══ */
+let cropRect=null,cropSelecting=false;
+function cropKey(){return 'jiuyu_stream_crop_p'+myPlayer;}
+function contentBox(){
+  const v=document.getElementById('preview-video'),b=document.getElementById('preview-box').getBoundingClientRect();
+  const vw=v.videoWidth||16,vh=v.videoHeight||9,s=Math.min(b.width/vw,b.height/vh),w=vw*s,h=vh*s;
+  return {x:(b.width-w)/2,y:(b.height-h)/2,w,h,left:b.left,top:b.top};
+}
+function drawCropBox(){
+  const el=document.getElementById('crop-box');if(!el)return;
+  if(!cropRect||!localStream){el.style.display='none';return;}
+  const c=contentBox();el.style.display='block';
+  el.style.left=(c.x+cropRect.x*c.w)+'px';el.style.top=(c.y+cropRect.y*c.h)+'px';
+  el.style.width=(cropRect.w*c.w)+'px';el.style.height=(cropRect.h*c.h)+'px';
+}
+function cropText(){document.getElementById('crop-info').textContent=cropRect?`已裁剪：只传框内画面（宽 ${Math.round(cropRect.w*100)}% × 高 ${Math.round(cropRect.h*100)}%），声音照常`:'当前传全画面。点“框选”，在左侧预览上拖一个框，只框住直播的视频画面。';}
+function setCrop(r){
+  cropRect=r&&r.w>0.05&&r.h>0.05?r:null;
+  try{if(cropRect)localStorage.setItem(cropKey(),JSON.stringify(cropRect));else localStorage.removeItem(cropKey());}catch(e){}
+  drawCropBox();cropText();
+}
+function rectFrom(start,e){
+  const c=start.c,clampX=v=>Math.min(Math.max(v,c.x),c.x+c.w),clampY=v=>Math.min(Math.max(v,c.y),c.y+c.h);
+  const x1=clampX(start.x),y1=clampY(start.y),x2=clampX(e.clientX-c.left),y2=clampY(e.clientY-c.top);
+  return {x:(Math.min(x1,x2)-c.x)/c.w,y:(Math.min(y1,y2)-c.y)/c.h,w:Math.abs(x2-x1)/c.w,h:Math.abs(y2-y1)/c.h};
+}
+function cropUI(on){
+  document.getElementById('crop-start').disabled=!on;document.getElementById('crop-reset').disabled=!on;
+  if(!on){cropSelecting=false;document.getElementById('crop-layer').classList.remove('selecting');}
+  drawCropBox();if(on)cropText();
+}
+(function initCropUI(){
+  const layer=document.getElementById('crop-layer');if(!layer||typeof layer.addEventListener!=='function')return;
+  let start=null;
+  layer.addEventListener('pointerdown',e=>{if(!cropSelecting)return;const c=contentBox();start={x:e.clientX-c.left,y:e.clientY-c.top,c};layer.setPointerCapture(e.pointerId);});
+  layer.addEventListener('pointermove',e=>{if(!start)return;cropRect=rectFrom(start,e);drawCropBox();});
+  layer.addEventListener('pointerup',e=>{if(!start)return;const r=rectFrom(start,e);start=null;cropSelecting=false;layer.classList.remove('selecting');setCrop(r);});
+  document.getElementById('crop-start').onclick=()=>{cropSelecting=true;layer.classList.add('selecting');document.getElementById('crop-info').textContent='在左侧预览上按住鼠标拖一个框，只框住直播的视频画面，松开即生效。';};
+  document.getElementById('crop-reset').onclick=()=>{cropSelecting=false;layer.classList.remove('selecting');setCrop(null);};
+  if(typeof addEventListener==='function')addEventListener('resize',drawCropBox);
+})();
+// 用视频帧的可见区域直接裁剪（不重绘整页，窗口被遮挡也不卡）；浏览器不支持时原样发送
+function croppedStream(src){
+  const vt=src.getVideoTracks()[0];
+  if(!vt||typeof MediaStreamTrackProcessor!=='function'||typeof MediaStreamTrackGenerator!=='function'||typeof VideoFrame!=='function')return src;
+  const proc=new MediaStreamTrackProcessor({track:vt}),gen=new MediaStreamTrackGenerator({kind:'video'});
+  const even=v=>Math.max(0,Math.floor(v/2)*2);
+  proc.readable.pipeThrough(new TransformStream({transform(frame,ctl){
+    const r=cropRect;if(!r){ctl.enqueue(frame);return;}
+    const b=frame.visibleRect||{x:0,y:0,width:frame.codedWidth,height:frame.codedHeight};
+    const x=even(b.x+r.x*b.width),y=even(b.y+r.y*b.height);
+    const w=even(Math.min(r.w*b.width,b.x+b.width-x)),h=even(Math.min(r.h*b.height,b.y+b.height-y));
+    if(w<16||h<16){ctl.enqueue(frame);return;}
+    try{const out=new VideoFrame(frame,{visibleRect:{x,y,width:w,height:h},displayWidth:w,displayHeight:h});frame.close();ctl.enqueue(out);}
+    catch(e){ctl.enqueue(frame);}
+  }})).pipeTo(gen.writable).catch(()=>{});
+  return new MediaStream([gen,...src.getAudioTracks()]);
+}
 </script>
+<script src="build-info.js"></script>
 </body>
 </html>

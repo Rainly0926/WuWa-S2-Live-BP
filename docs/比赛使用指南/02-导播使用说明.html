@@ -1,0 +1,70 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>02-导播使用说明 · 旧雨杯第二季S2</title><style>*{box-sizing:border-box}body{margin:0;background:#f2f4ef;color:#20372e;font:16px/1.8 -apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif}header{padding:22px max(24px,calc((100% - 1000px)/2));background:#152c24;color:#eaf1e4}header small{letter-spacing:2px;color:#adbfac}main{max-width:1000px;margin:auto;padding:36px 30px 70px;background:white;min-height:80vh}h1{font-size:32px;line-height:1.4;margin:0 0 22px}h2{font-size:22px;margin:38px 0 16px;padding-top:18px;border-top:1px solid #dce4d9}h3{font-size:18px;margin-top:28px}p{margin:14px 0}a{color:#235d40;text-underline-offset:4px;overflow-wrap:anywhere}li{margin:9px 0}table{width:100%;border-collapse:collapse;margin:24px 0}td,th{padding:13px;border:1px solid #dce4d9;text-align:left;vertical-align:top;font-size:14px}th{background:#edf2e9}code,pre{font:13px/1.7 ui-monospace,SFMono-Regular,Consolas,monospace;background:#f0f4ed;overflow-wrap:anywhere}code{padding:3px 5px}pre{padding:18px;white-space:pre-wrap}blockquote,.notice{margin:24px 0;padding:14px 20px;background:#edf3e7;border-left:3px solid #8ca778}.actions{display:grid;grid-template-columns:1fr 1fr;gap:15px;margin:28px 0}.actions a{padding:20px;border:1px solid #cfdccd;text-decoration:none}.actions a:hover{background:#eef4e9}.actions strong{display:block;font-size:20px}.actions span{display:block;font-size:14px;color:#647267}.mono{font-family:ui-monospace,SFMono-Regular,Consolas,monospace}footer{font-size:13px;color:#68776b;border-top:1px solid #dce4d9;margin-top:38px;padding-top:18px}.scroll{overflow:auto}button{background:#d9e7ce;color:#20372e;border:0;padding:12px 18px;font:inherit;cursor:pointer;min-height:44px}.status{min-height:1.8em;color:#537149}@media(max-width:650px){main{padding:26px 18px}h1{font-size:26px}.actions{grid-template-columns:1fr}td,th{padding:9px}table{min-width:560px}}@media print{header{background:white;color:#20372e}main{max-width:none;padding:15px}.actions,button{display:none}h2,h3{break-after:avoid}tr{break-inside:avoid}}</style><header><small>JIUYU CUP · 2026.11.04-fixed1</small><div>旧雨杯第二季S2 · 分角色交接</div></header><main><h1>旧雨杯第二季S2｜导播与组织者须知</h1>
+<p>你收到的是「01-给导播与组织者」整个目录。主要使用<strong>选手与 BP</strong>和<strong>导播工作台</strong>；一位后台操作员可以同时负责导播和同机 OBS 播出。</p>
+<h2>1. 启动</h2>
+<ol>
+<li>Windows 10/11 64 位无需安装 Python；Mac 需 Python 3.10+。与其他人使用同一交付版本。</li>
+<li>与 A、B 以及 OBS 所在电脑核对「比赛频道.txt」内容一致。正式比赛不要使用带 <code>local=1</code> 的链接。</li>
+<li>Windows 双击「启动-Windows.bat」，Mac 双击「启动-Mac.command」。Windows 已带运行组件；Mac 首次会建立运行环境并联网安装直播解析依赖。</li>
+<li>保持启动窗口开启。在打开的本端入口中，点击「填写选手与 BP」或「进入导播工作台」，使用 Chrome 操作。</li>
+<li>让两位选手复述当前姓名、对手和回合，并查看 OBS 播出画面，确认同步实际一致。</li>
+</ol>
+<p>启动器显示的 <code>127.0.0.1</code> 是你自己的电脑；远程选手应启动他们各自的目录。端口以启动窗口为准，不要继续使用旧副本的收藏链接。</p>
+<h2>同一人操作 OBS</h2>
+<p>如果 OBS 和后台在同一台电脑，打开本端入口，点击「复制播出地址」，在 OBS 添加浏览器来源并粘贴该地址，尺寸设为 1920×1080。操作员可同时切场、记分和开播，无须再启动 04。若 OBS 使用另一台电脑，才将整个 04 文件夹交给那台电脑。更换比赛频道或端口后，重新复制地址并更新 OBS 浏览器来源。</p>
+<h2>2. 填选手和赛制</h2>
+<ol>
+<li>在「选手与 BP」填写 A／P1、B／P2 姓名和副标题，输入实时保存。</li>
+<li>打开「导播工作台」的头像与音效设置，上传双方头像并保存；上传图片便于不同电脑显示同一头像。输入本地相对图片路径时，其他接收端也必须有同一路径的文件。</li>
+<li>与裁判确认赛制后再开始。BAN/PICK 为每方 9 选 4 禁；仅选模式为每方 9 选。切换赛制会重置当前 BP，正式进行中不要随意切换。</li>
+<li>开赛前点击 30／60／90 秒设置每手思考时间，确认倒计时已开始。BP 思考时间与阵容候场倒计时是两套计时；选择 ∞ 时不自动禁用。</li>
+<li>请 OBS 人员确认节目端已启用播放、音量适当。纯净播出页可在 OBS 浏览器源的「交互」窗口里点击画面一次启用声音；重新加载后可能需要再次点击。控制台点击音效不能代替 OBS 自己的音频权限与回放检查。</li>
+</ol>
+<h2>3. 接入双方游戏画面</h2>
+<p>在「导播工作台」配置 A、B 来源，分别点击「应用 A／B 方来源」。</p>
+<div class="scroll"><table><thead><tr><th>来源</th><th>操作</th></tr></thead><tbody>
+<tr><td>选手投屏</td><td>应用该类型，让选手在投屏页另选 P1／P2，再开始分享游戏画面</td></tr>
+<tr><td>B 站直播间</td><td>填完整直播间链接，房间需正在开播；由本机后台解析</td></tr>
+<tr><td>视频直链</td><td>填真实 <code>.m3u8</code>、<code>.mp4</code> 或 <code>.webm</code> 地址，可带查询参数</td></tr>
+</tbody></table></div>
+<p>普通抖音房间网页不是视频直链，不能直接填来播放。由组织者准备可用的视频源或投屏方式。</p>
+<p>分别切 A、B，核对姓名、画面及游戏声音。勾选「开启当前直播来源声音」后，只让当前来源出声。</p>
+<p>投屏频道只保留一个正式节目接收页。由 OBS 接收时，关闭重复的 Chrome 节目页，保留控制台即可；重复接收可能竞争投屏连接。</p>
+<h2>4. 比赛顺序</h2>
+<ol>
+<li>由一位主导播统一控制 BP，点击「1 · BP 选角」。让双方按回合锁定；需要代操作时先口头确认，避免你与选手同时提交同一手。填写姓名、切换赛制或调整 BP 状态时，也要与选手错开操作并确认同步。</li>
+<li>禁用阶段超时后，唯一的后台 BP 操作页等待约 2 秒，再从未使用的角色中随机禁用并推进；保持该页面打开且同步正常。选手压哨提交与超时禁用可能产生竞争；发现状态不一致或冲突提示时立即暂停，按下方步骤核对并裁决。选角阶段和无限时不会自动禁用。</li>
+<li>确认选择后，BP 中央显示实际选中角色的立绘动效并播放中文语音（已配置 60 名角色语音和字幕；赛前请在播出设备上测试）；动画结束后保留最近锁定角色，刷新时静默恢复，不重复播放语音。直播源在比赛实况中显示；禁用不播放肯定台词。下一角色或切场会结束旧角色音频。</li>
+<li>BP 完成后点击第二屏，检查九组上下 VS，A 在上、B 在下。填写候场时长，点击应用，再开始；可暂停、继续、重置。</li>
+<li>候场归零后仍由导播手动切「3 · 比赛实况」。先确认两路来源均可用，再切入。</li>
+<li>比赛中按需要切 A／B 当前来源和各方第 1／2／3 队。BP、候场、实况共用同一个正式节目链接。</li>
+</ol>
+<h2>5. 比分和计次</h2>
+<ul>
+<li>「直播比分」是双方各三队，共六个字段，输入后实时保存并同步。支持 0 和非负小数；清空显示「—」。看到保存失败时先处理提示再重试。</li>
+<li>「大比分调整」的 ＋／－ 是局分，和六队直播分数分别维护。</li>
+<li>当前计次跟随当前来源与该方当前队伍。按裁判决定消耗重开或计分次数，每队初始为重开 5 次、计分 2 次。</li>
+<li>「重置本队」只恢复当前队伍相应次数；不要把计次按钮当作比分按钮。</li>
+</ul>
+<h2>6. 故障与下一场</h2>
+<div class="scroll"><table><thead><tr><th>情况</th><th>处理</th></tr></thead><tbody>
+<tr><td>姓名／回合不同步、断线或出现冲突</td><td>暂停全部 BP 操作，核对同一频道、版本和连接；不确定上次提交结果时不要重复点击，由主导播与裁判核对实际阵容和回合后处理，不要靠重置整场修网络</td></tr>
+<tr><td>保存失败</td><td>保留草稿，处理浏览器存储提示后重新输入／应用，确认节目端收到</td></tr>
+<tr><td>画面黑屏</td><td>看来源错误提示，检查后台、房间是否开播、链接是否为真实视频源，再重新应用</td></tr>
+<tr><td>选手有预览、OBS 没有</td><td>核对投屏身份、来源类型、频道及是否多开接收页；由选手重新投屏</td></tr>
+<tr><td>跨网投屏连不上</td><td>当前未配置 TURN，使用已彩排通过的直播源备用方案</td></tr>
+<tr><td>角色无声</td><td>让 OBS 检查启用播放、音量、是否禁用、混音器和录制回放</td></tr>
+</tbody></table></div>
+<p>下一场先保存上一场比分与阵容记录，再按裁判指令重置 BP、填写新姓名及来源，核对初始局分、六队分数、计次和候场时间。</p>
+<h2>状态冲突与权威仲裁</h2>
+<p>当选手压哨提交与后台超时禁用产生冲突，或页面提示状态冲突时：</p>
+<ol>
+<li>停止所有 BP 操作。检测到冲突的播出页会显示「BP 状态争议 · 画面已自动暂停同步」，并停止当前角色语音。公共同步服务无法保证发现所有网络竞争，画面或回合不一致时也要手动暂停。</li>
+<li>在「选手与 BP」顶部查看本机与远端的角色、回合和来源，与裁判核对后选择「维持本机状态」或「采纳远端状态」。按钮会尽可能显示具体角色；不要假设本机一定是自动禁用、远端一定是选手提交。</li>
+<li>等待导播端显示裁决同步成功，再逐一核对两位选手和 OBS 画面的角色、回合及冲突提示已解除，然后继续。若同步失败、画面仍冻结或结果不一致，保持暂停并联系维护人员；不要反复重置或重复点击。</li>
+</ol>
+<h2>可选赛前抽签</h2>
+<p>本端入口另有两组抽签控制，分别对应 <code>draw_A.html</code>、<code>draw_B.html</code>。用途是赛前分组/出场顺序，结果不会自动写入 BP 姓名或阵容。由唯一主导播控制，先修改名单并保存，再逐个抽取。需要出画时，将同机相应 <code>draw_A_obs.html</code> / <code>draw_B_obs.html</code> 或 04 入口里的抽签播出链接另加为 OBS 浏览器来源；它们不是统一比赛节目页。</p>
+<p>抽签页使用本次相同频道、broker 和签名配置；<code>local=1</code> 仅同浏览器彩排，Chrome 与 OBS 的存储不互通。跨电脑抽签及 OBS 动画必须在本场设备另行彩排，未测不能记为通过。刷新控制页恢复本机/远端已保存状态；修改名单和重置会清空本组抽签进度，先保存结果。</p>
+<h2>主导播占用与断线恢复</h2>
+<p>远程 BP 初次打开为只读。与裁判确认唯一主导播后，在「选手与 BP」顶部点击「成为／接管主导播」，再次确认后等待主导播已连接，再填写或推进 BP。其他导播 BP 页只读。接管会停止原主导播写入；不要在两台电脑之间轮流点击争抢。</p>
+<p>断线或被接管后不会自动抢回。全员先暂停，核对姓名、阵容、回合和未确认请求，由裁判决定恢复人选，再手动点击恢复／接管；选手不反复锁定。选手锁定是请求，只有主导播确认并推进才算成功，断线请求不会自动重放。</p><footer>请完整保留本目录。分发版本：2026.11.04-fixed1 · 2026-11-04</footer></main></html>

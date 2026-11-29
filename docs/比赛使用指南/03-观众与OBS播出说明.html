@@ -1,0 +1,47 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>03-观众与OBS播出说明 · 旧雨杯第二季S2</title><style>*{box-sizing:border-box}body{margin:0;background:#f2f4ef;color:#20372e;font:16px/1.8 -apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif}header{padding:22px max(24px,calc((100% - 1000px)/2));background:#152c24;color:#eaf1e4}header small{letter-spacing:2px;color:#adbfac}main{max-width:1000px;margin:auto;padding:36px 30px 70px;background:white;min-height:80vh}h1{font-size:32px;line-height:1.4;margin:0 0 22px}h2{font-size:22px;margin:38px 0 16px;padding-top:18px;border-top:1px solid #dce4d9}h3{font-size:18px;margin-top:28px}p{margin:14px 0}a{color:#235d40;text-underline-offset:4px;overflow-wrap:anywhere}li{margin:9px 0}table{width:100%;border-collapse:collapse;margin:24px 0}td,th{padding:13px;border:1px solid #dce4d9;text-align:left;vertical-align:top;font-size:14px}th{background:#edf2e9}code,pre{font:13px/1.7 ui-monospace,SFMono-Regular,Consolas,monospace;background:#f0f4ed;overflow-wrap:anywhere}code{padding:3px 5px}pre{padding:18px;white-space:pre-wrap}blockquote,.notice{margin:24px 0;padding:14px 20px;background:#edf3e7;border-left:3px solid #8ca778}.actions{display:grid;grid-template-columns:1fr 1fr;gap:15px;margin:28px 0}.actions a{padding:20px;border:1px solid #cfdccd;text-decoration:none}.actions a:hover{background:#eef4e9}.actions strong{display:block;font-size:20px}.actions span{display:block;font-size:14px;color:#647267}.mono{font-family:ui-monospace,SFMono-Regular,Consolas,monospace}footer{font-size:13px;color:#68776b;border-top:1px solid #dce4d9;margin-top:38px;padding-top:18px}.scroll{overflow:auto}button{background:#d9e7ce;color:#20372e;border:0;padding:12px 18px;font:inherit;cursor:pointer;min-height:44px}.status{min-height:1.8em;color:#537149}@media(max-width:650px){main{padding:26px 18px}h1{font-size:26px}.actions{grid-template-columns:1fr}td,th{padding:9px}table{min-width:560px}}@media print{header{background:white;color:#20372e}main{max-width:none;padding:15px}.actions,button{display:none}h2,h3{break-after:avoid}tr{break-inside:avoid}}</style><header><small>JIUYU CUP · 2026.11.04-fixed1</small><div>旧雨杯第二季S2 · 分角色交接</div></header><main><h1>旧雨杯第二季S2｜OBS 人员须知</h1>
+<p>本目录仅用于 OBS 需要在另一台电脑运行。若一位后台操作员在同一电脑兼做 OBS，使用 01 入口的播出地址即可，无须启动本目录。</p>
+<p>你收到的是「04-可选-OBS单独电脑」。负责把统一节目页采集进 OBS，并验证画面、语音和游戏声。普通观众观看赛事平台的正式直播间。</p>
+<h2>1. 启动本端</h2>
+<ol>
+<li>Windows 10/11 64 位无需安装 Python；Mac 需 Python 3.10+。与导播核对「比赛频道.txt」内容和交付版本一致。</li>
+<li>Windows 双击「启动-Windows.bat」；Mac 双击「启动-Mac.command」。Windows 已带运行组件；Mac 首次建立环境并联网安装直播解析依赖。即使导播电脑已启动，你这台电脑也要启动自己的服务。</li>
+<li>保持启动窗口开启。在本端入口的「复制给 OBS 的播出地址」中取得当前地址，即 <code>broadcast.html?channel=本场频道&amp;output=1</code>；端口以本次实际结果为准。</li>
+<li>不使用 <code>local=1</code>。OBS 与 Chrome 不共享浏览器存储，要靠相同频道同步。</li>
+</ol>
+<h2>2. 加入 OBS</h2>
+<ol>
+<li>在 OBS 场景中新建「浏览器」来源，使用 URL，不勾选本地文件。</li>
+<li>粘贴本端提供的完整纯净节目地址，宽度 1920、高度 1080。</li>
+<li>建议关闭隐藏时关闭来源、场景激活时刷新浏览器这两项，避免切场时卸载或重建连接。</li>
+<li>如果 OBS 提供「通过 OBS 控制音频」，按现场混音方案启用。在浏览器来源的「交互」窗口按页面提示启用播放／音效。</li>
+<li>请导播切 BP、九组上下 VS 候场、比赛实况三种画面；同一个来源应跟随切换，不需要为三屏建立三个来源。</li>
+</ol>
+<p><code>output=1</code> 隐藏黄色全屏按钮，供纯净采集使用；缺少按钮是正常的。正式画面不应出现选手填写框或导播操作台。</p>
+<h3>从彩排频道切换到正式频道</h3>
+<ol>
+<li>全员把各自的「比赛频道.txt」改成同一个正式频道并重新启动。</li>
+<li>在 OBS 电脑重启后的本端入口，重新点击「复制播出地址」，把完整地址粘贴并保存到 OBS 的浏览器来源。旧来源保存的 URL 带有旧 <code>channel</code> 参数；只修改频道文件或重启服务不会自动改掉它。</li>
+<li>对照 OBS 本端入口，核对地址里的正式频道和实际端口，再请导播做一次可见修改，确认 OBS 画面跟随。即使 OBS 与导播在同一台电脑，也使用 OBS 本端入口显示的端口，不猜测或沿用导播端口。</li>
+<li>确认画面和声音无误后，再按现场安排正式播出。</li>
+</ol>
+<h2>3. 接收游戏画面和声音</h2>
+<ul>
+<li>同一投屏频道只留一个正式节目接收页。用 OBS 接收时，让导播关闭重复的 Chrome 节目页，控制台可以保留。</li>
+<li>导播分别切 A、B，核对对应选手的画面。当前来源出声，另一来源静音。</li>
+<li>请选手停止后重投一次，确认正式接收端能恢复。跨网络投屏当前未配置 TURN，无法直连时让组织者切备用直播源。</li>
+<li>角色出场为实时选中角色的立绘动效加中文语音；禁用不播肯定台词，下一角色或切场会结束旧语音。</li>
+<li>录制 20—30 秒并回放，实际听角色语音、游戏声、回授和音量。只看混音器跳动不能代替回放。</li>
+</ul>
+<p>普通抖音直播间网页不能直接作为本项目视频源；B 站房间解析、HLS／MP4／WebM 直链或选手投屏由导播配置。</p>
+<h2>4. 故障检查</h2>
+<div class="scroll"><table><thead><tr><th>情况</th><th>检查</th></tr></thead><tbody>
+<tr><td>空白／打不开</td><td>本机启动窗口、实际端口、完整 URL、是否打开了旧版本</td></tr>
+<tr><td>画面顶部出现「BP 状态争议 · 画面已自动暂停同步」</td><td>暂停比赛并通知导播；裁决同步后核对角色、回合和声音。若提示未解除或画面不一致，继续暂停并联系维护人员</td></tr>
+<tr><td>导播修改后不跟随</td><td>检查 OBS 保存的完整 URL 是否已重新粘贴正式频道和 OBS 本端实际端口、无 local=1、同步已连接；口头核对姓名和当前回合</td></tr>
+<tr><td>Chrome 能收投屏，OBS 收不到</td><td>是否有重复正式接收页；关闭测试接收，让选手重新分享</td></tr>
+<tr><td>有画面无声音</td><td>页面播放权限、导播来源声音开关、角色音量、OBS 静音／音轨和录音回放</td></tr>
+<tr><td>节目比例不对</td><td>浏览器来源 1920×1080，再检查 OBS 画布及缩放</td></tr>
+</tbody></table></div>
+<p>这份说明提供配置流程；Windows 实机、OBS 现场及跨网正式来源仍要由本次联合彩排确认。发现回合、来源或音频不一致时先保持候场，通知主导播处理。</p>
+<h2>可选抽签播出</h2>
+<p>04 入口提供两组抽签播出链接 <code>draw_A_obs.html</code>、<code>draw_B_obs.html</code>，接收导播对应抽签控制页。需要抽签时才在 OBS 另建浏览器来源，保留入口生成的完整频道/broker 地址。它们不承接 BP、比分或游戏视频。OBS 角色只读，不负责发起或重置抽签。本机 <code>local=1</code> 只在同浏览器共享存储，不能用它连接 Chrome 与 OBS；跨电脑抽签动画尚需本场实际设备验收。</p><footer>请完整保留本目录。分发版本：2026.11.04-fixed1 · 2026-11-04</footer></main></html>

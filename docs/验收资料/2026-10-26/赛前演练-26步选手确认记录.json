@@ -1,0 +1,158 @@
+[
+  {
+    "step": 1,
+    "player": 1,
+    "char": "今汐",
+    "phase": "玩家1 · 禁用阶段"
+  },
+  {
+    "step": 2,
+    "player": 2,
+    "char": "忌炎",
+    "phase": "玩家2 · 禁用阶段"
+  },
+  {
+    "step": 3,
+    "player": 1,
+    "char": "相里要",
+    "phase": "玩家1 · 禁用阶段"
+  },
+  {
+    "step": 4,
+    "player": 2,
+    "char": "珂莱塔",
+    "phase": "玩家2 · 禁用阶段"
+  },
+  {
+    "step": 5,
+    "player": 2,
+    "char": "椿",
+    "phase": "玩家2 · 选择阶段"
+  },
+  {
+    "step": 6,
+    "player": 1,
+    "char": "卡卡罗",
+    "phase": "玩家1 · 选择阶段"
+  },
+  {
+    "step": 7,
+    "player": 2,
+    "char": "凌阳",
+    "phase": "玩家2 · 选择阶段"
+  },
+  {
+    "step": 8,
+    "player": 2,
+    "char": "安可",
+    "phase": "玩家2 · 选择阶段"
+  },
+  {
+    "step": 9,
+    "player": 1,
+    "char": "漂泊者·衍射",
+    "phase": "玩家1 · 选择阶段"
+  },
+  {
+    "step": 10,
+    "player": 1,
+    "char": "漂泊者·湮灭",
+    "phase": "玩家1 · 选择阶段"
+  },
+  {
+    "step": 11,
+    "player": 2,
+    "char": "漂泊者·气动",
+    "phase": "玩家2 · 禁用阶段"
+  },
+  {
+    "step": 12,
+    "player": 1,
+    "char": "漂泊者·导电",
+    "phase": "玩家1 · 禁用阶段"
+  },
+  {
+    "step": 13,
+    "player": 2,
+    "char": "嘉贝莉娜",
+    "phase": "玩家2 · 禁用阶段"
+  },
+  {
+    "step": 14,
+    "player": 1,
+    "char": "奥古斯塔",
+    "phase": "玩家1 · 禁用阶段"
+  },
+  {
+    "step": 15,
+    "player": 1,
+    "char": "弗洛洛",
+    "phase": "玩家1 · 选择阶段"
+  },
+  {
+    "step": 16,
+    "player": 2,
+    "char": "卡提希娅",
+    "phase": "玩家2 · 选择阶段"
+  },
+  {
+    "step": 17,
+    "player": 2,
+    "char": "赞妮",
+    "phase": "玩家2 · 选择阶段"
+  },
+  {
+    "step": 18,
+    "player": 1,
+    "char": "露西",
+    "phase": "玩家1 · 选择阶段"
+  },
+  {
+    "step": 19,
+    "player": 1,
+    "char": "布兰特",
+    "phase": "玩家1 · 选择阶段"
+  },
+  {
+    "step": 20,
+    "player": 2,
+    "char": "陆·赫斯",
+    "phase": "玩家2 · 选择阶段"
+  },
+  {
+    "step": 21,
+    "player": 2,
+    "char": "爱弥斯",
+    "phase": "玩家2 · 选择阶段"
+  },
+  {
+    "step": 22,
+    "player": 1,
+    "char": "西格莉卡",
+    "phase": "玩家1 · 选择阶段"
+  },
+  {
+    "step": 23,
+    "player": 1,
+    "char": "绯雪",
+    "phase": "玩家1 · 选择阶段"
+  },
+  {
+    "step": 24,
+    "player": 2,
+    "char": "秧秧·玄翎",
+    "phase": "玩家2 · 选择阶段"
+  },
+  {
+    "step": 25,
+    "player": 2,
+    "char": "清宵",
+    "phase": "玩家2 · 选择阶段"
+  },
+  {
+    "step": 26,
+    "player": 1,
+    "char": "景燃",
+    "phase": "玩家1 · 选择阶段"
+  }
+]

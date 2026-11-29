@@ -2,7 +2,7 @@
 <html lang="zh">
 <head>
 <meta charset="UTF-8">
-<title>旧雨杯 · BP 回放</title>
+<title>旧雨杯第二季S2 · BP 回放</title>
 <link rel="stylesheet" href="./theme-wuwa-deep.css">
 <style>
 *{margin:0;padding:0;box-sizing:border-box;}
@@ -17,7 +17,7 @@ html,body{width:1920px;height:1080px;overflow:hidden;
   background-image:linear-gradient(rgba(56,189,248,0.05) 1px,transparent 1px),linear-gradient(90deg,rgba(56,189,248,0.05) 1px,transparent 1px);
   background-size:60px 60px;}
 #wuwa-deco-replay{position:fixed;right:-2%;bottom:0;z-index:2;width:min(32vw,500px);height:82%;pointer-events:none;opacity:0.11;
-  background:url('./images/pd.jpg') right bottom/contain no-repeat;
+  background:url('./images/manys.jpg') right bottom/contain no-repeat;
   -webkit-mask-image:linear-gradient(90deg,transparent,rgba(0,0,0,0.45) 40%,#000);mask-image:linear-gradient(90deg,transparent,rgba(0,0,0,0.45) 40%,#000);}
 #pcanvas{position:fixed;inset:0;z-index:1;pointer-events:none;}
 
@@ -60,9 +60,9 @@ html,body{width:1920px;height:1080px;overflow:hidden;
 .rp-p2-hdr{background:linear-gradient(270deg,rgba(58,143,255,0.2),transparent);color:var(--p2);}
 .rp-sec-label{font-size:8px;letter-spacing:3px;color:var(--muted);padding:5px 10px 3px;
   border-bottom:1px solid rgba(56,189,248,0.16);text-transform:uppercase;}
-.rp-slots{flex:1;display:flex;flex-direction:column;}
-.rp-slot{display:flex;align-items:center;gap:7px;padding:5px 8px;
-  border-bottom:1px solid rgba(56,189,248,0.12);min-height:52px;
+.rp-slots{flex:1;display:flex;flex-direction:column;overflow-y:auto;}
+.rp-slot{display:flex;align-items:center;gap:7px;padding:4px 8px;
+  border-bottom:1px solid rgba(56,189,248,0.12);min-height:36px;
   opacity:0;transition:opacity 0.4s,background 0.3s;position:relative;overflow:hidden;}
 .rp-slot.revealed{opacity:1;}
 .rp-slot.is-ban{background:rgba(180,20,20,0.06);}
@@ -185,6 +185,7 @@ html,body{width:1920px;height:1080px;overflow:hidden;
   display:none;}
 #auto-indicator.on{display:inline;}
 </style>
+<script src="./sync-config.js"></script>
 </head>
 <body>
 <div id="bg"></div>
@@ -198,7 +199,7 @@ html,body{width:1920px;height:1080px;overflow:hidden;
   <div id="rp-header">
     <div>
       <div id="rp-title">B P 回 放</div>
-      <div id="rp-sub">BP REPLAY · 旧雨杯 · 鸣潮娱乐赛</div>
+      <div id="rp-sub">BP REPLAY · 旧雨杯第二季S2 · 鸣潮竞速赛</div>
     </div>
     <div id="rp-match-info">
       <div class="rp-badge ice" id="rp-stage-badge">赛事 BP</div>
@@ -284,9 +285,8 @@ html,body{width:1920px;height:1080px;overflow:hidden;
   <span id="auto-indicator" class="on">● 自动中</span>
   <div class="rc-div"></div>
   <button class="rc-btn" onclick="loadFromBP()">重新加载 BP</button>
-  <button class="rc-btn red" onclick="resetReplay()">重置</button>
 </div>
-
+<script src="./characters-data.js"></script>
 <script>
 // Particles
 (function(){
@@ -320,13 +320,20 @@ let autoPlaying=false;
 let stepInterval=1200;
 let p1name='玩家一',p2name='玩家二';
 
+function resolveChar(c){
+  if(!c) return {name:'未知',img:''};
+  const info = window.getCharInfo ? window.getCharInfo(c) : null;
+  if(info) return info;
+  return typeof c === 'string' ? {name:c,img:''} : {name:c.name||'未知',img:c.img||''};
+}
+
 function loadFromBP(){
   try{
-    const S=JSON.parse(localStorage.getItem('wuwa_bp_state')||'{}');
+    const S=JSON.parse(localStorage.getItem((window.BP_STATE_KEY||'wuwa_bp_state'))||'{}');
     if(!S.bpTimeline||S.bpTimeline.length===0){
       showEmpty(true);return;
     }
-    timeline=S.bpTimeline;
+    timeline=S.bpTimeline.map(t=>Object.assign({},t,{char:resolveChar(t&&t.char)}));
     p1name=S.p1name||'玩家一';
     p2name=S.p2name||'玩家二';
     showEmpty(false);
@@ -351,12 +358,20 @@ function updatePlayerNames(){
 }
 
 function buildSlots(){
-  // Build empty slots for bans (2 each) and picks (3 each)
+  // Build empty slots for bans (4 each, or more if timeline has more) and picks (9 each, or more)
+  const banCount=Math.max(4,
+    timeline.filter(x=>x.player===1&&x.phase==='ban').length,
+    timeline.filter(x=>x.player===2&&x.phase==='ban').length
+  );
+  const pickCount=Math.max(9,
+    timeline.filter(x=>x.player===1&&x.phase==='pick').length,
+    timeline.filter(x=>x.player===2&&x.phase==='pick').length
+  );
   ['p1','p2'].forEach(p=>{
     const bansEl=document.getElementById('rp-'+p+'-bans');
     const picksEl=document.getElementById('rp-'+p+'-picks');
-    bansEl.innerHTML=Array.from({length:2},(_,i)=>slotHTML(p+'-ban-'+i,'BAN','ban')).join('');
-    picksEl.innerHTML=Array.from({length:3},(_,i)=>slotHTML(p+'-pick-'+i,'PICK','pick')).join('');
+    bansEl.innerHTML=Array.from({length:banCount},(_,i)=>slotHTML(p+'-ban-'+i,'BAN','ban')).join('');
+    picksEl.innerHTML=Array.from({length:pickCount},(_,i)=>slotHTML(p+'-pick-'+i,'PICK','pick')).join('');
   });
 }
 
@@ -549,7 +564,7 @@ loadFromBP();
 // Auto-reload if BP changes
 setInterval(()=>{
   try{
-    const S=JSON.parse(localStorage.getItem('wuwa_bp_state')||'{}');
+    const S=JSON.parse(localStorage.getItem((window.BP_STATE_KEY||'wuwa_bp_state'))||'{}');
     if(S.bpTimeline&&S.bpTimeline.length!==timeline.length){
       loadFromBP();
     }

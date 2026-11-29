@@ -1,0 +1,35 @@
+<!doctype html><meta charset="utf-8"><title>BP 独立频道验收</title><style>body{background:#07152c;color:white;font:20px system-ui;padding:30px}button,a{margin:10px;padding:15px;font:inherit;color:#123}</style><script src="../sync-config.js?v=20261024audit"></script><script src="../characters-data.js"></script><script src="../broadcast-model.js"></script><script src="../broadcast-session.js"></script><h1>BP 独立频道验收数据</h1>
+<button onclick="BroadcastSession.set({source1:{kind:'media',url:'tests/bp-preview-source.mp4',revision:Date.now()},activeSource:1})">加载本地测试视频（非直播）</button>
+<button onclick="BroadcastSession.set({activeSource:1})">切换 A 画面</button><button onclick="BroadcastSession.set({activeSource:2})">切换 B 画面</button>
+<button onclick="BroadcastSession.set({scene:'bp'})">显示 BP 页</button><button onclick="BroadcastSession.set({scene:'ready'})">显示实况页</button><button onclick="BroadcastSession.set({scene:'versus'})">显示对阵页</button><p>雨幕对阵副本预览数据：使用8766端口本机存储，不影响8765端口的当前版本。</p><button onclick="seed(11)">第二轮禁用</button><button onclick="seed(25)">最后一手</button><button onclick="seed(26)">完整阵容</button><button onclick="seed(17,true)">仅选最后一手</button><button onclick="seed(0)">空阵容</button><p id="result"></p><script>const seq=[
+  // 第1轮 BAN：各禁2个
+  { phase: 'ban', player: 1 }, { phase: 'ban', player: 2 },
+  { phase: 'ban', player: 1 }, { phase: 'ban', player: 2 },
+  // 第1组 PICK：2号先手 (2-1-2-2-1-1)
+  { phase: 'pick', player: 2 }, { phase: 'pick', player: 1 },
+  { phase: 'pick', player: 2 }, { phase: 'pick', player: 2 },
+  { phase: 'pick', player: 1 }, { phase: 'pick', player: 1 },
+  // 第2轮 BAN：2号先手 各禁2个
+  { phase: 'ban', player: 2 }, { phase: 'ban', player: 1 },
+  { phase: 'ban', player: 2 }, { phase: 'ban', player: 1 },
+  // 第2组 PICK：1号先手
+  { phase: 'pick', player: 1 }, { phase: 'pick', player: 2 },
+  { phase: 'pick', player: 2 }, { phase: 'pick', player: 1 },
+  { phase: 'pick', player: 1 }, { phase: 'pick', player: 2 },
+  // 第3组 PICK：2号先手
+  { phase: 'pick', player: 2 }, { phase: 'pick', player: 1 },
+  { phase: 'pick', player: 1 }, { phase: 'pick', player: 2 },
+  { phase: 'pick', player: 2 }, { phase: 'pick', player: 1 }
+];const only=[
+  { phase: 'pick', player: 2 }, { phase: 'pick', player: 1 },
+  { phase: 'pick', player: 2 }, { phase: 'pick', player: 2 },
+  { phase: 'pick', player: 1 }, { phase: 'pick', player: 1 },
+  { phase: 'pick', player: 1 }, { phase: 'pick', player: 2 },
+  { phase: 'pick', player: 2 }, { phase: 'pick', player: 1 },
+  { phase: 'pick', player: 1 }, { phase: 'pick', player: 2 },
+  { phase: 'pick', player: 2 }, { phase: 'pick', player: 1 },
+  { phase: 'pick', player: 1 }, { phase: 'pick', player: 2 },
+  { phase: 'pick', player: 2 }, { phase: 'pick', player: 1 }
+];
+function seed(step,pickOnly=false){const sequence=pickOnly?only:seq;const s={mode:pickOnly?'pick_only':'ban_pick',p1name:'秋烁 · 测试选手',p2name:'窃石慢慢 · 测试选手',p1bans:[],p2bans:[],p1picks:[],p2picks:[],step,done:step>=sequence.length,scoreP1:1,scoreP2:0,timerStart:Date.now(),timerDuration:60,bpTimeline:[]};sequence.slice(0,step).forEach((turn,i)=>{const c=ALL_CHARACTERS[i].name;s['p'+turn.player+(turn.phase==='ban'?'bans':'picks')].push(c);s.bpTimeline.push({step:i,player:turn.player,phase:turn.phase,char:c})});localStorage.setItem(BP_STATE_KEY,JSON.stringify(s));document.getElementById('result').textContent='已载入第 '+step+' 手，模式 '+s.mode;}
+</script>

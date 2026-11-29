@@ -1,0 +1,646 @@
+"""旧雨杯第二季S2本机播出服务。仅绑定回环地址，不读取浏览器登录数据。"""
+from functools import partial
+from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from urllib.parse import urlsplit, urlunsplit, urljoin, quote, unquote
+from urllib.request import Request, build_opener, HTTPRedirectHandler, ProxyHandler, HTTPHandler, HTTPSHandler
+from urllib.error import HTTPError
+import argparse
+import base64
+import binascii
+import http.client
+import ssl
+import hashlib
+import ipaddress
+import json
+import mimetypes
+import os
+import re
+import secrets
+import socket
+import subprocess
+import sys
+import threading
+import time
+import webbrowser
+
+ROOT = Path(__file__).resolve().parent
+# Capture identity once: an already-running process must not advertise a new
+# code version merely because its file was replaced on disk after startup.
+PROJECT_ID = hashlib.sha256(str(ROOT).encode('utf-8')).hexdigest()
+SERVER_VERSION = hashlib.sha256(Path(__file__).read_bytes()).hexdigest()
+# Keep virtual environments distinct even when their executables are symlinks
+# to the same system binary: their installed packages may differ.
+RUNTIME_ID = hashlib.sha256(os.path.normcase(os.path.abspath(sys.executable)).encode('utf-8')).hexdigest()
+LOCK = threading.Lock()
+RECORDS = {}
+CACHE = {}
+SECRET = secrets.token_hex(24)
+MAX_MANIFEST_BYTES = 2 * 1024 * 1024
+MEDIA_CHUNK_BYTES = 64 * 1024
+MEDIA_IDLE_LIFETIME = 7200
+MEDIA_MAX_LIFETIME = 24 * 3600
+MAX_MEDIA_RECORDS = 20000
+MAX_ROOM_CACHE = 256
+MAX_RESOLVE_CONCURRENT = 4
+RESOLVE_BUDGET = threading.BoundedSemaphore(MAX_RESOLVE_CONCURRENT)
+INFLIGHT = {}
+_NEXT_CACHE_CLEAN = 0
+REQUEST_HEADER_TIMEOUT = 10
+REQUEST_BODY_TIMEOUT = 10
+RESPONSE_WRITE_TIMEOUT = 15
+MAX_ACTIVE_CONNECTIONS = 128
+
+
+class ServiceBusy(ValueError):
+    pass
+
+
+class ValidatedURL(str):
+    """Carry the exact DNS answers approved for this connection, never re-resolve."""
+    def __new__(cls, url, addresses):
+        value = str.__new__(cls, url)
+        value.addresses = tuple(addresses)
+        return value
+
+
+def _clean_caches(now):
+    # Caller holds LOCK; expired entries do not accumulate across room/source IDs.
+    global _NEXT_CACHE_CLEAN
+    if now >= _NEXT_CACHE_CLEAN:
+        for mapping in (CACHE, RECORDS):
+            for key, value in list(mapping.items()):
+                deadline = value[0] if mapping is CACHE else value[2]
+                if deadline <= now:
+                    mapping.pop(key, None)
+        _NEXT_CACHE_CLEAN = now + 30
+    for mapping, limit in ((CACHE, MAX_ROOM_CACHE), (RECORDS, MAX_MEDIA_RECORDS)):
+        while len(mapping) > limit:
+            mapping.pop(next(iter(mapping)))
+
+
+def media_record(token):
+    now = time.monotonic()
+    with LOCK:
+        record = RECORDS.get(token)
+        if not record or record[2] <= now:
+            RECORDS.pop(token, None)
+            return None
+        url, headers, expiry, maximum = record
+        if maximum <= now:
+            RECORDS.pop(token, None)
+            return None
+        record = (url, headers, min(now + MEDIA_IDLE_LIFETIME, maximum), maximum)
+        RECORDS.pop(token)
+        RECORDS[token] = record
+        return record
+
+
+
+def validate_room(url):
+    if not isinstance(url, str) or len(url)>4000:
+        raise ValueError('直播间链接无效')
+    u=urlsplit(url)
+    if u.scheme!='https' or u.netloc!='live.bilibili.com' or not re.fullmatch(r'/(?:blanc/)?\d+/?',u.path):
+        raise ValueError('目前支持 https://live.bilibili.com/房间号；其他平台请使用视频直链或投屏')
+    return 'https://live.bilibili.com/'+u.path.rstrip('/').split('/')[-1]
+
+
+def public_url(url):
+    u=urlsplit(url)
+    if u.scheme not in ('http','https') or not u.hostname or u.username or u.password:
+        raise ValueError('视频源必须是公开 HTTP/HTTPS 地址')
+    try:
+        addresses=socket.getaddrinfo(u.hostname,u.port or (443 if u.scheme=='https' else 80),type=socket.SOCK_STREAM)
+    except OSError as exc:
+        raise ValueError('无法解析视频来源域名') from exc
+    trusted = u.hostname in ('interactive-examples.mdn.mozilla.net','test-streams.mux.dev') or u.hostname.endswith(('.bilivideo.com','.bilivideo.cn'))
+    def allowed(address):
+        ip=ipaddress.ip_address(address)
+        if ip.version==6 and ip in ipaddress.ip_network('::ffff:0:0:0/96'):
+            ip=ipaddress.IPv4Address(int(ip)&0xffffffff)
+        # Clash fake-IP DNS: exception restricted to named public media CDNs.
+        return ip.is_global or (trusted and ip.version==4 and ip in ipaddress.ip_network('198.18.0.0/15'))
+    if not addresses or any(not allowed(a[4][0]) for a in addresses):
+        raise ValueError('后台不代理内网或本机地址；本项目的本地视频请直接播放')
+    return ValidatedURL(url, addresses)
+
+
+class PublicRedirect(HTTPRedirectHandler):
+    def redirect_request(self,req,fp,code,msg,headers,newurl):
+        public_url(newurl)
+        return super().redirect_request(req,fp,code,msg,headers,newurl)
+
+
+def _transport_addresses(validated):
+    # Fake DNS is useful for URL input recognition but cannot prove which remote
+    # address a proxy will use. Fail closed instead of trusting remote DNS or
+    # bypassing the user's configured proxy.
+    if not isinstance(validated, ValidatedURL):
+        raise ValueError('视频连接缺少已验证的 DNS 地址')
+    if any(not ipaddress.ip_address(answer[4][0]).is_global for answer in validated.addresses):
+        raise ValueError('媒体 DNS 返回 fake-IP；无法安全绑定真实公网地址，请使用投屏或本地视频')
+    return validated.addresses
+
+
+def connect_validated(validated, timeout, source_address=None):
+    last_error = None
+    for family, kind, proto, _, address in _transport_addresses(validated):
+        connection = socket.socket(family, kind, proto)
+        try:
+            connection.settimeout(timeout)
+            if source_address:
+                connection.bind(source_address)
+            connection.connect(address)
+            return connection
+        except OSError as exc:
+            last_error = exc
+            connection.close()
+    if last_error:
+        raise last_error
+    raise ValueError('媒体来源没有可连接的公网地址')
+
+
+class PinnedHTTPConnection(http.client.HTTPConnection):
+    def __init__(self, host, *, validated, via_proxy=False, **kwargs):
+        self.validated = validated
+        self.via_proxy = via_proxy
+        super().__init__(host, **kwargs)
+
+    def connect(self):
+        if self.via_proxy:
+            # Only the user-selected proxy endpoint may be local/private.
+            self.sock = socket.create_connection((self.host, self.port), self.timeout, self.source_address)
+        else:
+            self.sock = connect_validated(self.validated, self.timeout, self.source_address)
+        if self._tunnel_host:
+            self._tunnel()
+
+
+class PinnedHTTPSConnection(http.client.HTTPSConnection):
+    def __init__(self, host, *, validated, via_proxy=False, **kwargs):
+        self.validated = validated
+        self.via_proxy = via_proxy
+        super().__init__(host, **kwargs)
+
+    def set_tunnel(self, host, port=None, headers=None):
+        address = _transport_addresses(self.validated)[0][4][0]
+        # CONNECT uses a numeric destination; HTTPS Host and SNI remain original.
+        super().set_tunnel(address, urlsplit(self.validated).port or 443, headers)
+
+    def connect(self):
+        if self.via_proxy:
+            self.sock = socket.create_connection((self.host, self.port), self.timeout, self.source_address)
+            if self._tunnel_host:
+                self._tunnel()
+        else:
+            self.sock = connect_validated(self.validated, self.timeout, self.source_address)
+        self.sock = self._context.wrap_socket(self.sock, server_hostname=urlsplit(self.validated).hostname)
+
+
+class PinnedProxyHandler(ProxyHandler):
+    def proxy_open(self, request, proxy, protocol):
+        if urlsplit(proxy if '://' in proxy else 'http://' + proxy).scheme != 'http':
+            raise ValueError('安全媒体代理目前仅支持 HTTP CONNECT/HTTP 系统代理；请使用投屏或本地视频')
+        return super().proxy_open(request, proxy, protocol)
+
+
+class PinnedHTTPHandler(HTTPHandler):
+    def http_open(self, request):
+        validated = public_url(request.full_url)
+        # Existing localhost tests inject an explicit validator/opener. Runtime
+        # public_url always supplies ValidatedURL; unverified URLs never reach
+        # this fallback in the application.
+        if not isinstance(validated, ValidatedURL):
+            return self.do_open(http.client.HTTPConnection, request)
+        address = _transport_addresses(validated)[0][4][0]
+        original = urlsplit(validated)
+        via_proxy = request.host != original.netloc
+        if via_proxy:
+            authority = '[' + address + ']' if ':' in address else address
+            if original.port:
+                authority += ':' + str(original.port)
+            request.selector = urlunsplit((original.scheme, authority, original.path, original.query, ''))
+            request.add_unredirected_header('Host', original.netloc)
+        return self.do_open(partial(PinnedHTTPConnection, validated=validated, via_proxy=via_proxy), request)
+
+
+class PinnedHTTPSHandler(HTTPSHandler):
+    def https_open(self, request):
+        validated = public_url(request.full_url)
+        if not isinstance(validated, ValidatedURL):
+            return self.do_open(http.client.HTTPSConnection, request, context=self._context)
+        _transport_addresses(validated)
+        return self.do_open(partial(PinnedHTTPSConnection, validated=validated, via_proxy=bool(request._tunnel_host)),
+                            request, context=self._context)
+
+
+def media_opener():
+    # Explicit handlers retain environment/macOS proxy selection. Each redirect
+    # is revalidated and the transport connects only to that hop's DNS snapshot.
+    return build_opener(PinnedProxyHandler(), PublicRedirect(), PinnedHTTPHandler(), PinnedHTTPSHandler())
+
+
+def select_hls(info):
+    choices=[]
+    for fmt in info.get('formats') or []:
+        url=fmt.get('url','');codec=(fmt.get('vcodec') or '').lower()
+        if ('m3u8' not in fmt.get('protocol','') and '.m3u8' not in urlsplit(url).path.lower()):
+            continue
+        if any(c in codec for c in ('hevc','h265','hvc','av01','av1')):
+            continue
+        if codec not in ('','none') and not any(c in codec for c in ('avc','h264')):
+            continue
+        choices.append(fmt)
+    if not choices:
+        raise ValueError('此直播间未提供可供浏览器播放的 H.264 HLS 视频；请改用投屏或直播软件采集')
+    return max(choices,key=lambda f:(min(f.get('height') or 1080,1080),min(f.get('quality') or 0,4),f.get('tbr') or 0))
+
+
+def rewrite_manifest(text,base,register):
+    # Variable values may be inherited from parent playlists. Never tokenize an
+    # unresolved URI and silently send {$name} to an upstream server.
+    if re.search(r'^#EXT-X-DEFINE:', text, re.M) or '{$' in text:
+        raise ValueError('暂不支持 EXT-X-DEFINE 变量播放列表，请换用不含变量的 HLS 来源')
+    lines=[]
+    def rewrite_uri(uri,line):
+        if urlsplit(uri).scheme.lower() == 'data':
+            is_key = line.startswith(('#EXT-X-KEY:', '#EXT-X-SESSION-KEY:'))
+            aes128 = re.search(r'(?:[:,])METHOD=AES-128(?:,|$)', line)
+            identity = re.search(r'(?:[:,])KEYFORMAT="([^"]+)"', line)
+            prefix = 'data:application/octet-stream;base64,'
+            if not (is_key and aes128 and (not identity or identity.group(1) == 'identity') and uri.startswith(prefix)):
+                raise ValueError('仅支持 AES-128 的内联二进制密钥')
+            try:
+                key = base64.b64decode(uri[len(prefix):], validate=True)
+            except (ValueError, binascii.Error) as exc:
+                raise ValueError('内联 AES-128 密钥编码无效') from exc
+            if len(key) != 16:
+                raise ValueError('内联 AES-128 密钥必须为 16 字节')
+            return uri
+        return register(urljoin(base,uri))
+    for line in text.splitlines():
+        if line.startswith('#'):
+            line=re.sub(r'URI="([^\"]+)"',lambda m:'URI="'+rewrite_uri(m.group(1),line)+'"',line)
+        elif line.strip():
+            line=rewrite_uri(line.strip(),line)
+        lines.append(line)
+    return '\n'.join(lines)+'\n'
+
+
+def register_media(url,headers=None):
+    u=urlsplit(url)
+    if u.scheme not in ('http','https') or not u.hostname or u.username or u.password:
+        raise ValueError('来源包含无效的视频地址')
+    headers={k:v for k,v in (headers or {}).items() if k.lower() in ('referer','user-agent','origin','accept')}
+    token=hashlib.sha256((SECRET+url+json.dumps(headers,sort_keys=True)).encode()).hexdigest()[:40]
+    now = time.monotonic()
+    with LOCK:
+        _clean_caches(now)
+        previous = RECORDS.pop(token, None)
+        maximum = previous[3] if previous and previous[2] > now and previous[3] > now else now+MEDIA_MAX_LIFETIME
+        RECORDS[token]=(url,headers,min(now+MEDIA_IDLE_LIFETIME,maximum),maximum)
+        _clean_caches(now)
+    ext='.m3u8' if '.m3u8' in u.path.lower() else '.bin'
+    return '/api/video/'+token+ext
+
+
+def _extract_room(url):
+    try:
+        process=subprocess.run([sys.executable,'-m','yt_dlp','--dump-single-json','--skip-download','--no-playlist','--no-warnings','--socket-timeout','8','--retries','0',url],capture_output=True,text=True,timeout=55)
+    except subprocess.TimeoutExpired as exc:
+        raise ValueError('直播间解析超时，请稍后重试或切换到选手投屏') from exc
+    if process.returncode:
+        error=process.stderr
+        if 'No module named yt_dlp' in error:raise ValueError('缺少直播解析组件，请关闭服务并双击本角色文件夹中的启动-Mac.command或启动-Windows.bat')
+        lowered=error.lower()
+        if 'not live' in lowered or 'no video formats' in lowered or 'offline' in lowered:raise ValueError('该直播间尚未开播（未检测到视频流），请开播后重新应用来源')
+        raise ValueError('B站直播间解析失败：平台限制、网络异常或房间不存在。请稍后重试或改用投屏')
+    info=json.loads(process.stdout);fmt=select_hls(info)
+    public_url(fmt['url'])
+    return {'title':str(info.get('title') or 'B站直播间'),'playback':register_media(fmt['url'],{**info.get('http_headers',{}),**fmt.get('http_headers',{})}),'source':'bilibili'}
+
+
+def resolve_room(url):
+    url=validate_room(url)
+    with LOCK:
+        now = time.monotonic()
+        _clean_caches(now)
+        cached=CACHE.get(url)
+        if cached and cached[0] > now:
+            token = urlsplit(cached[1]['playback']).path.rsplit('/', 1)[-1].split('.')[0]
+            record = RECORDS.get(token)
+            if record and record[2] > now and record[3] > now:
+                return cached[1]
+        CACHE.pop(url, None)
+        flight=INFLIGHT.get(url)
+        owner=flight is None
+        if owner:
+            if not RESOLVE_BUDGET.acquire(blocking=False):
+                raise ServiceBusy('直播间解析繁忙，请稍后重试')
+            flight={'event': threading.Event()}
+            INFLIGHT[url]=flight
+    if not owner:
+        if not flight['event'].wait(60):
+            raise ServiceBusy('等待直播间解析超时，请稍后重试')
+        if 'error' in flight:
+            raise flight['error']
+        return flight['result']
+    try:
+        result=_extract_room(url)
+        with LOCK:
+            flight['result']=result
+            CACHE[url]=(time.monotonic()+180,result)
+            _clean_caches(time.monotonic())
+        return result
+    except Exception as exc:
+        flight['error']=exc
+        raise
+    finally:
+        with LOCK:
+            INFLIGHT.pop(url,None)
+            RESOLVE_BUDGET.release()
+            flight['event'].set()
+
+
+class BoundedThreadingHTTPServer(ThreadingHTTPServer):
+    request_queue_size = 128
+    daemon_threads = True
+
+    def __init__(self, *args, **kwargs):
+        self._connection_budget = threading.BoundedSemaphore(MAX_ACTIVE_CONNECTIONS)
+        self._active_lock = threading.Lock()
+        self.active_connections = 0
+        super().__init__(*args, **kwargs)
+
+    def get_request(self):
+        request, address = super().get_request()
+        request.settimeout(REQUEST_HEADER_TIMEOUT)
+        return request, address
+
+    def process_request(self, request, address):
+        if not self._connection_budget.acquire(blocking=False):
+            try:
+                request.settimeout(.2)
+                request.sendall(b'HTTP/1.1 503 Service Unavailable\r\nConnection: close\r\nContent-Length: 0\r\nRetry-After: 1\r\n\r\n')
+            except OSError:
+                pass
+            finally:
+                self.shutdown_request(request)
+            return
+        with self._active_lock:
+            self.active_connections += 1
+        try:
+            super().process_request(request, address)
+        except Exception:
+            self._release_connection()
+            raise
+
+    def _release_connection(self):
+        with self._active_lock:
+            self.active_connections -= 1
+        self._connection_budget.release()
+
+    def process_request_thread(self, request, address):
+        try:
+            super().process_request_thread(request, address)
+        finally:
+            self._release_connection()
+
+
+class Handler(SimpleHTTPRequestHandler):
+    def _interrupt_request(self):
+        try:
+            self.connection.shutdown(socket.SHUT_RDWR)
+        except OSError:
+            pass
+
+    def handle_one_request(self):
+        self.connection.settimeout(REQUEST_HEADER_TIMEOUT)
+        self._header_timer = threading.Timer(REQUEST_HEADER_TIMEOUT, self._interrupt_request)
+        self._header_timer.daemon = True
+        self._header_timer.start()
+        try:
+            super().handle_one_request()
+        except (TimeoutError, socket.timeout, BrokenPipeError, ConnectionResetError):
+            self.close_connection = True
+        finally:
+            self._header_timer.cancel()
+
+    def parse_request(self):
+        result = super().parse_request()
+        self._header_timer.cancel()
+        self.connection.settimeout(REQUEST_BODY_TIMEOUT)
+        return result
+
+    def _static_allowed(self):
+        clean_path = unquote(urlsplit(self.path).path)
+        parts = clean_path.replace('\\', '/').split('/')
+        if any(part.startswith('.') and part not in ('.', '..') for part in parts):
+            return False
+        try:
+            Path(self.translate_path(self.path)).resolve().relative_to(Path(self.directory).resolve())
+        except ValueError:
+            return False
+        return True
+
+    def send_head(self):
+        self._static_range = None
+        if not self._static_allowed():
+            self.send_error(403)
+            return None
+        path = Path(self.translate_path(self.path))
+        range_value = self.headers.get('Range', '')
+        if self.command != 'GET' or not range_value.startswith('bytes=') or not path.is_file():
+            return super().send_head()
+        try:
+            file = path.open('rb')
+        except OSError:
+            self.send_error(404)
+            return None
+        stat = os.fstat(file.fileno())
+        modified = self.date_time_string(stat.st_mtime)
+        # A stale/unknown If-Range validator requires the complete representation.
+        if self.headers.get('If-Range') not in (None, modified):
+            file.close()
+            return super().send_head()
+        match = re.fullmatch(r'bytes=(\d*)-(\d*)', range_value.strip())
+        size = stat.st_size
+        try:
+            if not match or not any(match.groups()) or not size:
+                raise ValueError()
+            left, right = match.groups()
+            if left:
+                start = int(left); end = min(int(right), size - 1) if right else size - 1
+            else:
+                suffix = int(right)
+                if suffix <= 0:
+                    raise ValueError()
+                start = max(0, size - suffix); end = size - 1
+            if not (0 <= start <= end < size):
+                raise ValueError()
+        except ValueError:
+            file.close()
+            self.send_response(416)
+            self.send_header('Content-Range', 'bytes */' + str(size))
+            self.send_header('Content-Length', '0')
+            self.send_header('Accept-Ranges', 'bytes')
+            self.end_headers()
+            return None
+        self.send_response(206)
+        self.send_header('Content-Type', self.guess_type(str(path)))
+        self.send_header('Content-Range', f'bytes {start}-{end}/{size}')
+        self.send_header('Content-Length', str(end - start + 1))
+        self.send_header('Accept-Ranges', 'bytes')
+        self.send_header('Last-Modified', modified)
+        self.end_headers()
+        file.seek(start)
+        self._static_range = end - start + 1
+        return file
+
+    def copyfile(self, source, output):
+        remaining = getattr(self, '_static_range', None)
+        while remaining is None or remaining > 0:
+            chunk = source.read(MEDIA_CHUNK_BYTES if remaining is None else min(MEDIA_CHUNK_BYTES, remaining))
+            if not chunk:
+                break
+            output.write(chunk)
+            if remaining is not None:
+                remaining -= len(chunk)
+
+    def end_headers(self):
+        self.connection.settimeout(RESPONSE_WRITE_TIMEOUT)
+        self.send_header('Cache-Control','no-store')
+        self.send_header('Cross-Origin-Resource-Policy','same-origin')
+        self.send_header('X-Content-Type-Options','nosniff')
+        self.send_header('X-Frame-Options','SAMEORIGIN')
+        super().end_headers()
+
+    def json_response(self,code,data):
+        body=json.dumps(data,ensure_ascii=False).encode();self.send_response(code)
+        self.send_header('Content-Type','application/json; charset=utf-8');self.send_header('Content-Length',str(len(body)));self.end_headers();self.wfile.write(body)
+
+    def local_request(self):
+        if self.headers.get('Sec-Fetch-Site') not in (None, 'same-origin', 'none'):
+            return False
+        host=self.headers.get('Host','')
+        if host.split(':')[0] not in ('127.0.0.1','localhost'):
+            return False
+        origin=self.headers.get('Origin')
+        return not origin or origin in ('http://'+host,'https://'+host)
+
+    def do_POST(self):
+        if not self.local_request():self.json_response(403,{'error':'本机服务只接受同来源操作'});return
+        if self.path not in ('/api/resolve','/api/media'):self.json_response(404,{'error':'接口不存在'});return
+        try:
+            length=int(self.headers.get('Content-Length','0'))
+            if not 0<length<10000:raise ValueError('请求大小无效')
+            if 'application/json' not in self.headers.get('Content-Type',''):raise ValueError('请使用 JSON 请求')
+            timer=threading.Timer(REQUEST_BODY_TIMEOUT,self._interrupt_request)
+            timer.daemon=True;timer.start()
+            try:
+                body=self.rfile.read(length)
+            finally:
+                timer.cancel()
+            if len(body)!=length:
+                self.close_connection=True
+                return
+            data=json.loads(body);url=data.get('url','')
+            if self.path=='/api/resolve':result=resolve_room(url)
+            else:
+                if not isinstance(url,str) or len(url)>4000 or not re.search(r'\.(?:m3u8|mp4|webm)$',urlsplit(url).path,re.I):raise ValueError('请输入 HLS、MP4 或 WebM 视频直链')
+                public_url(url);result={'playback':register_media(url),'title':'视频直链'}
+            self.json_response(200,result)
+        except ServiceBusy as exc:self.json_response(503,{'error':str(exc)})
+        except (TimeoutError,socket.timeout,BrokenPipeError,ConnectionResetError):self.close_connection=True
+        except (ValueError,TypeError,KeyError,json.JSONDecodeError) as exc:self.json_response(400,{'error':str(exc)})
+        except Exception:self.json_response(502,{'error':'直播来源暂不可用，请检查网络后重新应用'})
+
+    def do_HEAD(self):
+        if not self.local_request():
+            self.send_error(403)
+            return
+        super().do_HEAD()
+
+    def do_GET(self):
+        if not self.local_request():self.send_error(403);return
+        if self.path=='/api/health':self.json_response(200,{'service':'jiuyu-live','project_id':PROJECT_ID,'server_version':SERVER_VERSION,'runtime_id':RUNTIME_ID,'supports':['bilibili','hls','mp4','webm']});return
+        match=re.fullmatch(r'/api/video/([a-f0-9]{40})\.(?:m3u8|bin)',urlsplit(self.path).path)
+        if not match:
+            if self.path.startswith('/api/'):self.json_response(404,{'error':'接口不存在'});return
+            # Keep dependency runtimes, caches, and dotfiles out of static serving.
+            clean_path = unquote(urlsplit(self.path).path)
+            parts = clean_path.replace('\\', '/').split('/')
+            if any(part.startswith('.') and part not in ('.', '..') for part in parts):self.send_error(403);return
+            return super().do_GET()
+        record=media_record(match.group(1))
+        if not record:self.send_error(410,'Source expired; reapply source');return
+        url,headers,*_=record
+        response_started=False
+        try:
+            headers={'User-Agent':'Mozilla/5.0',**headers}
+            if self.headers.get('Range'):headers['Range']=self.headers['Range']
+            opener=media_opener()
+            try:
+                upstream=opener.open(Request(url,headers=headers),timeout=15)
+            except HTTPError as exc:
+                if exc.code!=416:raise
+                upstream=exc
+            with upstream as response:
+                content_type=response.headers.get('Content-Type') or mimetypes.guess_type(urlsplit(url).path)[0] or 'application/octet-stream'
+                first=response.read(8192)
+                is_manifest=response.status!=416 and (first.lstrip().startswith(b'#EXTM3U') or
+                    '.m3u8' in urlsplit(response.url).path.lower() or
+                    content_type.split(';')[0].lower() in ('application/vnd.apple.mpegurl','application/x-mpegurl','audio/mpegurl','audio/x-mpegurl'))
+                if is_manifest:
+                    body=first+response.read(MAX_MANIFEST_BYTES+1-len(first))
+                    if len(body)>MAX_MANIFEST_BYTES:raise ValueError('HLS 播放列表超过 2 MiB 上限')
+                    body=rewrite_manifest(body.decode('utf-8-sig'),response.url,lambda target:register_media(target,headers)).encode();content_type='application/vnd.apple.mpegurl'
+                self.send_response(response.status);self.send_header('Content-Type',content_type)
+                if is_manifest:
+                    self.send_header('Content-Length',str(len(body)))
+                else:
+                    for key in ('Content-Length','Content-Range','Accept-Ranges'):
+                        if response.headers.get(key):self.send_header(key,response.headers[key])
+                self.end_headers();response_started=True
+                if is_manifest:self.wfile.write(body)
+                else:
+                    self.wfile.write(first)
+                    while True:
+                        chunk=response.read(MEDIA_CHUNK_BYTES)
+                        if not chunk:break
+                        self.wfile.write(chunk)
+        except (BrokenPipeError,ConnectionResetError):pass
+        except Exception as exc:
+            # Once streaming has begun, another HTTP response would corrupt the
+            # media payload. Closing lets the player detect an incomplete read.
+            if response_started:self.close_connection=True
+            elif isinstance(exc,ValueError):self.json_response(502,{'error':str(exc)})
+            else:self.send_error(502,'Media source unavailable; reapply source')
+
+
+def main():
+    parser=argparse.ArgumentParser();parser.add_argument('--port',type=int,default=8765);parser.add_argument('--open',action='store_true');args=parser.parse_args()
+    entry='本端入口.html' if (ROOT/'本端入口.html').is_file() else 'studio.html'
+    address=f'http://127.0.0.1:{args.port}/{quote(entry)}'
+    try:server=BoundedThreadingHTTPServer(('127.0.0.1',args.port),partial(Handler,directory=str(ROOT)))
+    except OSError:
+        try:
+            # Only the known loopback health probe bypasses system/environment proxies.
+            with build_opener(ProxyHandler({})).open(f'http://127.0.0.1:{args.port}/api/health',timeout=2) as response:
+                running=json.load(response)
+                if running.get('service')!='jiuyu-live':raise ValueError('非本项目服务')
+        except Exception:raise SystemExit('端口已被其他程序占用，请先关闭旧的静态测试服务器，或使用 --port 指定另一端口')
+        if running.get('project_id')!=PROJECT_ID or running.get('server_version')!=SERVER_VERSION or running.get('runtime_id')!=RUNTIME_ID:
+            raise SystemExit('端口上运行的是其他副本或旧版本，未打开旧页面。请关闭原服务后重新启动，或使用 --port 指定另一端口。')
+        print('旧雨杯第二季S2播出服务已在运行：'+address,flush=True)
+        if args.open:webbrowser.open(address)
+        return
+    print('旧雨杯第二季S2播出服务：'+address,flush=True)
+    if args.open:threading.Timer(.5,lambda:webbrowser.open(address)).start()
+    try:server.serve_forever()
+    except KeyboardInterrupt:pass
+    finally:server.server_close()
+
+
+if __name__=='__main__':main()

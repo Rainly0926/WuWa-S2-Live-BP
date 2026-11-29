@@ -1,0 +1,157 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>旧雨杯第二季S2 · 3步极简上手指南</title>
+<style>
+  :root {
+    --bg: #0b111a;
+    --card: #141f2e;
+    --border: #22374d;
+    --cyan: #00d2ff;
+    --gold: #e5b960;
+    --text: #eaf4ff;
+    --sub: #95adcc;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+    padding: 30px 20px;
+    line-height: 1.6;
+  }
+  .wrap { max-width: 860px; margin: 0 auto; }
+  .header { text-align: center; margin-bottom: 30px; }
+  .header h1 { font-size: 32px; color: #fff; margin-bottom: 8px; }
+  .header p { color: var(--cyan); font-size: 16px; letter-spacing: 2px; }
+  .banner {
+    background: linear-gradient(135deg, rgba(0,210,255,0.15), rgba(229,185,96,0.15));
+    border: 1px solid var(--cyan);
+    border-radius: 12px;
+    padding: 18px 24px;
+    margin-bottom: 28px;
+    font-size: 15px;
+  }
+  .steps { display: flex; flex-direction: column; gap: 20px; }
+  .step-card {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 24px;
+    position: relative;
+  }
+  .step-badge {
+    display: inline-block;
+    background: var(--cyan);
+    color: #050e18;
+    font-weight: 800;
+    font-size: 14px;
+    padding: 4px 12px;
+    border-radius: 20px;
+    margin-bottom: 12px;
+  }
+  .step-title { font-size: 20px; font-weight: 700; color: #fff; margin-bottom: 8px; }
+  .step-desc { color: var(--sub); font-size: 15px; margin-bottom: 14px; }
+  .btn-group { display: flex; gap: 12px; flex-wrap: wrap; margin-top: 10px; }
+  .btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    background: #1c2e44;
+    color: #fff;
+    border: 1px solid var(--border);
+    padding: 10px 18px;
+    border-radius: 8px;
+    text-decoration: none;
+    font-size: 14px;
+    font-weight: 600;
+    transition: all .2s;
+  }
+  .btn:hover { background: var(--cyan); color: #050e18; border-color: var(--cyan); }
+  .btn-pri { background: var(--cyan); color: #050e18; border-color: var(--cyan); }
+  .btn-pri:hover { background: #66e3ff; }
+  .tag { background: rgba(0,210,255,0.1); color: var(--cyan); padding: 2px 8px; border-radius: 4px; font-size: 13px; font-family: monospace; }
+  .features-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+    gap: 12px;
+    margin-top: 14px;
+  }
+  .feature-item {
+    background: rgba(255,255,255,0.03);
+    border: 1px solid rgba(255,255,255,0.08);
+    border-radius: 8px;
+    padding: 12px;
+    font-size: 13px;
+  }
+  .feature-item strong { display: block; color: var(--gold); font-size: 14px; margin-bottom: 4px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="header">
+    <h1>旧雨杯第二季S2 · 鸣潮赛事系统</h1>
+    <p>3 步极简上手指南 · 解压后双击启动文件</p>
+  </div>
+
+  <div class="banner">
+    ✨ <strong>本次已更新全部 5 项手写需求</strong>：BP 角色大图动效与中文配音台词、禁用阶段倒计时超时随机禁用（30／60／90 秒可选）、电竞门闸 Stinger 转场、PK 1-9 对阵、热身双直播画面、4 位嘉宾比分预测。
+  </div>
+
+  <div class="steps">
+    <div class="step-card">
+      <span class="step-badge">第 1 步</span>
+      <h2 class="step-title">解压后启动导播端</h2>
+      <p class="step-desc">先把压缩包完整解压，进入 <span class="tag">01-给导播与组织者</span> 文件夹，双击启动文件：Windows 双击 <span class="tag">启动-Windows.bat</span>（无需安装 Python），Mac 双击 <span class="tag">启动-Mac.command</span>（需 Python 3.10 以上）。保持启动窗口开启，浏览器会自动打开导播端入口。</p>
+      <div class="btn-group">
+        <a class="btn btn-pri" href="01-给导播与组织者/先看这里.html" target="_blank">👉 导播完整使用说明（先看这里.html）</a>
+        <a class="btn" href="00-千狐先看.html" target="_blank">分角色交接总览（00-千狐先看.html）</a>
+      </div>
+      <p style="margin-top:12px; font-size:13px; color:#839db8;">只想离线看一眼页面，可以直接打开 <a href="01-给导播与组织者/双击打开-开始.html" target="_blank" style="color:#00d2ff">导播端入口</a> 或 <a href="01-给导播与组织者/程序文件/broadcast.html" target="_blank" style="color:#00d2ff">播出主屏</a>。这种方式没有本机服务，B 站直播间和视频直链来源无法解析，正式比赛请用启动文件。</p>
+    </div>
+
+    <div class="step-card">
+      <span class="step-badge">第 2 步</span>
+      <h2 class="step-title">一键切换 5 大赛事画面（转场全自动）</h2>
+      <p class="step-desc">在导播端入口点击「进入导播工作台」，「播出流程」一栏有 5 个按钮，点击即可切换场景，科技门闸转场与音效自动播放：</p>
+      
+      <div class="features-grid">
+        <div class="feature-item">
+          <strong>1 · BP 选角</strong>
+          每手思考时间可设 30／60／90 秒或不限时；禁用阶段超时约 2 秒后自动随机禁用（选角阶段不会自动选），出场立绘展开+官方台词+中文语音
+        </div>
+        <div class="feature-item">
+          <strong>2 · BP结束 PK页面</strong>
+          上排 1-9 阵容 / 选手① VS 选手② / 下排 1-9 阵容
+        </div>
+        <div class="feature-item">
+          <strong>3 · 选手热身</strong>
+          左右双直播间画面并排，PK 结束后由导播点击切入
+        </div>
+        <div class="feature-item">
+          <strong>4 · 比分预测</strong>
+          旧雨、螃蟹、杰哥、主播 4 位嘉宾卡片，展示头像/抖音号/大号发光比分
+        </div>
+        <div class="feature-item">
+          <strong>5 · 比赛实况</strong>
+          正式比赛双路画面、队伍比分条、实时积分统计
+        </div>
+      </div>
+    </div>
+
+    <div class="step-card">
+      <span class="step-badge">第 3 步</span>
+      <h2 class="step-title">分发选手端（如需选手自己选角）</h2>
+      <p class="step-desc">如果比赛需要选手在各自电脑上选人，把对应的<strong>整个文件夹</strong>压缩发给对应的人，对方解压后双击自己系统的启动文件。每个文件夹带有该角色专用的密钥：不要互换，也不要把 01 发给选手。下面是各角色的说明：</p>
+      <div class="btn-group">
+        <a class="btn" href="02-给A方选手/先看这里.html" target="_blank">A 方选手说明（02-给A方选手）</a>
+        <a class="btn" href="03-给B方选手/先看这里.html" target="_blank">B 方选手说明（03-给B方选手）</a>
+        <a class="btn" href="04-可选-OBS单独电脑/先看这里.html" target="_blank">OBS 单独电脑说明（04-可选-OBS单独电脑）</a>
+      </div>
+    </div>
+  </div>
+</div>
+</body>
+</html>

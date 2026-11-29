@@ -1,646 +1,870 @@
 <!DOCTYPE html>
-<html lang="zh">
+<html lang="zh-CN">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>旧雨杯 · BP 选角端</title>
+<title>旧雨杯第二季S2 · 选手选角客户端</title>
 <link rel="stylesheet" href="./theme-wuwa-deep.css">
 <style>
-*{margin:0;padding:0;box-sizing:border-box;}
-html,body{min-height:100vh;
+@import url('https://fonts.googleapis.com/css2?family=Cinzel:wght@700;900&family=Noto+Sans+SC:wght@400;500;700;900&family=Rajdhani:wght@600;700&family=Oswald:wght@500;600;700&display=swap');
+
+*, *::before, *::after { margin: 0; padding: 0; box-sizing: border-box; }
+
+:root {
+  --blue-team: #00d2ff;
+  --blue-glow: rgba(0, 210, 255, 0.65);
+  --red-team: #ff3366;
+  --red-glow: rgba(255, 51, 102, 0.65);
+  --ban-red: #ff2233;
+  --gold-hex: #e5b960;
+  --gold-glow: rgba(229, 185, 96, 0.55);
+  --teal: #20e8a0;
+
+  --bg: #030712;
+  --panel: rgba(6, 14, 32, 0.94);
+  --panel-border: rgba(56, 189, 248, 0.22);
+  --text-main: #f0f6fc;
+  --text-muted: #7390b0;
+
+  --font-esports: 'Rajdhani', 'Oswald', 'Noto Sans SC', sans-serif;
+  --font-title: 'Oswald', 'Noto Sans SC', sans-serif;
+  --font-body: 'Noto Sans SC', sans-serif;
+}
+
+html, body {
+  min-height: 100vh;
+  background: var(--bg);
+  color: var(--text-main);
+  font-family: var(--font-body);
+  user-select: none;
+}
+
+body::before {
+  content: ''; position: fixed; inset: 0; z-index: 0;
   background:
-    radial-gradient(ellipse 110% 75% at 100% -5%,rgba(34,211,238,0.14) 0%,transparent 52%),
-    radial-gradient(ellipse 85% 55% at 0% 105%,rgba(56,189,248,0.08) 0%,transparent 48%),
-    linear-gradient(168deg,var(--void) 0%,var(--bg) 48%,#030810 100%);
-  color:var(--text);font-family:var(--font);}
-body::before{content:'';position:fixed;inset:0;z-index:0;
-  background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='60' height='52'%3E%3Cpolygon points='30,2 58,17 58,35 30,50 2,35 2,17' fill='none' stroke='rgba(56,189,248,0.06)' stroke-width='0.6'/%3E%3C/svg%3E");
-  background-size:60px 52px;pointer-events:none;}
-#wuwa-deco-player{position:fixed;left:-5%;bottom:0;z-index:1;width:min(38vw,420px);height:min(75vh,640px);pointer-events:none;
-  background:url('./images/pd.jpg') left bottom/contain no-repeat;opacity:0.14;
-  -webkit-mask-image:linear-gradient(90deg,#000 0%,rgba(0,0,0,0.5) 55%,transparent 100%);
-  mask-image:linear-gradient(90deg,#000 0%,rgba(0,0,0,0.5) 55%,transparent 100%);}
+    radial-gradient(ellipse 800px 500px at 50% 0%, rgba(0, 160, 255, 0.1) 0%, transparent 60%),
+    linear-gradient(rgba(56, 189, 248, 0.04) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(56, 189, 248, 0.04) 1px, transparent 1px);
+  background-size: 100% 100%, 36px 36px, 36px 36px;
+  pointer-events: none;
+}
 
-/* ── 选择玩家界面 ── */
-#player-select{
-  position:fixed;inset:0;z-index:100;
-  display:flex;flex-direction:column;align-items:center;justify-content:center;gap:20px;
-  background:linear-gradient(165deg,rgba(4,10,20,0.97) 0%,rgba(6,14,26,0.99) 100%);
+/* ════════ 身份选择界面 ════════ */
+#player-select-view {
+  position: fixed; inset: 0; z-index: 999;
+  background: linear-gradient(165deg, rgba(2, 6, 18, 0.98) 0%, rgba(4, 10, 28, 0.99) 100%);
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 24px;
 }
-#ps-title{font-family:'Oswald',sans-serif;font-size:22px;letter-spacing:6px;color:var(--text);}
-#ps-sub{font-size:10px;letter-spacing:3px;color:var(--muted);}
-.ps-btns{display:flex;gap:16px;margin-top:4px;}
-.ps-btn{
-  padding:14px 44px;border-radius:4px;cursor:pointer;
-  font-family:var(--font);font-size:14px;font-weight:700;letter-spacing:3px;
-  border:2px solid;transition:all 0.2s;
+.ps-main-title {
+  font-family: var(--font-title); font-size: 32px; font-weight: 700; letter-spacing: 8px;
+  background: linear-gradient(180deg, #fff 0%, #a4c2e6 100%);
+  -webkit-background-clip: text; -webkit-text-fill-color: transparent;
 }
-.ps-p1{background:rgba(232,92,48,0.12);border-color:var(--p1);color:var(--p1);}
-.ps-p1:hover{background:rgba(232,92,48,0.26);box-shadow:0 0 20px rgba(232,92,48,0.2);}
-.ps-p2{background:rgba(58,143,255,0.12);border-color:var(--p2);color:var(--p2);}
-.ps-p2:hover{background:rgba(58,143,255,0.26);box-shadow:0 0 20px rgba(58,143,255,0.2);}
-.ps-warning{font-size:9px;letter-spacing:2px;color:var(--ink-ghost-2);margin-top:4px;}
+.ps-sub-title { font-family: var(--font-esports); font-size: 13px; letter-spacing: 4px; color: var(--text-muted); }
 
-/* ── 主界面 ── */
-#app{position:relative;z-index:10;max-width:900px;margin:0 auto;padding:12px 14px;display:flex;flex-direction:column;gap:9px;}
+.ps-button-group { display: flex; gap: 24px; margin-top: 12px; }
+.ps-choice-btn {
+  padding: 18px 48px; border-radius: 6px; cursor: pointer;
+  font-family: var(--font-title); font-size: 18px; font-weight: 700; letter-spacing: 3px;
+  border: 2px solid; transition: all 0.25s ease;
+}
+.ps-choice-btn.p1 {
+  background: rgba(0, 210, 255, 0.12); border-color: var(--blue-team); color: var(--blue-team);
+}
+.ps-choice-btn.p1:hover {
+  background: var(--blue-team); color: #000; box-shadow: 0 0 30px var(--blue-glow);
+}
+.ps-choice-btn.p2 {
+  background: rgba(255, 51, 102, 0.12); border-color: var(--red-team); color: var(--red-team);
+}
+.ps-choice-btn.p2:hover {
+  background: var(--red-team); color: #fff; box-shadow: 0 0 30px var(--red-glow);
+}
 
-/* Header */
-#hdr{
-  display:flex;align-items:center;justify-content:space-between;
-  background:var(--panel);border:1px solid var(--border);border-radius:4px;
-  padding:9px 14px;
+/* ════════ 选角主界面 ════════ */
+#player-app {
+  position: relative; z-index: 10;
+  max-width: 1080px; margin: 0 auto; padding: 16px 20px;
+  display: flex; flex-direction: column; gap: 12px;
 }
-#hdr-left{display:flex;align-items:center;gap:12px;}
-#hdr-title{font-size:12px;letter-spacing:4px;font-weight:700;color:var(--muted);}
-#hdr-player{font-size:13px;font-weight:700;letter-spacing:2px;}
-#hdr-badge{font-size:9px;letter-spacing:3px;padding:3px 10px;border-radius:2px;}
-.badge-yours{background:rgba(32,200,160,0.14);border:1px solid var(--teal);color:var(--teal);}
-.badge-wait{background:rgba(56,189,248,0.08);border:1px solid rgba(56,189,248,0.25);color:var(--muted);}
-.badge-done{background:rgba(212,160,32,0.12);border:1px solid rgba(212,160,32,0.28);color:var(--gold);}
-#hdr-timer{font-family:'Oswald',sans-serif;font-size:26px;font-weight:700;min-width:50px;text-align:right;}
 
-/* 操作栏 */
-#action-bar{
-  background:var(--panel);border:1px solid var(--border);border-radius:4px;
-  padding:10px 14px;display:flex;align-items:center;justify-content:space-between;gap:12px;
+/* 顶部信息栏 */
+#player-header {
+  display: flex; align-items: center; justify-content: space-between;
+  background: var(--panel); border: 1px solid var(--panel-border); border-radius: 6px;
+  padding: 10px 18px; box-shadow: 0 4px 20px rgba(0, 0, 0, 0.4);
 }
-#action-info{}
-#action-phase{font-size:14px;font-weight:700;letter-spacing:2px;margin-bottom:3px;}
-#action-desc{font-size:10px;letter-spacing:2px;color:var(--muted);}
-#action-right{display:flex;align-items:center;gap:10px;flex-shrink:0;}
-#selected-display{
-  font-size:15px;font-weight:700;color:var(--gold);letter-spacing:2px;
-  min-width:90px;text-align:right;
+.ph-identity { display: flex; align-items: center; gap: 12px; }
+.ph-tag { font-family: var(--font-title); font-size: 16px; font-weight: 700; letter-spacing: 2px; }
+.ph-state-badge {
+  font-family: var(--font-esports); font-size: 11px; font-weight: 700; letter-spacing: 2px;
+  padding: 3px 12px; border-radius: 3px;
 }
-#confirm-btn{
-  padding:9px 22px;border-radius:3px;font-family:var(--font);font-size:12px;font-weight:700;
-  letter-spacing:2px;cursor:pointer;
-  background:rgba(56,189,248,0.12);color:var(--ink-accent);border:1px solid rgba(92,183,255,0.45);
-  transition:all 0.15s;
-}
-#confirm-btn:disabled{opacity:0.22;cursor:not-allowed;}
-#confirm-btn:not(:disabled):hover{background:rgba(56,189,248,0.22);}
+.ph-state-badge.your-turn { background: rgba(32, 232, 160, 0.15); border: 1px solid var(--teal); color: var(--teal); animation: badge-pulse 1.2s infinite; }
+.ph-state-badge.wait { background: rgba(56, 189, 248, 0.08); border: 1px solid rgba(56, 189, 248, 0.25); color: var(--text-muted); }
+.ph-state-badge.done { background: rgba(229, 185, 96, 0.15); border: 1px solid var(--gold-hex); color: var(--gold-hex); }
 
-/* 角色格子 */
-#char-panel{background:var(--panel);border:1px solid var(--border);border-radius:4px;padding:10px;}
-#char-filter-row{display:flex;gap:5px;flex-wrap:wrap;align-items:center;margin-bottom:8px;}
-.el-btn{
-  padding:3px 9px;border-radius:2px;cursor:pointer;font-size:9px;letter-spacing:2px;
-  background:transparent;color:var(--muted);border:1px solid rgba(56,189,248,0.2);
-  font-family:var(--font);transition:all 0.15s;
-}
-.el-btn.active,.el-btn:hover{color:var(--ink-accent);border-color:var(--ice2);background:rgba(34,211,238,0.08);}
-#char-search{
-  flex:1;max-width:180px;background:var(--soft);border:1px solid var(--border);
-  border-radius:2px;color:var(--text);font-family:var(--font);font-size:11px;padding:4px 10px;outline:none;
-}
-#char-grid{
-  display:grid;grid-template-columns:repeat(auto-fill,minmax(76px,1fr));
-  gap:5px;max-height:430px;overflow-y:auto;
-  scrollbar-width:thin;scrollbar-color:rgba(56,189,248,0.35) transparent;
-}
-.g-card{
-  background:var(--soft);border:1px solid rgba(56,189,248,0.2);
-  border-radius:3px;padding:5px;cursor:pointer;
-  display:flex;flex-direction:column;align-items:center;gap:3px;
-  transition:all 0.12s;user-select:none;
-}
-.g-card:hover:not(.g-na):not(.g-locked){border-color:var(--ice2);background:rgba(34,211,238,0.08);}
-.g-card.g-sel{border-color:var(--gold);background:rgba(244,215,125,0.1);box-shadow:0 0 14px rgba(244,215,125,0.15);}
-.g-card.g-na{opacity:0.18;cursor:not-allowed;}
-.g-card.g-locked{opacity:0.4;cursor:default;filter:grayscale(0.45);}
-.g-avatar{width:60px;height:60px;border-radius:3px;overflow:hidden;background:rgba(12,22,38,0.92);}
-.g-avatar img{width:100%;height:100%;object-fit:cover;object-position:top center;}
-.g-name{font-size:9px;font-weight:700;letter-spacing:1px;text-align:center;color:var(--text);}
-.g-el{font-size:7px;letter-spacing:1px;text-align:center;}
-.el-Fusion{color:#ff7040;}.el-Glacio{color:#60c8ff;}.el-Electro{color:#b070ff;}
-.el-Aero{color:#40d890;}.el-Spectro{color:#ffe040;}.el-Havoc{color:#d060d0;}
+@keyframes badge-pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.5; } }
 
-/* 同步状态指示 */
-#sync-dot{font-size:9px;letter-spacing:2px;padding:3px 10px;border-radius:2px;
-  background:rgba(40,80,160,0.1);border:1px solid rgba(56,189,248,0.2);color:var(--muted);}
-#sync-dot.ok{background:rgba(32,200,160,0.1);border-color:rgba(32,200,160,0.35);color:var(--teal);}
-#sync-dot.err{background:rgba(200,30,30,0.1);border-color:rgba(200,30,30,0.35);color:var(--ban);}
-
-/* ── 双方阵容面板（选角格子上方，始终可见）── */
-#roster-panel{
-  background:var(--panel);border:1px solid var(--border);border-radius:4px;
-  padding:10px 12px;display:grid;grid-template-columns:1fr 1fr;gap:10px;
+.ph-timer-display {
+  font-family: 'Oswald', var(--font-esports); font-size: 32px; font-weight: 700;
+  color: var(--blue-team); text-shadow: 0 0 16px var(--blue-glow); min-width: 60px; text-align: right;
 }
-#roster-panel.no-bans .ban-row{display:none;}
-.rp-side{display:flex;flex-direction:column;gap:5px;}
-.rp-title{font-size:10px;font-weight:700;letter-spacing:3px;padding-bottom:5px;border-bottom:2px solid;}
-.rp-title.p1t{color:var(--p1);border-color:rgba(232,92,48,0.35);}
-.rp-title.p2t{color:var(--p2);border-color:rgba(58,143,255,0.35);}
-.rp-sec-lbl{font-size:7px;letter-spacing:2px;color:var(--muted);}
-.rp-cards{display:flex;flex-wrap:wrap;gap:4px;}
-.rpc{width:52px;display:flex;flex-direction:column;align-items:center;gap:2px;}
-.rpc-img{width:52px;height:52px;border-radius:3px;overflow:hidden;position:relative;
-  background:rgba(12,22,38,0.92);border:1px solid rgba(56,189,248,0.2);flex-shrink:0;}
-.rpc-img img{width:100%;height:100%;object-fit:cover;object-position:top center;}
-.rpc-img.rpc-p1{border-color:rgba(232,92,48,0.45);}
-.rpc-img.rpc-p2{border-color:rgba(58,143,255,0.45);}
-.rpc-img.rpc-ban::after{content:'✕';position:absolute;inset:0;display:flex;align-items:center;
-  justify-content:center;background:rgba(120,5,5,0.72);font-size:16px;font-weight:900;color:rgba(255,100,100,0.95);}
-.rpc-name{font-size:9px;font-weight:700;text-align:center;color:var(--text);
-  white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:54px;}
-.rpc-empty{width:52px;height:52px;border-radius:3px;border:1px dashed rgba(56,189,248,0.15);background:rgba(4,10,28,0.5);}
-@keyframes rpcNew{0%{box-shadow:0 0 0 2px rgba(212,160,32,0.95),0 0 18px rgba(212,160,32,0.55);}100%{box-shadow:none;}}
-.rpc-img.rpc-new{animation:rpcNew 2s ease forwards;}
 
-/* 键盘提示 */
-#kb-hint{text-align:center;font-size:9px;letter-spacing:2px;color:var(--ink-ghost-3);padding-bottom:2px;}
+/* 选手操作栏 (Action Bar) */
+#player-action-bar {
+  display: flex; align-items: center; justify-content: space-between;
+  background: var(--panel); border: 1px solid var(--panel-border); border-radius: 6px;
+  padding: 12px 18px;
+}
+.pab-phase-title { font-family: var(--font-title); font-size: 16px; font-weight: 700; letter-spacing: 2px; }
+.pab-phase-desc { font-size: 11px; color: var(--text-muted); letter-spacing: 1px; margin-top: 2px; }
 
-/* Toast */
-#toast{position:fixed;top:16px;left:50%;transform:translateX(-50%);
-  background:linear-gradient(90deg,rgba(34,211,238,0.95),rgba(56,189,248,0.88));color:#031018;padding:6px 22px;border-radius:2px;
-  font-size:12px;font-weight:700;letter-spacing:2px;z-index:9999;
-  opacity:0;transition:opacity 0.25s;pointer-events:none;white-space:nowrap;
-  box-shadow:0 0 22px rgba(34,211,238,0.3);}
-#toast.show{opacity:1;}
+.pab-right-ctrl { display: flex; align-items: center; gap: 14px; }
+.pab-selected-name {
+  font-family: var(--font-title); font-size: 18px; font-weight: 700; letter-spacing: 2px;
+  color: var(--gold-hex); text-shadow: 0 0 12px var(--gold-glow);
+}
+.pab-selected-img { width: 46px; height: 52px; object-fit: cover; border: 1px solid var(--gold-hex); border-radius: 3px; box-shadow: 0 0 12px var(--gold-glow); }
+.pab-selected-img[hidden] { display: none; }
+.pab-lock-btn {
+  padding: 10px 32px; border-radius: 4px; cursor: pointer;
+  font-family: var(--font-title); font-size: 14px; font-weight: 700; letter-spacing: 3px;
+  border: 1px solid var(--blue-team); background: rgba(0, 210, 255, 0.2); color: var(--blue-team);
+  transition: all 0.2s;
+}
+.pab-lock-btn:hover:not(:disabled) { background: var(--blue-team); color: #000; box-shadow: 0 0 20px var(--blue-glow); }
+.pab-lock-btn:disabled { opacity: 0.25; cursor: not-allowed; border-color: rgba(255, 255, 255, 0.15); color: var(--text-muted); }
+
+/* 双方实时阵容迷你概览 (Roster Mini Bar) */
+#roster-overview {
+  display: grid; grid-template-columns: 1fr 1fr; gap: 12px;
+}
+.roster-side-card {
+  background: var(--panel); border: 1px solid var(--panel-border); border-radius: 6px;
+  padding: 10px 14px; display: flex; flex-direction: column; gap: 6px;
+}
+.roster-side-title { font-family: var(--font-esports); font-size: 11px; font-weight: 700; letter-spacing: 2px; }
+.roster-mini-row { display: flex; gap: 6px; flex-wrap: wrap; }
+.roster-mini-avatar {
+  width: 32px; height: 32px; border-radius: 3px; overflow: hidden; position: relative;
+  background: rgba(4, 10, 24, 0.8); border: 1px solid rgba(56, 189, 248, 0.25);
+}
+.roster-mini-avatar img { width: 100%; height: 100%; object-fit: cover; object-position: center 15%; }
+.roster-mini-avatar.ban-x::after {
+  content: '✕'; position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
+  background: rgba(200, 20, 20, 0.65); color: #fff; font-size: 14px; font-weight: 900;
+}
+
+/* 角色筛选与网格 */
+#char-select-section {
+  background: var(--panel); border: 1px solid var(--panel-border); border-radius: 6px;
+  padding: 14px; display: flex; flex-direction: column; gap: 10px;
+}
+.cs-filter-bar { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+.cs-filter-btn {
+  font-family: var(--font-esports); font-size: 11px; font-weight: 700; letter-spacing: 1px;
+  padding: 4px 12px; border-radius: 3px; cursor: pointer;
+  background: rgba(14, 28, 56, 0.6); color: var(--text-muted); border: 1px solid rgba(56, 189, 248, 0.2);
+  transition: all 0.15s;
+}
+.cs-filter-btn.active, .cs-filter-btn:hover { background: var(--blue-team); color: #000; border-color: var(--blue-team); }
+
+.cs-search-input {
+  background: rgba(4, 10, 24, 0.85); border: 1px solid var(--panel-border); border-radius: 4px;
+  color: #fff; font-size: 12px; padding: 6px 14px; outline: none; margin-left: auto; width: 260px;
+}
+
+.cs-cards-grid {
+  display: grid; grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); gap: 8px;
+  max-height: 460px; overflow-y: auto; padding-right: 4px;
+}
+
+.cs-hero-card {
+  height: 125px; border-radius: 4px; position: relative; overflow: hidden;
+  background: rgba(4, 10, 24, 0.85); border: 1px solid rgba(56, 189, 248, 0.2);
+  cursor: pointer; transition: all 0.2s;
+}
+.cs-hero-card:hover { border-color: var(--blue-team); transform: translateY(-2px); box-shadow: 0 4px 16px var(--blue-glow); }
+.cs-hero-card.selected { border: 2px solid var(--gold-hex); box-shadow: 0 0 20px var(--gold-glow); }
+.cs-hero-card.disabled { filter: grayscale(1); opacity: 0.22; cursor: not-allowed; pointer-events: none; }
+
+.cs-hero-card img { width: 100%; height: 100%; object-fit: cover; object-position: center 15%; }
+.cs-hero-name {
+  position: absolute; bottom: 0; left: 0; right: 0; padding: 3px 4px;
+  background: linear-gradient(0deg, rgba(2, 6, 18, 0.98), transparent);
+  font-size: 11px; font-weight: 700; text-align: center; color: #fff;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+
+#toast {
+  position: fixed; top: 20px; left: 50%; transform: translateX(-50%);
+  padding: 8px 24px; border-radius: 4px; background: rgba(0, 210, 255, 0.95);
+  color: #000; font-family: var(--font-title); font-size: 13px; font-weight: 700;
+  opacity: 0; pointer-events: none; transition: opacity 0.3s; z-index: 9999;
+}
+#toast.show { opacity: 1; }
 </style>
+<script src="./characters-data.js"></script>
 <script src="./mqtt.min.js"></script>
+<script src="sync-security.js"></script><script src="./bp-authority.js"></script>
 <script src="./sync-config.js"></script>
-<script>
-(function(){
-  const ch=window.SYNC_CHANNEL;
-  if(!ch||ch.includes('填入'))return;
-  const client=mqtt.connect('wss://broker.emqx.io:8084/mqtt',{
-    clientId:'wuwa_p_'+(Math.random()*1e9|0).toString(36),
-    reconnectPeriod:3000,connectTimeout:10000,clean:true
-  });
-  let _mine='';
-  let _pending=null;
-  function setSyncDot(s){const d=document.getElementById('sync-dot');if(!d)return;if(s==='ok'){d.textContent='● 已同步';d.className='ok';}else if(s==='err'){d.textContent='● 断线';d.className='err';}else{d.textContent='● 连接中';d.className='';}}
-  client.on('connect',()=>{
-    client.subscribe(ch);
-    setSyncDot('ok');
-    const toSend=_pending||localStorage.getItem('wuwa_bp_state');
-    if(toSend)client.publish(ch,toSend,{qos:1,retain:true});
-    _pending=null;
-    console.log('%c✓ 实时同步已连接 · 频道:'+ch,'color:#20c8a0;font-weight:700');
-  });
-  client.on('close',()=>setSyncDot('err'));
-  client.on('reconnect',()=>setSyncDot(''));
-  client.on('message',(t,msg)=>{
-    const j=msg.toString();
-    if(j===_mine)return;
-    if(j!==localStorage.getItem('wuwa_bp_state')){
-      localStorage.setItem('wuwa_bp_state',j);
-      window.dispatchEvent(new StorageEvent('storage',{key:'wuwa_bp_state'}));
-    }
-  });
-  client.on('error',e=>console.warn('同步错误',e));
-  window._syncPush=obj=>{
-    const j=JSON.stringify(obj);_mine=j;
-    if(client.connected){client.publish(ch,j,{qos:1,retain:true});}
-    else{_pending=j;}
-  };
-})();
-</script>
 </head>
 <body>
-<div id="wuwa-deco-player" aria-hidden="true"></div>
 
-<!-- 玩家选择 -->
-<div id="player-select">
-  <div id="ps-title">旧 雨 杯 · BP 选 角</div>
-  <div id="ps-sub">请选择你的参赛身份</div>
-  <div class="ps-btns">
-    <button class="ps-btn ps-p1" onclick="choosePlayer(1)">◈ 玩家一 · P1</button>
-    <button class="ps-btn ps-p2" onclick="choosePlayer(2)">◈ 玩家二 · P2</button>
+<!-- 选手身份选择弹窗 -->
+<div id="player-select-view">
+  <div class="ps-main-title">旧 雨 杯 · 选 手 端</div>
+  <div class="ps-sub-title">SELECT YOUR PLAYER IDENTITY</div>
+  <div class="ps-button-group">
+    <button class="ps-choice-btn p1" onclick="choosePlayer(1)">◈ 选手一 · BLUE P1</button>
+    <button class="ps-choice-btn p2" onclick="choosePlayer(2)">◈ 选手二 · RED P2</button>
   </div>
-  <div class="ps-warning">选择后将在本标签页内保持，刷新可重新选择</div>
 </div>
 
-<!-- 主界面 -->
-<div id="app" style="display:none">
-  <div id="hdr">
-    <div id="hdr-left">
-      <div id="hdr-title">旧雨杯 · BP</div>
-      <div id="hdr-player">—</div>
-      <div id="hdr-badge" class="badge-wait">等待中</div>
+<!-- 选角主界面 -->
+<div id="player-app" style="display:none;">
+
+  <!-- 顶部状态栏 -->
+  <div id="player-header">
+    <div class="ph-identity">
+      <div class="ph-tag" id="ph-player-title">选手一 · BLUE P1</div>
+      <div class="ph-state-badge wait" id="ph-turn-badge">等待中</div>
     </div>
-    <div style="display:flex;align-items:center;gap:8px;">
-      <div id="sync-dot">● 同步中</div>
-      <div id="hdr-timer" style="color:var(--muted)">—</div>
+    <div style="display:flex;align-items:center;gap:12px;">
+      <div style="font-size:11px;font-weight:700;color:var(--teal);" id="sync-dot">● 已同步</div><button id="bp-discard-command" type="button" onclick="bpDiscardPending()" hidden>核对后清除待确认请求</button><button id="bp-recover-remote" type="button" onclick="bpAdoptRemote()" hidden>核对后使用远端状态</button>
+      <div class="ph-timer-display" id="ph-timer-num">—</div>
     </div>
   </div>
 
-  <div id="action-bar">
-    <div id="action-info">
-      <div id="action-phase">加载中...</div>
-      <div id="action-desc"></div>
+  <!-- 操作与锁定栏 -->
+  <div id="player-action-bar">
+    <div>
+      <div class="pab-phase-title" id="pab-phase-name">正在等待 BP 开始...</div>
+      <div class="pab-phase-desc" id="pab-phase-hint">请观察对方与己方阵容，挑选适合的出战角色</div>
     </div>
-    <div id="action-right">
-      <div id="selected-display">— 请选择角色 —</div>
-      <button id="confirm-btn" disabled onclick="confirmAction()">确 认</button>
-    </div>
-  </div>
-
-  <!-- 双方阵容：始终可见，在选角格子上方 -->
-  <div id="roster-panel">
-    <div class="rp-side">
-      <div class="rp-title p1t" id="rp-p1-title">玩家一 · P1</div>
-      <div class="rp-sec-lbl ban-row">— 禁用 —</div>
-      <div class="rp-cards ban-row" id="rp-p1-bans"></div>
-      <div class="rp-sec-lbl">— 选择 —</div>
-      <div class="rp-cards" id="rp-p1-picks"></div>
-    </div>
-    <div class="rp-side">
-      <div class="rp-title p2t" id="rp-p2-title">玩家二 · P2</div>
-      <div class="rp-sec-lbl ban-row">— 禁用 —</div>
-      <div class="rp-cards ban-row" id="rp-p2-bans"></div>
-      <div class="rp-sec-lbl">— 选择 —</div>
-      <div class="rp-cards" id="rp-p2-picks"></div>
+    <div class="pab-right-ctrl">
+      <img class="pab-selected-img" id="pab-selected-img" alt="" hidden>
+      <div class="pab-selected-name" id="pab-selected-text">— 未选择 —</div>
+      <button class="pab-lock-btn" id="lock-btn" onclick="confirmLock()" disabled>锁 定 角 色</button>
     </div>
   </div>
 
-  <div id="char-panel">
-    <div id="char-filter-row">
-      <div id="filter-btns"></div>
-      <input id="char-search" placeholder="搜索角色..." oninput="filterGrid()">
+  <!-- 双方阵容概览 -->
+  <div id="roster-overview">
+    <div class="roster-side-card">
+      <div class="roster-side-title" style="color:var(--blue-team);" id="rst-p1-name">蓝方 P1 阵容</div>
+      <div style="font-size:9px;color:var(--text-muted);margin-top:2px;">禁用:</div>
+      <div class="roster-mini-row" id="rst-p1-bans"></div>
+      <div style="font-size:9px;color:var(--text-muted);margin-top:2px;">选择:</div>
+      <div class="roster-mini-row" id="rst-p1-picks"></div>
     </div>
-    <div id="char-grid"></div>
+    <div class="roster-side-card">
+      <div class="roster-side-title" style="color:var(--red-team);text-align:right;" id="rst-p2-name">红方 P2 阵容</div>
+      <div style="font-size:9px;color:var(--text-muted);text-align:right;margin-top:2px;">禁用:</div>
+      <div class="roster-mini-row" style="justify-content:flex-end;" id="rst-p2-bans"></div>
+      <div style="font-size:9px;color:var(--text-muted);text-align:right;margin-top:2px;">选择:</div>
+      <div class="roster-mini-row" style="justify-content:flex-end;" id="rst-p2-picks"></div>
+    </div>
   </div>
 
-  <div id="kb-hint">Enter 确认 · Esc 取消选择</div>
+  <!-- 角色选择区 -->
+  <div id="char-select-section">
+    <div class="cs-filter-bar">
+      <button class="cs-filter-btn active" onclick="setFilter('all', this)">全 部</button>
+      <button class="cs-filter-btn" onclick="setFilter('Fusion', this)">热熔</button>
+      <button class="cs-filter-btn" onclick="setFilter('Glacio', this)">冷凝</button>
+      <button class="cs-filter-btn" onclick="setFilter('Electro', this)">导电</button>
+      <button class="cs-filter-btn" onclick="setFilter('Aero', this)">气动</button>
+      <button class="cs-filter-btn" onclick="setFilter('Spectro', this)">衍射</button>
+      <button class="cs-filter-btn" onclick="setFilter('Havoc', this)">湮灭</button>
+      <button class="cs-filter-btn" onclick="setGenFilter(1, this)">1代C</button>
+      <button class="cs-filter-btn" onclick="setGenFilter(2, this)">2代C</button>
+      <button class="cs-filter-btn" onclick="setGenFilter(3, this)">3代C</button>
+      <button class="cs-filter-btn" onclick="setFilter('fourStar', this)">4星专属</button>
+      <input class="cs-search-input" id="search-input" placeholder="搜索角色名称..." oninput="renderGrid()">
+    </div>
+    <div class="cs-cards-grid" id="char-grid"></div>
+  </div>
+
 </div>
 
 <div id="toast"></div>
 
 <script>
-const CHARS=[
-  {name:'今汐',el:'Spectro',img:'./images/jx.jpg'},
-  {name:'珂莱塔',el:'Glacio',img:'./images/klt.jpg'},
-  {name:'椿',el:'Havoc',img:'./images/c.jpg'},
-  {name:'漂泊者·衍射',el:'Spectro',img:'./images/manys.jpg'},
-  {name:'漂泊者·湮灭',el:'Havoc',img:'./images/manym.jpg'},
-  {name:'吟霖',el:'Electro',img:'./images/ys.jpg'},
-  {name:'维里奈',el:'Spectro',img:'./images/wln.jpg'},
-  {name:'相里要',el:'Electro',img:'./images/xly.jpg'},
-  {name:'长离',el:'Fusion',img:'./images/cl.jpg'},
-  {name:'布兰特',el:'Fusion',img:'./images/blt.jpg'},
-  {name:'折枝',el:'Glacio',img:'./images/zz.jpg'},
-  {name:'卡卡罗',el:'Electro',img:'./images/kkl.jpg'},
-  {name:'凌阳',el:'Glacio',img:'./images/ly.jpg'},
-  {name:'安可',el:'Fusion',img:'./images/ak.jpg'},
-  {name:'守岸人',el:'Spectro',img:'./images/sar.jpg'},
-  {name:'菲比',el:'Spectro',img:'./images/fb.jpg'},
-  {name:'忌炎',el:'Aero',img:'./images/jy.jpg'},
-  {name:'坎特蕾拉',el:'Havoc',img:'./images/ll.jpg'},
-  {name:'赞妮',el:'Spectro',img:'./images/zn.jpg'},
-  {name:'夏空',el:'Aero',img:'./images/xk.jpg'},
-  {name:'卡提希娅',el:'Aero',img:'./images/kt.jpg'},
-  {name:'露帕',el:'Fusion',img:'./images/lp.jpg'},
-  {name:'琳奈',el:'Spectro',img:'./images/ln.jpg'},
-  {name:'莫宁',el:'Fusion',img:'./images/mn.jpg'},
-  {name:'爱弥斯',el:'Fusion',img:'./images/am.jpg'},
-  {name:'陆·赫斯',el:'Spectro',img:'./images/lh.jpg'},
-  {name:'西格莉卡',el:'Aero',img:'./images/SG.jpg'},
-  {name:'洛可可',el:'Havoc',img:'./images/lkk.jpg'},
-  {name:'奥古斯塔',el:'Electro',img:'./images/ag.jpg'},
-  {name:'尤诺',el:'Glacio',img:'./images/yn.jpg'},
-  {name:'仇远',el:'Aero',img:'./images/cy.jpg'},
-  {name:'弗洛洛',el:'Havoc',img:'./images/fll.jpg'},
-  {name:'千咲',el:'Havoc',img:'./images/qx.jpg'},
-  {name:'秧秧',el:'Aero',img:'./images/yy.jpg'},
-  {name:'白芷',el:'Glacio',img:'./images/bz.jpg'},
-  {name:'炽霞',el:'Fusion',img:'./images/cx.jpg'},
-  {name:'散华',el:'Glacio',img:'./images/sh.jpg'},
-  {name:'釉瑚',el:'Glacio',img:'./images/yh.jpg'},
-  {name:'丹瑾',el:'Havoc',img:'./images/dj.jpg'},
-  {name:'莫特斐',el:'Fusion',img:'./images/mtf.jpg'},
-  {name:'渊武',el:'Electro',img:'./images/yw.jpg'},
-  {name:'秋水',el:'Aero',img:'./images/qs.jpg'},
-  {name:'桃祈',el:'Havoc',img:'./images/tq.jpg'},
-  {name:'灯灯',el:'Electro',img:'./images/dd.jpg'},
-  {name:'卜灵',el:'Electro',img:'./images/bl.jpg'},
-  {name:'鉴心',el:'Aero',img:'./images/jx1.jpg'},
-  {name:'漂泊者·气动',el:'Aero',img:'./images/pd.jpg'},
-  {name:'嘉贝丽娜',el:'Fusion',img:'./images/jb.jpg'},
-];
-const EL_ZH={Fusion:'热熔',Glacio:'冷凝',Electro:'导电',Aero:'气动',Spectro:'衍射',Havoc:'湮灭'};
-const ELEMENTS=['全部','Fusion','Glacio','Electro','Aero','Spectro','Havoc'];
+let myPlayer = null; // 1 or 2
+let selectedHero = null;
+let currentFilter = 'all';
+let currentGen = null;
 
-// ⚠️ 必须与 control.html 的 SEQ 完全一致，否则 isMyTurn() 判断会出错
-const SEQ_BAN_PICK=[
-  // 第1轮BAN：1号先手，各禁2个
-  {phase:'ban',player:1},{phase:'ban',player:2},
-  {phase:'ban',player:1},{phase:'ban',player:2},
-  // 第1轮PICK：1号先手（共10pick，P1选5 P2选5）
-  {phase:'pick',player:1},
-  {phase:'pick',player:2},{phase:'pick',player:2},
-  {phase:'pick',player:1},{phase:'pick',player:1},
-  {phase:'pick',player:2},{phase:'pick',player:2},
-  {phase:'pick',player:1},{phase:'pick',player:1},
-  {phase:'pick',player:2},
-  // 第2轮BAN：2号先手，各禁2个
-  {phase:'ban',player:2},{phase:'ban',player:1},
-  {phase:'ban',player:2},{phase:'ban',player:1},
-  // 第2轮PICK：2号先手（共8pick，P2选4 P1选4）
-  {phase:'pick',player:2},
-  {phase:'pick',player:1},{phase:'pick',player:1},
-  {phase:'pick',player:2},{phase:'pick',player:2},
-  {phase:'pick',player:1},{phase:'pick',player:1},
-  {phase:'pick',player:2},
+const SEQ_BAN_PICK = [
+  { phase: 'ban', player: 1 }, { phase: 'ban', player: 2 },
+  { phase: 'ban', player: 1 }, { phase: 'ban', player: 2 },
+  { phase: 'pick', player: 2 }, { phase: 'pick', player: 1 },
+  { phase: 'pick', player: 2 }, { phase: 'pick', player: 2 },
+  { phase: 'pick', player: 1 }, { phase: 'pick', player: 1 },
+  { phase: 'ban', player: 2 }, { phase: 'ban', player: 1 },
+  { phase: 'ban', player: 2 }, { phase: 'ban', player: 1 },
+  { phase: 'pick', player: 1 }, { phase: 'pick', player: 2 },
+  { phase: 'pick', player: 2 }, { phase: 'pick', player: 1 },
+  { phase: 'pick', player: 1 }, { phase: 'pick', player: 2 },
+  { phase: 'pick', player: 2 }, { phase: 'pick', player: 1 },
+  { phase: 'pick', player: 1 }, { phase: 'pick', player: 2 },
+  { phase: 'pick', player: 2 }, { phase: 'pick', player: 1 }
 ];
-// 24进18：仅选角色（总计18个角色，每人9个）
+
 const SEQ_PICK_ONLY = [
-  { phase: 'pick', player: 1 }, // P1 选 1 (累计: P1-1, P2-0)
-  { phase: 'pick', player: 2 }, { phase: 'pick', player: 2 }, // P2 选 2 (累计: P1-1, P2-2)
-  { phase: 'pick', player: 1 }, { phase: 'pick', player: 1 }, // P1 选 2 (累计: P1-3, P2-2)
-  { phase: 'pick', player: 2 }, { phase: 'pick', player: 2 }, // P2 选 2 (累计: P1-3, P2-4)
-  { phase: 'pick', player: 1 }, { phase: 'pick', player: 1 }, // P1 选 2 (累计: P1-5, P2-4)
-  { phase: 'pick', player: 2 }, { phase: 'pick', player: 2 }, // P2 选 2 (累计: P1-5, P2-6)
-  { phase: 'pick', player: 1 }, { phase: 'pick', player: 1 }, // P1 选 2 (累计: P1-7, P2-6)
-  { phase: 'pick', player: 2 }, { phase: 'pick', player: 2 }, // P2 选 2 (累计: P1-7, P2-8)
-  { phase: 'pick', player: 1 }, { phase: 'pick', player: 1 }, // P1 选 2 (累计: P1-9, P2-8)
-  { phase: 'pick', player: 2 }                               // P2 选 1 (累计: P1-9, P2-9)
+  { phase: 'pick', player: 2 }, { phase: 'pick', player: 1 },
+  { phase: 'pick', player: 2 }, { phase: 'pick', player: 2 },
+  { phase: 'pick', player: 1 }, { phase: 'pick', player: 1 },
+  { phase: 'pick', player: 1 }, { phase: 'pick', player: 2 },
+  { phase: 'pick', player: 2 }, { phase: 'pick', player: 1 },
+  { phase: 'pick', player: 1 }, { phase: 'pick', player: 2 },
+  { phase: 'pick', player: 2 }, { phase: 'pick', player: 1 },
+  { phase: 'pick', player: 1 }, { phase: 'pick', player: 2 },
+  { phase: 'pick', player: 2 }, { phase: 'pick', player: 1 }
 ];
-let SEQ=SEQ_PICK_ONLY;
+// 决胜局 BP：3 轮，每轮先办方选 3 人、后办方选 3 人；每方共 9 名，全程为选角（无禁用），双方共用角色池。
+const SEQ_DECIDER_P1FIRST = [1,1,1,2,2,2,1,1,1,2,2,2,1,1,1,2,2,2].map(p => ({ phase: 'pick', player: p }));
+const SEQ_DECIDER_P2FIRST = [2,2,2,1,1,1,2,2,2,1,1,1,2,2,2,1,1,1].map(p => ({ phase: 'pick', player: p }));
+function isDeciderMode(mode){ return typeof mode === 'string' && mode.startsWith('decider_'); }
+function seqFor(mode){ return mode === 'decider_p1first' ? SEQ_DECIDER_P1FIRST : mode === 'decider_p2first' ? SEQ_DECIDER_P2FIRST : mode === 'pick_only' ? SEQ_PICK_ONLY : SEQ_BAN_PICK; }
 
-let myPlayer=null;
-let S=null;
-let _sel=null;      // 本页暂存的选择
-let _filterEl='全部';
-let _timerRaf=null;
 
-/* ── BroadcastChannel：同浏览器不同标签页即时同步 ── */
-const _bc=(()=>{try{return new BroadcastChannel('wuwa_bp');}catch(e){return null;}})();
-if(_bc){
-  _bc.onmessage=e=>{
-    const fresh=e.data;
-    if(!fresh||!myPlayer)return;
-    const stepChanged=_prevStep!==-1&&fresh.step!==_prevStep;
-    const tlLen=(fresh.bpTimeline||[]).length;
-    if(stepChanged){
-      _sel=null;
-      if(tlLen>_prevTimelineLen){notifyOpponentAction(fresh);animateNewSummaryItems();}
+let S = {
+  step: 0, p1bans: [], p2bans: [], p1picks: [], p2picks: [],
+  done: false, p1name: '玩家一', p2name: '玩家二',
+  mode: 'ban_pick', timerStart: null, timerDuration: 60
+};
+
+// 防止重连时把未确认的旧状态覆盖到远端。
+let mqttClient = null;
+let bpAuthoritySession = null;
+const PENDING_SYNC_KEY = 'wuwa_bp_pending_player_' + window.SYNC_CHANNEL;
+const CONFLICT_ID_KEY = (window.BP_STATE_KEY||'wuwa_bp_state')+'__conflict_id';
+const CONFLICT_STEP_KEY = (window.BP_STATE_KEY||'wuwa_bp_state')+'__conflict_step';
+const BP_REMOTE_ENABLED = !!(window.SYNC_CHANNEL && !window.SYNC_CHANNEL.includes('填入'));
+function readConflictSnapshot(){try{return localStorage.getItem((window.BP_STATE_KEY||'wuwa_bp_state')+'__conflict_snapshot');}catch(e){return null;}}
+function readConflictValue(key){try{return localStorage.getItem(key);}catch(e){return null;}}
+let bpConflict = !!readConflictSnapshot(), bpReady = !BP_REMOTE_ENABLED && !bpConflict, bpProbe = null, bpRemote = null, bpAppliedRaw = null, bpClockOffset = 0;
+function bpNow(){ return Date.now() + bpClockOffset; }
+let bpConflictId=bpConflict?(readConflictValue(CONFLICT_ID_KEY)||null):null;
+let bpConflictStep=bpConflict && readConflictValue(CONFLICT_STEP_KEY)!==null?Number(readConflictValue(CONFLICT_STEP_KEY)):null;
+if(!Number.isInteger(bpConflictStep))bpConflictStep=null;
+if(!bpConflict){try{localStorage.removeItem(CONFLICT_ID_KEY);localStorage.removeItem(CONFLICT_STEP_KEY);}catch(e){}}
+// 锁定后一直等不到主导播确认：每秒提示已等待多久，方便立刻判断是导播页没响应，而不是自己点错。
+let bpWaitSince=0,bpWaitTimer=null;
+function bpWaitWatch(pending){
+  if(pending){
+    if(!bpWaitSince){bpWaitSince=Date.now();bpWaitTimer=setInterval(()=>{
+      const sec=Math.floor((Date.now()-bpWaitSince)/1000),node=document.getElementById('sync-dot');
+      if(sec>=5&&node)node.textContent='● 已等待主导播确认 '+sec+' 秒仍无响应：请联系导播检查“导播页”是否在前台运行';
+    },1000);}
+  }else{bpWaitSince=0;if(bpWaitTimer){clearInterval(bpWaitTimer);bpWaitTimer=null;}}
+}
+function bpStatus(message){
+  const node=document.getElementById('sync-dot'); if(node)node.textContent=message;
+  const button=document.getElementById('bp-recover-remote');if(button)button.hidden=!(bpConflict && bpRemote);
+}
+function bpCanEdit(){
+  if(bpConflict){
+    bpStatus('● 状态有冲突，请暂停并核对');
+    return false;
+  }
+  if(bpAuthoritySession)return bpAuthoritySession.canEdit();
+  if(BP_REMOTE_ENABLED && (!bpReady || !mqttClient?.connected)){
+    bpStatus('● 同步已断开 · 正在重连');
+    return false;
+  }
+  return true;
+}
+function conflictingAutoBan(local,incoming){
+  if(!Array.isArray(local?.bpTimeline) || !Array.isArray(incoming?.bpTimeline))return false;
+  if(Number.isInteger(incoming.epoch) && Number.isInteger(local.epoch) && incoming.epoch < local.epoch) return false;
+  const name=entry=>typeof entry?.char==='string'?entry.char:entry?.char?.name;
+  return local.bpTimeline.some(a=>{
+    if(local.arbitrations && local.arbitrations[a?.step]) return false;
+    if(incoming.arbitrations && incoming.arbitrations[a?.step]) return false;
+    const b=incoming.bpTimeline.find(x=>x?.step===a?.step && x.player===a.player && x.phase===a.phase);
+    return !!b && !!name(a) && !!name(b) && name(a)!==name(b);
+  });
+}
+function markBPConflict(id=null,step=null){
+  if(!bpConflict){
+    try{const key=window.BP_STATE_KEY||'wuwa_bp_state';localStorage.setItem(key+'__conflict_snapshot',bpAppliedRaw||localStorage.getItem(key)||JSON.stringify(S));}catch(e){}
+  }
+  bpConflict=true;bpReady=false;
+  if(!bpConflictId && id)bpConflictId=id;
+  if(Number.isInteger(step))bpConflictStep=step;
+  try{if(bpConflictId)localStorage.setItem(CONFLICT_ID_KEY,bpConflictId);if(Number.isInteger(bpConflictStep))localStorage.setItem(CONFLICT_STEP_KEY,String(bpConflictStep));}catch(e){}
+}
+function bpAdoptRemote(){
+  if(!bpConflict || !bpRemote)return;
+  if(typeof confirm==='function' && !confirm('请先与主导播和裁判核对。确定以远端 BP 状态为准？本机未确认状态会保留为备份。'))return;
+  try{
+    const key=window.BP_STATE_KEY||'wuwa_bp_state';
+    const old=localStorage.getItem(key+'__conflict_snapshot')||localStorage.getItem(key);if(old)localStorage.setItem(key+'__conflict_backup',old);
+    if(bpAuthoritySession){
+      const candidate=JSON.parse(bpRemote);
+      if(!bpAuthoritySession.adoptRemote(candidate))return;
+      localStorage.removeItem(PENDING_SYNC_KEY);localStorage.removeItem(key+'__conflict_snapshot');
+      localStorage.removeItem(CONFLICT_ID_KEY);localStorage.removeItem(CONFLICT_STEP_KEY);bpConflictId=null;bpConflictStep=null;
+      bpConflict=false;loadState();renderAll();return;
     }
-    _prevStep=fresh.step;_prevTimelineLen=tlLen;
-    S=fresh;applyMode(S.mode||'ban_pick');renderAll();
-    if(S.timerStart&&S.timerDuration){if(!_timerRaf||stepChanged)startTimer();}
-    else stopTimer();
-  };
+    localStorage.setItem(key,bpRemote);localStorage.removeItem(PENDING_SYNC_KEY);localStorage.removeItem(key+'__conflict_snapshot');
+    localStorage.removeItem(CONFLICT_ID_KEY);localStorage.removeItem(CONFLICT_STEP_KEY);bpConflictId=null;bpConflictStep=null;
+    bpConflict=false;bpReady=!!mqttClient?.connected;loadState();renderAll();
+    bpStatus(bpReady?'● 远程同步已连接 · '+window.SYNC_CHANNEL:'● 同步已断开 · 正在重连');
+  }catch(e){bpStatus('● 保存失败：请检查浏览器存储后重试');}
+}
+function publishPendingState(done = () => {}){
+  if(bpAuthoritySession){bpAuthoritySession.send();done();return;}
+  if(!BP_REMOTE_ENABLED){done();return;}
+  const transport=mqttClient;if(!bpReady || bpConflict || !transport?.connected)return;
+  const key=window.BP_STATE_KEY||'wuwa_bp_state';
+  const payload=localStorage.getItem(key);
+  if(localStorage.getItem(PENDING_SYNC_KEY)!=='1'||!payload){done();return;}
+  transport.publish(window.SYNC_CHANNEL,payload,{qos:1,retain:true},error=>{
+    if(transport!==mqttClient)return;
+    if(!error && localStorage.getItem(key)===payload)localStorage.removeItem(PENDING_SYNC_KEY);
+    done();
+  });
+}
+(function(){
+  const ch=window.SYNC_CHANNEL;
+  if(!BP_REMOTE_ENABLED){bpStatus(window.SyncConfig?'● 本机同步模式':'● 同步配置未加载，请刷新页面（F5）后重试');return;}
+  if(window.BpAuthority){
+    const identity=window.SYNC_AUTH?.role||'a';
+    const clockCacheKey=(window.BP_STATE_KEY||'wuwa_bp_state')+'__clock_skew_'+(ch||'local');
+    function readCachedClockOffset(owner){
+      if(!owner)return 0;
+      try{
+        if(typeof sessionStorage==='undefined')return 0;
+        const saved=JSON.parse(sessionStorage.getItem(clockCacheKey)||'null');
+        return saved&&saved.owner===owner&&Number.isFinite(saved.offset)?saved.offset:0;
+      }catch(_){return 0;}
+    }
+    function updateClockOffset(next,meta){
+      const owner=next?._authority?.owner;
+      if(!owner||!Number.isFinite(next?._sentAt)){bpClockOffset=0;return;}
+      if(meta?.live){
+        const diff=next._sentAt-Date.now();
+        bpClockOffset=Math.abs(diff)>2000?diff:0;
+        try{if(typeof sessionStorage!=='undefined')sessionStorage.setItem(clockCacheKey,JSON.stringify({owner,offset:bpClockOffset}));}catch(_){}
+      }else{
+        bpClockOffset=readCachedClockOffset(owner);
+      }
+    }
+    const urlPlayer=(typeof URLSearchParams!=='undefined'&&typeof location!=='undefined')?Number(new URLSearchParams(location.search).get('player')):0;
+    const initPlayer=identity==='b'?2:identity==='a'?1:(urlPlayer===1||urlPlayer===2?urlPlayer:1);
+    bpAuthoritySession=window.BpAuthority.create({role:identity,asPlayer:true,player:initPlayer,channel:ch,broker:window.MQTT_BROKER||'wss://broker.emqx.io:8084/mqtt',mqtt,storage:localStorage,key:window.BP_STATE_KEY||'wuwa_bp_state',initial:S,
+      sequence:s=>seqFor(s.mode),
+      character:name=>(window.ALL_CHARACTERS||[]).some(c=>c.name===name)?window.getCharInfo(name):null,
+      onClient:client=>{mqttClient=client;},
+      onState:(next,meta)=>{updateClockOffset(next,meta);S={...next};delete S._bpLocalPending;bpAppliedRaw=JSON.stringify(next);bpRemote=JSON.stringify(next);renderAll();},
+      onStatus:(message,flags)=>{bpReady=flags.ready;bpStatus(message);bpWaitWatch(!!flags.pendingCommand);const button=document.getElementById('bp-discard-command');if(button)button.hidden=!flags.pendingCommand;},
+      onCommandResult:result=>{selectedHero=null;renderAll();showToast(result.accepted?'主导播已确认锁定':result.reason);},
+      onResolved:()=>{try{const key=window.BP_STATE_KEY||'wuwa_bp_state';localStorage.removeItem(key+'__conflict_snapshot');localStorage.removeItem(CONFLICT_ID_KEY);localStorage.removeItem(CONFLICT_STEP_KEY);bpConflict=false;bpConflictId=null;bpConflictStep=null;}catch(e){bpStatus('● 裁决已收到，冲突标记清理失败，请刷新核对');}},
+      onConflict:incoming=>{if(incoming)bpRemote=JSON.stringify(incoming);markBPConflict();}
+    });
+    return;
+  }
+  if(window.SYNC_AUTH){bpStatus('● BP 模块未加载，已停止远程操作');return;}
+
+  function connect(){
+    let transport;
+    try{transport=mqtt.connect(window.MQTT_BROKER||'wss://broker.emqx.io:8084/mqtt',{clientId:'wuwa_player_'+(Math.random()*1e9|0).toString(36),reconnectPeriod:0,clean:true,resubscribe:false});}
+    catch(e){bpReady=false;bpStatus('● 同步连接失败，请检查网络');return;}
+    mqttClient=transport;
+    transport.on('connect',()=>{
+      if(transport!==mqttClient)return;
+      bpReady=false;bpRemote=null;bpProbe='probe_'+Date.now().toString(36)+'_'+Math.random().toString(36).slice(2);
+      bpStatus('● 正在核对远端状态');
+      transport.subscribe(ch,{qos:1},error=>{
+        if(error||transport!==mqttClient){bpStatus('● 同步订阅失败，请检查网络');return;}
+        const token=bpProbe;
+        transport.publish(ch,JSON.stringify({_bpSyncProbe:token}),{qos:1,retain:false},err=>{if(err&&transport===mqttClient){bpReady=false;bpStatus('● 同步核对失败，请重新连接');}});
+      });
+    });
+    transport.on('message',(_,message)=>{
+      if(transport!==mqttClient || message.length>200000)return;
+      const raw=message.toString();let incoming;try{incoming=JSON.parse(raw);}catch(e){return;}
+      if(incoming && incoming._bpSyncProbe){
+        if(incoming._bpSyncProbe!==bpProbe || !transport.connected)return;
+        if(bpConflict){bpReady=false;bpStatus('● 状态有冲突，请暂停比赛并与主导播核对');return;}
+        const key=window.BP_STATE_KEY||'wuwa_bp_state';
+        const local=localStorage.getItem(key),pending=localStorage.getItem(PENDING_SYNC_KEY)==='1';
+        if(pending && (!bpRemote || bpRemote!==local)){
+          markBPConflict();bpStatus('● 状态冲突，请暂停比赛并与主导播核对');return;
+        }
+        if(pending)localStorage.removeItem(PENDING_SYNC_KEY);
+        bpReady=true;bpConflict=false;bpStatus('● 远程同步已连接 · '+ch);return;
+      }
+      if(!incoming || typeof incoming!=='object' || !Number.isInteger(incoming.step) || incoming.step<0)return;
+      if(incoming._bpConflictEvent && incoming.conflict===true){
+        if(incoming._bpConflictId && S._bpResolution?.id===incoming._bpConflictId)return;
+        // 争议事件不更新比赛状态；并发提交时它可能比本机草稿版本低，仍需记住裁决编号。
+        if(S._bpResolution && Number.isInteger(incoming.epoch) && Number.isInteger(S.epoch) && incoming.epoch<S.epoch && !bpConflict)return;
+        markBPConflict(incoming._bpConflictId,incoming._bpConflictStep);
+        bpStatus('● 状态冲突，请暂停比赛并与主导播核对');return;
+      }
+      // 普通状态仍需丢弃较旧版本，防止陈旧状态翻转。
+      if(Number.isInteger(incoming.epoch) && Number.isInteger(S.epoch) && incoming.epoch < S.epoch)return;
+      // 仲裁结果锁防护：已被裁决的历史回合禁止被任何迟到的未仲裁消息推翻
+      if(S.arbitrations && Array.isArray(incoming.bpTimeline)){
+        const name=entry=>typeof entry?.char==='string'?entry.char:entry?.char?.name;
+        const contradicts = Object.entries(S.arbitrations).some(([stepStr, arb]) => {
+          const step = Number(stepStr);
+          const entry = incoming.bpTimeline.find(x => x?.step === step);
+          return entry && name(entry.char) && name(entry.char) !== arb.settledChar;
+        });
+        if(contradicts && (!incoming.epoch || incoming.epoch <= (S.epoch || 0)))return;
+      }
+      bpRemote=raw;
+      const resolution=incoming._bpResolution;
+      // 若争议通知在断线或竞争中丢失，只能用两端同一手的实际差异及完整裁决记录核对。
+      const entryName=e=>typeof e?.char==='string'?e.char:e?.char?.name;
+      const localEntry=Array.isArray(S.bpTimeline)?S.bpTimeline.find(e=>e?.step===resolution?.step):null;
+      const remoteEntry=Array.isArray(incoming.bpTimeline)?incoming.bpTimeline.find(e=>e?.step===resolution?.step):null;
+      const record=incoming.arbitrations?.[resolution?.step];
+      const inferredConflict=!!(localEntry && remoteEntry && localEntry.player===remoteEntry.player && localEntry.phase===remoteEntry.phase &&
+        entryName(localEntry) && entryName(remoteEntry) && entryName(localEntry)!==entryName(remoteEntry) &&
+        record?.conflictId===resolution?.id && record?.settledChar===entryName(remoteEntry));
+      const validResolution=!!(resolution && typeof resolution.id==='string' && resolution.id && Number.isInteger(resolution.step) &&
+        incoming.conflict!==true && Number.isInteger(incoming.epoch) && incoming.epoch>(S.epoch||0) &&
+        (!bpConflict || bpConflictId || Number.isInteger(bpConflictStep) || inferredConflict) &&
+        (!bpConflictId || resolution.id===bpConflictId) && (bpConflictStep===null || resolution.step===bpConflictStep));
+      const resolvedConflict=validResolution && bpConflict;
+      if(validResolution){
+        if(bpConflict){
+          localStorage.removeItem((window.BP_STATE_KEY||'wuwa_bp_state')+'__conflict_snapshot');
+          localStorage.removeItem(CONFLICT_ID_KEY);localStorage.removeItem(CONFLICT_STEP_KEY);bpConflictId=null;bpConflictStep=null;
+          bpConflict=false;bpReady=!!transport.connected;
+        }
+        localStorage.removeItem(PENDING_SYNC_KEY);
+      }
+      if(bpConflict){bpStatus('● 状态有冲突，请暂停比赛并与主导播核对');return;}
+      if(conflictingAutoBan(S,incoming)){
+        const name=e=>typeof e?.char==='string'?e.char:e?.char?.name;
+        const different=S.bpTimeline?.find(a=>incoming.bpTimeline?.some(b=>b?.step===a?.step && b.player===a.player && b.phase===a.phase && name(a) && name(b) && name(a)!==name(b)));
+        markBPConflict(null,different?.step);bpStatus('● 自动禁用与选手操作冲突，请暂停比赛并与裁判核对');return;
+      }
+      const key=window.BP_STATE_KEY||'wuwa_bp_state';
+      const local=localStorage.getItem(key),pending=localStorage.getItem(PENDING_SYNC_KEY)==='1';
+      if(pending && local!==raw){
+        if(bpReady){markBPConflict();bpStatus('● 状态冲突，请暂停比赛并与主导播核对');}
+        return;
+      }
+      try{if(local!==raw)localStorage.setItem(key,raw);if(bpAppliedRaw!==raw){loadState();renderAll();}if(resolvedConflict)bpStatus(bpReady?'● 远程同步已连接 · '+ch:'● 同步已断开 · 正在重连');}catch(e){bpReady=false;bpStatus('● 本地保存失败，请检查浏览器存储');}
+    });
+    transport.on('close',()=>{
+      if(transport!==mqttClient)return;
+      bpReady=false;bpProbe=null;mqttClient=null;transport.end?.(true);
+      bpStatus('● 同步已断开 · 正在重连');setTimeout(connect,3000);
+    });
+    transport.on('error',()=>{if(transport===mqttClient){bpReady=false;bpStatus('● 同步暂不可用，请检查网络');}});
+  }
+  connect();
+})();
+
+function loadState(){
+  try {
+    const raw = (bpConflict && readConflictSnapshot()) || localStorage.getItem((window.BP_STATE_KEY||'wuwa_bp_state'));
+    if(raw){const incoming=JSON.parse(raw);if(!Object.prototype.hasOwnProperty.call(incoming,'_bpResolution'))delete S._bpResolution;if(!Object.prototype.hasOwnProperty.call(incoming,'arbitrations'))delete S.arbitrations;S = Object.assign(S,incoming);bpAppliedRaw=raw;}
+  } catch(e){}
 }
 
-function loadState(){try{return JSON.parse(localStorage.getItem('wuwa_bp_state'))||null;}catch{return null;}}
-function saveState(){
-  if(!S)return;
-  const out={...S};delete out.selected;delete out.filterEl;delete out.search;
-  localStorage.setItem('wuwa_bp_state',JSON.stringify(out));
-  if(_bc)_bc.postMessage(out);           // 同浏览器标签页：即时
-  if(window._syncPush)window._syncPush(out); // 不同设备：MQTT
+function saveState(candidate=S){
+  const next=JSON.parse(JSON.stringify(candidate));next.epoch=(Number.isInteger(S.epoch)?S.epoch:0)+1;
+  const key=window.BP_STATE_KEY||'wuwa_bp_state',raw=JSON.stringify(next),oldPending=readConflictValue(PENDING_SYNC_KEY);
+  try{if(BP_REMOTE_ENABLED)localStorage.setItem(PENDING_SYNC_KEY,'1');localStorage.setItem(key,raw);}
+  catch(e){try{if(oldPending===null)localStorage.removeItem(PENDING_SYNC_KEY);else localStorage.setItem(PENDING_SYNC_KEY,oldPending);}catch(ignored){}bpStatus('● 保存失败：操作未提交，请检查浏览器存储后重试');showToast('保存失败，操作未提交');return false;}
+  S=next;bpAppliedRaw=raw;publishPendingState();return true;
 }
-function toast(msg,d=2000){
-  const t=document.getElementById('toast');t.textContent=msg;t.classList.add('show');
-  setTimeout(()=>t.classList.remove('show'),d);
-}
-function applyMode(mode){
-  const pickOnly=(mode==='pick_only'||mode==='r24');
-  SEQ=pickOnly?SEQ_PICK_ONLY:SEQ_BAN_PICK;
-  document.getElementById('roster-panel').classList.toggle('no-bans',pickOnly);
-}
-function isMyTurn(){
-  if(!S||S.done||S.step>=SEQ.length)return false;
-  return SEQ[S.step].player===myPlayer;
-}
-function allUsed(){return[...((S&&S.p1bans)||[]),...((S&&S.p2bans)||[]),...((S&&S.p1picks)||[]),...((S&&S.p2picks)||[])].filter(c=>c).map(c=>c.name);}
-function isUnavail(n){return allUsed().includes(n);}
 
-/* ── 玩家选择 ── */
+function showToast(msg){
+  const t = document.getElementById('toast');
+  t.textContent = msg; t.classList.add('show');
+  setTimeout(() => t.classList.remove('show'), 2000);
+}
+
 function choosePlayer(p){
-  myPlayer=p;
-  sessionStorage.setItem('bp_myPlayer',String(p));
-  document.getElementById('player-select').style.display='none';
-  document.getElementById('app').style.display='block';
-  const pc=p===1?'var(--p1)':'var(--p2)';
-  const pn=p===1?'玩家一 · P1':'玩家二 · P2';
-  const el=document.getElementById('hdr-player');
-  el.textContent=pn;el.style.cssText=`color:${pc};font-weight:700;font-size:13px;letter-spacing:2px;`;
-  buildFilterBtns();
-  S=loadState();
-  if(S)applyMode(S.mode||'ban_pick');
+  if(BP_REMOTE_ENABLED && window.SYNC_AUTH?.role==='a')p=1;
+  if(BP_REMOTE_ENABLED && window.SYNC_AUTH?.role==='b')p=2;
+  myPlayer = p;
+  try{bpAuthoritySession?.setPlayer?.(p);}catch(_){}
+  document.getElementById('player-select-view').style.display = 'none';
+  document.getElementById('player-app').style.display = 'flex';
+  const isP1 = p === 1;
+  document.getElementById('ph-player-title').textContent = isP1 ? '选手一 · BLUE P1' : '选手二 · RED P2';
+  document.getElementById('ph-player-title').style.color = isP1 ? 'var(--blue-team)' : 'var(--red-team)';
+  loadState();
   renderAll();
 }
 
-/* ── 滤镜 ── */
-function buildFilterBtns(){
-  document.getElementById('filter-btns').innerHTML=ELEMENTS.map(el=>
-    `<button class="el-btn${_filterEl===el?' active':''}" onclick="setFilter('${el}')">${el==='全部'?'全部':(EL_ZH[el]||el)}</button>`
-  ).join('');
+function isBanExpired(cur=seqFor(S.mode)[S.step]){
+  return !S.done&&cur?.phase==='ban'&&Number.isFinite(S.timerStart)&&S.timerStart>0&&Number.isFinite(S.timerDuration)&&S.timerDuration>0&&bpNow()>=S.timerStart+S.timerDuration*1000;
 }
-function setFilter(el){_filterEl=el;buildFilterBtns();renderGrid();}
-function filterGrid(){renderGrid();}
 
-/* ── 渲染 ── */
-function renderAll(){
-  if(!S)return;
-  applyMode(S.mode||'ban_pick');
-  renderHeader();
+function isCharUsed(name){
+  // 决胜局：允许双方镜像选同一角色，但同一方自己不能重复选同一角色。
+  if(isDeciderMode(S.mode)){
+    const seq = seqFor(S.mode), cur = seq[S.step];
+    const side = (myPlayer === 1 || myPlayer === 2) ? myPlayer : (cur?.player || 1);
+    const own = side === 1 ? (S.p1picks || []) : (S.p2picks || []);
+    return own.some(c => c && (typeof c === 'string' ? c : c.name) === name);
+  }
+  const used = [...(S.p1bans||[]), ...(S.p2bans||[]), ...(S.p1picks||[]), ...(S.p2picks||[])];
+  return used.some(c => c && (typeof c === 'string' ? c : c.name) === name);
+}
+
+// 点选角色后，操作栏里立刻显示该角色的头像（本机即时反馈，不依赖网络）。
+function syncSelectedThumb(){
+  try{// 头像只是即时反馈，任何异常都不能影响选角和锁定
+    const img=document.getElementById('pab-selected-img');if(!img)return;
+    const h=typeof selectedHero!=='undefined'?selectedHero:null;
+    if(h&&h.img){if(img._src!==h.img){img.src=h.img;img._src=h.img;}img.style.objectPosition=h.facePos||'center 22%';img.alt=h.name||'';img.hidden=false;}
+    else{
+      img.hidden=true;
+      // 重置 BP、换回合等情况会清掉已选角色，这时名字标签也要一起恢复，避免残留上一个角色的名字。
+      const label=document.getElementById('pab-selected-text');if(label&&label.textContent!=='— 未选择 —')label.textContent='— 未选择 —';
+    }
+  }catch(e){}
+}
+function selectHero(name){
+  if(!bpCanEdit()) return;
+  if(isCharUsed(name)) return;
+  const seq = seqFor(S.mode);
+  const isMyTurn = !S.done && S.step < seq.length && seq[S.step].player === myPlayer;
+  if(!isMyTurn) return;
+  if(isBanExpired(seq[S.step])){
+    selectedHero=null;
+    document.getElementById('lock-btn').disabled=true;
+    syncSelectedThumb();
+    showToast('禁用时间已到，等待后台随机禁用');
+    return;
+  }
+
+  const char = window.getCharInfo ? window.getCharInfo(name) : { name, img: './images/jx.jpg' };
+  selectedHero = char;
+  try{bpAuthoritySession?.preview?.(myPlayer,char);}catch(e){}// 点选即预览：让播出舞台先显示该角色
+  try{if(!bpAuthoritySession&&typeof BroadcastChannel==='function'){const ch='jiuyu_bp_bus::'+(window.BP_STATE_KEY||'wuwa_bp_state');if(!window._playerBpBus||window._playerBpBus.name!==ch)window._playerBpBus=new BroadcastChannel(ch);window._playerBpBus.postMessage({type:'jiuyu-bp-direct-preview',player:myPlayer,name:char.name,step:S.step,phase:seq[S.step].phase});}}catch(e){}
+  document.getElementById('pab-selected-text').textContent = char.name;
+  syncSelectedThumb();
+  document.getElementById('lock-btn').disabled = false;
   renderGrid();
-  renderRoster();
 }
 
-function renderHeader(){
-  const badge=document.getElementById('hdr-badge');
-  const phase=document.getElementById('action-phase');
-  const desc=document.getElementById('action-desc');
-  const selDisp=document.getElementById('selected-display');
-  const btn=document.getElementById('confirm-btn');
-
-  if(!S||S.done||S.step>=SEQ.length){
-    badge.textContent='BP 完成';badge.className='hdr-badge badge-done';
-    phase.textContent='双方阵容已确定';phase.style.color='var(--gold)';
-    desc.textContent='';selDisp.textContent='—';btn.disabled=true;
-    stopTimer();return;
+function confirmLock(){
+  if(!bpCanEdit() || !selectedHero)return;
+  if(isCharUsed(selectedHero.name)){selectedHero=null;renderAll();showToast('角色已被使用，请重新选择');return;}
+  const seq=seqFor(S.mode),cur=seq[S.step];
+  if(S.done||!cur||cur.player!==myPlayer)return;
+  if(isBanExpired(cur)){document.getElementById('lock-btn').disabled=true;showToast('禁用时间已到，等待后台随机禁用');return;}
+  if(bpAuthoritySession){
+    if(bpAuthoritySession.submit(myPlayer,selectedHero)){
+      document.getElementById('lock-btn').disabled=true;
+      showToast('等待主导播确认锁定');
+    }else{
+      showToast(bpAuthoritySession.hasPendingCommand?.()?'锁定请求待主导播确认，请勿重复提交':'同步未就绪或主导播未上线，操作未提交');
+    }
+    return;
   }
-  const cur=SEQ[S.step];
-  const mine=isMyTurn();
-  const p1n=S.p1name||'玩家一';const p2n=S.p2name||'玩家二';
-  const curName=cur.player===1?p1n:p2n;
+  const next=JSON.parse(JSON.stringify(S)),arrKey='p'+cur.player+(cur.phase==='ban'?'bans':'picks'),locked=selectedHero;
+  next[arrKey]=[...(next[arrKey]||[]),locked];next.bpTimeline=[...(Array.isArray(next.bpTimeline)?next.bpTimeline:[]),{step:next.step,player:cur.player,phase:cur.phase,char:locked}];
+  next.step++;next.done=next.step>=seq.length;delete next.preview;next.timerStart=Date.now();
+  if(!saveState(next))return;
+  selectedHero=null;syncSelectedThumb();document.getElementById('lock-btn').disabled=true;document.getElementById('pab-selected-text').textContent='— 未选择 —';renderAll();showToast('已锁定: '+locked.name);
+}
+function bpDiscardPending(){
+  if(typeof confirm==='function'&&!confirm('请先暂停并与主导播核对当前回合。清除只移除本机待确认标记；已发出的请求仍可能被执行，也不会撤销已锁定角色。确定清除？'))return;
+  if(bpAuthoritySession?.discardPending()){selectedHero=null;renderAll();}
+}
 
-  if(mine){
-    badge.textContent='你的回合！';badge.className='hdr-badge badge-yours';
-    const phText=cur.phase==='ban'?'禁用阶段 · BAN':'选择阶段 · PICK';
-    phase.textContent=phText;
-    phase.style.color=cur.phase==='ban'?'var(--ban)':'var(--gold)';
-    desc.textContent=cur.phase==='ban'?'禁用一名角色，对手将无法使用':'为你的队伍选择一名角色';
-    selDisp.textContent=_sel?_sel.name:'— 请点击角色 —';
-    selDisp.style.color=_sel?'var(--gold)':'var(--muted)';
-    btn.disabled=!_sel;
-  } else {
-    badge.textContent='等待中...';badge.className='hdr-badge badge-wait';
-    phase.textContent=`${curName} 正在${cur.phase==='ban'?'禁用':'选择'}`;
-    phase.style.color='var(--muted)';
-    desc.textContent='请等待对手完成操作';
-    selDisp.textContent='—';selDisp.style.color='var(--muted)';
-    btn.disabled=true;
-  }
+function setFilter(el, btn){
+  currentFilter = el; currentGen = null;
+  const target = btn || (typeof event!=='undefined'&&event?.target?.closest?.('.cs-filter-btn'));
+  document.querySelectorAll('.cs-filter-btn').forEach(b => {
+    b.classList.toggle('active', target ? b === target : (el === 'all' ? b.textContent.trim() === '全 部' : b.getAttribute('onclick')?.includes(`'${el}'`)));
+  });
+  renderGrid();
+}
+
+function setGenFilter(gen, btn){
+  currentFilter = 'all'; currentGen = gen;
+  const target = btn || (typeof event!=='undefined'&&event?.target?.closest?.('.cs-filter-btn'));
+  document.querySelectorAll('.cs-filter-btn').forEach(b => {
+    b.classList.toggle('active', target ? b === target : b.getAttribute('onclick')?.includes(`(${gen},`));
+  });
+  renderGrid();
 }
 
 function renderGrid(){
-  const locked=!isMyTurn()||!S||S.done||S.step>=SEQ.length;
-  const s=document.getElementById('char-search').value.toLowerCase();
-  const list=CHARS.filter(c=>{
-    if(_filterEl!=='全部'&&c.el!==_filterEl)return false;
-    if(s&&!c.name.includes(s))return false;
+  const search = (document.getElementById('search-input').value || '').trim().toLowerCase();
+  const list = (window.ALL_CHARACTERS || []).filter(c => {
+    const matchSearch = !search || c.name.includes(search) || (c.en && c.en.toLowerCase().includes(search));
+    if(!matchSearch) return false;
+    if(currentGen && c.gen !== currentGen) return false;
+    if(currentFilter === 'fourStar' && c.role !== 'fourStar' && c.star !== 4) return false;
+    if(currentFilter !== 'all' && currentFilter !== 'fourStar' && c.el !== currentFilter) return false;
     return true;
   });
-  document.getElementById('char-grid').innerHTML=list.map(c=>{
-    const na=isUnavail(c.name);
-    let cls='g-card';
-    if(na)cls+=' g-na';
-    else if(locked)cls+=' g-locked';
-    else if(_sel&&_sel.name===c.name)cls+=' g-sel';
-    const h=(na||locked)?'':` onmousedown="selectChar('${c.name}')"`;
-    return `<div class="${cls}"${h}>
-      <div class="g-avatar"><img src="${c.img}" onerror="this.style.display='none'" alt="${c.name}"></div>
-      <div class="g-name">${c.name}</div>
-      <div class="g-el el-${c.el}">${EL_ZH[c.el]}</div>
+
+  let h = '';
+  list.forEach(c => {
+    const disabled = isCharUsed(c.name);
+    const selected = selectedHero && selectedHero.name === c.name;
+    h += `<div class="cs-hero-card ${disabled ? 'disabled' : ''} ${selected ? 'selected' : ''}" onclick="selectHero('${c.name}')">
+      <img src="${c.img}" alt="${c.name}">
+      <div class="cs-hero-name">${c.name}</div>
     </div>`;
-  }).join('');
+  });
+  const grid = document.getElementById('char-grid');
+  if(grid && grid._bpMarkup !== h){ grid.innerHTML = h; grid._bpMarkup = h; }
 }
 
-function renderRoster(){
-  const p1n=(S&&S.p1name)||'玩家一';
-  const p2n=(S&&S.p2name)||'玩家二';
-  document.getElementById('rp-p1-title').textContent=`${p1n} · P1`;
-  document.getElementById('rp-p2-title').textContent=`${p2n} · P2`;
-  const banMax=S&&(S.mode==='ban_pick'||S.mode==='r16')?4:0;
-  fillRosterCards('rp-p1-bans', S&&S.p1bans, banMax, true,  'rpc-p1');
-  fillRosterCards('rp-p2-bans', S&&S.p2bans, banMax, true,  'rpc-p2');
-  fillRosterCards('rp-p1-picks',S&&S.p1picks,9,     false, 'rpc-p1');
-  fillRosterCards('rp-p2-picks',S&&S.p2picks,9,     false, 'rpc-p2');
-}
-function fillRosterCards(id,chars,max,isBan,colorCls){
-  let h='';
-  for(let i=0;i<max;i++){
-    const c=chars&&chars[i];
-    if(c){
-      const banCls=isBan?' rpc-ban':'';
-      h+=`<div class="rpc"><div class="rpc-img ${colorCls}${banCls}"><img src="${c.img}" onerror="this.style.display='none'" alt="${c.name}"></div><div class="rpc-name">${c.name}</div></div>`;
-    }else{
-      h+=`<div class="rpc"><div class="rpc-empty"></div></div>`;
-    }
-  }
-  document.getElementById(id).innerHTML=h;
+function renderRosters(){
+  document.getElementById('rst-p1-name').textContent = (S.p1name || '玩家一') + ' · BLUE';
+  document.getElementById('rst-p2-name').textContent = (S.p2name || '玩家二') + ' · RED';
+
+  const resolveRosterChar = raw => {
+    if(!raw) return null;
+    if(typeof raw === 'object' && raw.img) return raw;
+    const key = typeof raw === 'string' ? raw : (raw.name || raw.id || '');
+    return (key && window.getCharInfo ? window.getCharInfo(key) : null) || (typeof raw === 'object' ? raw : null);
+  };
+  let p1b = '', p1p = '', p2b = '', p2p = '';
+  (S.p1bans || []).forEach(raw => {
+    const c = resolveRosterChar(raw);
+    if(c && c.img) p1b += `<div class="roster-mini-avatar ban-x"><img src="${c.img}" alt="${c.name||''}"></div>`;
+  });
+  (S.p1picks || []).forEach(raw => {
+    const c = resolveRosterChar(raw);
+    if(c && c.img) p1p += `<div class="roster-mini-avatar"><img src="${c.img}" alt="${c.name||''}"></div>`;
+  });
+  (S.p2bans || []).forEach(raw => {
+    const c = resolveRosterChar(raw);
+    if(c && c.img) p2b += `<div class="roster-mini-avatar ban-x"><img src="${c.img}" alt="${c.name||''}"></div>`;
+  });
+  (S.p2picks || []).forEach(raw => {
+    const c = resolveRosterChar(raw);
+    if(c && c.img) p2p += `<div class="roster-mini-avatar"><img src="${c.img}" alt="${c.name||''}"></div>`;
+  });
+
+  const v1b = p1b || '<span style="font-size:10px;color:rgba(255,255,255,0.2);">无</span>';
+  const v1p = p1p || '<span style="font-size:10px;color:rgba(255,255,255,0.2);">暂无</span>';
+  const v2b = p2b || '<span style="font-size:10px;color:rgba(255,255,255,0.2);">无</span>';
+  const v2p = p2p || '<span style="font-size:10px;color:rgba(255,255,255,0.2);">暂无</span>';
+  const el1b = document.getElementById('rst-p1-bans');
+  const el1p = document.getElementById('rst-p1-picks');
+  const el2b = document.getElementById('rst-p2-bans');
+  const el2p = document.getElementById('rst-p2-picks');
+  if(el1b && el1b._bpMarkup !== v1b){ el1b.innerHTML = v1b; el1b._bpMarkup = v1b; }
+  if(el1p && el1p._bpMarkup !== v1p){ el1p.innerHTML = v1p; el1p._bpMarkup = v1p; }
+  if(el2b && el2b._bpMarkup !== v2b){ el2b.innerHTML = v2b; el2b._bpMarkup = v2b; }
+  if(el2p && el2p._bpMarkup !== v2p){ el2p.innerHTML = v2p; el2p._bpMarkup = v2p; }
 }
 
-function notifyOpponentAction(fresh){
-  const tl=fresh.bpTimeline||[];
-  const last=tl[tl.length-1];
-  if(!last||last.player===myPlayer)return;
-  const pn=last.player===1?(fresh.p1name||'玩家一'):(fresh.p2name||'玩家二');
-  toast(`${pn} ${last.phase==='ban'?'禁用了':'选择了'} ${last.char.name}`,3500);
-}
-function animateNewSummaryItems(){
-  setTimeout(()=>{
-    ['rp-p1-bans','rp-p2-bans','rp-p1-picks','rp-p2-picks'].forEach(id=>{
-      const row=document.getElementById(id);if(!row)return;
-      const imgs=[...row.querySelectorAll('.rpc-img:not(.rpc-new)')];
-      if(imgs.length){const last=imgs[imgs.length-1];last.classList.add('rpc-new');last.addEventListener('animationend',()=>last.classList.remove('rpc-new'),{once:true});}
-    });
-  },80);
-}
+function renderTimer(){
+  if(!myPlayer)return;
+  const seq = seqFor(S.mode);
+  const isDone = S.done || S.step >= seq.length;
+  const cur = !isDone ? seq[S.step] : null;
+  const isMyTurn = !!cur && cur.player === myPlayer;
+  const timerNode = document.getElementById('ph-timer-num');
 
-/* ── 倒计时显示 ── */
-function startTimer(){
-  stopTimer();
-  const el=document.getElementById('hdr-timer');
-  function tick(){
-    if(!S||!S.timerStart||!S.timerDuration){
-      el.textContent='—';el.style.color='var(--muted)';
-      _timerRaf=null;return;
-    }
-    const rem=Math.max(0,S.timerDuration-(Date.now()-S.timerStart)/1000);
-    const frac=rem/S.timerDuration;
-    el.textContent=Math.ceil(rem);
-    el.style.color=frac>0.5?'var(--p2)':frac>0.2?'var(--gold)':'var(--ban)';
-    if(rem>0)_timerRaf=requestAnimationFrame(tick);
-    else{el.textContent='0';el.style.color='var(--ban)';_timerRaf=null;} // 归零时重置标志
-  }
-  _timerRaf=requestAnimationFrame(tick);
-}
-function stopTimer(){
-  if(_timerRaf){cancelAnimationFrame(_timerRaf);_timerRaf=null;}
-  const el=document.getElementById('hdr-timer');
-  if(el){el.textContent='—';el.style.color='var(--muted)';}
-}
-
-/* ── 操作 ── */
-function selectChar(name){
-  if(!isMyTurn()||isUnavail(name))return;
-  const prev=_sel?_sel.name:null;
-  _sel=CHARS.find(c=>c.name===name);
-  if(prev!==name){
-    S.timerStart=Date.now();
-    saveState();
-    startTimer();
-  }
-  renderGrid();renderHeader();
-}
-
-function confirmAction(){
-  if(!_sel||!isMyTurn())return;
-  // 读最新状态防并发
-  const fresh=loadState();
-  if(!fresh||fresh.step!==S.step||SEQ[fresh.step].player!==myPlayer){
-    S=fresh||S;_sel=null;renderAll();return;
-  }
-  S=fresh;
-  const cur=SEQ[S.step];const c=_sel;
-  S.bpTimeline=S.bpTimeline||[];
-  S.bpTimeline.push({step:S.step,phase:cur.phase,player:cur.player,char:{name:c.name,img:c.img,el:c.el},ts:Date.now()});
-  if(cur.phase==='ban'){if(cur.player===1)S.p1bans.push(c);else S.p2bans.push(c);}
-  else{if(cur.player===1)S.p1picks.push(c);else S.p2picks.push(c);}
-  S.timerStart=null;S.step++;
-  if(S.step>=SEQ.length)S.done=true;
-  _sel=null;
-  saveState();stopTimer();renderAll();
-  if(S.done)toast('BP 完成！',3000);
-}
-
-/* ── 键盘 ── */
-document.addEventListener('keydown',e=>{
-  if(e.target.tagName==='INPUT')return;
-  if(e.key==='Enter'&&!document.getElementById('confirm-btn').disabled)confirmAction();
-  else if(e.key==='Escape'&&_sel){
-    _sel=null;S.timerStart=null;saveState();stopTimer();renderGrid();renderHeader();
-  }
-});
-
-/* ── 轮询 ── */
-let _prevStep=-1;
-function syncState(fresh){
-  if(!fresh||!myPlayer)return;
-  const stepChanged=(_prevStep!==-1&&fresh.step!==_prevStep);
-  if(stepChanged)_sel=null; // 对手确认了，清本地预选
-  _prevStep=fresh.step;
-  S=fresh;
-  applyMode(S.mode||'ban_pick');
-  renderAll();
-  // 计时器：有 timerStart 就显示；步骤切换时强制重启（防止归零后卡死）
-  if(S.timerStart&&S.timerDuration){
-    if(!_timerRaf||stepChanged)startTimer();
+  if(S.timerStart && S.timerDuration > 0 && !isDone){
+    const rem = Math.max(0, Math.ceil(S.timerDuration - (bpNow() - S.timerStart)/1000));
+    timerNode.textContent = rem + 's';
+    timerNode.style.color = rem <= 10 ? '#ff3366' : 'var(--blue-team)';
   } else {
-    stopTimer();
+    timerNode.textContent = '∞';
+  }
+
+  const banExpired = isMyTurn && isBanExpired(cur);
+  const lockBtn = document.getElementById('lock-btn');
+  if(banExpired){
+    if(lockBtn) lockBtn.disabled = true;
+    const overdue = Math.max(0, Math.floor((bpNow() - (S.timerStart + S.timerDuration * 1000)) / 1000));
+    document.getElementById('pab-phase-hint').textContent = overdue >= 15
+      ? '禁用时间已到（已等待 ' + overdue + ' 秒），请等待主导播自动禁用；若长时间未动，请联系导播确认是否已点击「成为／接管主导播」或「重置整场 BP」。'
+      : '禁用时间已到（已等待 ' + overdue + ' 秒），请等待后台自动随机禁用；若超过 10 秒仍无变化，请立即联系导播。';
+  }else if(isMyTurn && lockBtn){
+    lockBtn.disabled = !selectedHero || !!bpAuthoritySession?.hasPendingCommand?.();
   }
 }
-setInterval(()=>{ syncState(loadState()); },300);
-window.addEventListener('storage',()=>{ syncState(loadState()); });
 
-// 自动启动（来自启动器）
-const _auto=localStorage.getItem('bp_autoPlayer');
-if(_auto==='1'||_auto==='2'){
-  localStorage.removeItem('bp_autoPlayer');
-  choosePlayer(parseInt(_auto));
-} else {
-  // 恢复上次选择
-  const _saved=sessionStorage.getItem('bp_myPlayer');
-  if(_saved)choosePlayer(parseInt(_saved));
+function renderAll(){
+  const seq = seqFor(S.mode);
+  const isDone = S.done || S.step >= seq.length;
+  const isMyTurn = !isDone && seq[S.step].player === myPlayer;
+
+  const badge = document.getElementById('ph-turn-badge');
+  if(isDone){
+    badge.textContent = 'BP 完成'; badge.className = 'ph-state-badge done';
+    document.getElementById('pab-phase-name').textContent = 'BP 环节已全部结束';
+    document.getElementById('pab-phase-hint').textContent = '请准备进入游戏对局';
+  } else if(isMyTurn){
+    const cur = seq[S.step];
+    badge.textContent = '你的回合 · ' + (cur.phase === 'ban' ? '禁用' : '选择');
+    badge.className = 'ph-state-badge your-turn';
+    document.getElementById('pab-phase-name').textContent = '正在轮到你进行 · ' + (cur.phase === 'ban' ? '【禁用】' : '【选择】');
+    document.getElementById('pab-phase-hint').textContent = '请在下方列表点击心仪的角色，然后点击右侧「锁定角色」';
+  } else {
+    const cur = seq[S.step];
+    badge.textContent = '等待对方操作...';
+    badge.className = 'ph-state-badge wait';
+    document.getElementById('pab-phase-name').textContent = '正在轮到 玩家' + cur.player + ' 进行 ' + (cur.phase === 'ban' ? '【禁用】' : '【选择】');
+    document.getElementById('pab-phase-hint').textContent = '请稍候，对方正在思考选择中';
+  }
+
+  renderTimer();
+  renderRosters();
+  renderGrid();
+  syncSelectedThumb();
 }
+
+// 启动时先读取本机草稿，以便连接握手期间保护已有状态。
+loadState();
+// 自动检测启动参数（URL 参数 ?player=1/2 优先，避免同端口多开标签页互相覆盖 localStorage）。
+(function(){
+  const qp=(typeof URLSearchParams!=='undefined'&&typeof location!=='undefined')?Number(new URLSearchParams(location.search).get('player')):0;
+  const auto=(qp===1||qp===2)?String(qp):localStorage.getItem('bp_autoPlayer');
+  if(auto === '1' || auto === '2'){
+    choosePlayer(parseInt(auto));
+  }
+})();
+
+let playerWorkerTick=0;
+function tickPlayer(){
+  if(!BP_REMOTE_ENABLED && !bpConflict){
+    const key=window.BP_STATE_KEY||'wuwa_bp_state';
+    const raw=(()=>{try{return localStorage.getItem(key);}catch(_){return null;}})();
+    if(raw && raw!==bpAppliedRaw){ loadState(); if(myPlayer) renderAll(); return; }
+  }
+  if(myPlayer) renderTimer();
+}
+try{
+  if(typeof Worker==='function'&&typeof Blob==='function'&&typeof URL!=='undefined'&&typeof URL.createObjectURL==='function'){
+    const playerWorker=new Worker(URL.createObjectURL(new Blob(['setInterval(function(){postMessage(1)},200)'],{type:'text/javascript'})));
+    playerWorker.onmessage=()=>{playerWorkerTick=Date.now();tickPlayer();};
+  }
+}catch(_){}
+setInterval(() => {
+  if(Date.now()-playerWorkerTick>1000) tickPlayer();
+}, 250);
+if(typeof document!=='undefined'&&typeof document.addEventListener==='function'){
+  document.addEventListener('visibilitychange',()=>{if(!document.hidden)tickPlayer();});
+}
+if(typeof window!=='undefined'&&typeof window.addEventListener==='function'){
+  window.addEventListener('focus',()=>{tickPlayer();});
+}
+
+window.addEventListener('storage', () => {
+  if(!BP_REMOTE_ENABLED && !bpConflict)loadState();
+  if(myPlayer) renderAll();
+});
 </script>
+<script src="build-info.js"></script>
 </body>
 </html>

@@ -1,0 +1,30 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><title>旧雨杯第二季S2 · 合成投屏测试</title>
+<style>body{background:#0b1422;color:#eaf4ff;font:18px system-ui;padding:30px}button{padding:14px;margin:10px}canvas{width:45%;border:1px solid #789}p{max-width:800px}</style>
+<h1>两路合成视频测试</h1><p>只发送此页生成的测试图案，不调用屏幕、摄像头或麦克风。使用独立测试频道。</p><button id="send-1">发送 P1 测试画面</button><button id="send-2">发送 P2 测试画面</button><button id="stop">停止全部测试</button><p id="status">连接信令中</p><canvas id="canvas-1" width="1280" height="720"></canvas><canvas id="canvas-2" width="1280" height="720"></canvas>
+<script src="../mqtt.min.js"></script><script src="../stream-signaling.js?v=20261022signaling"></script><script>
+const channel=new URLSearchParams(location.search).get('channel');
+if(!channel||!channel.startsWith('jyb_test_'))throw Error('必须使用 jyb_test_ 开头的独立测试频道');
+const senders={},streams={};
+const client=mqtt.connect('wss://broker.emqx.io:8084/mqtt',{clientId:'smoke_'+Math.random().toString(36).slice(2),reconnectPeriod:3000});
+const report=t=>document.getElementById('status').textContent=t;
+const send=(p,d)=>client.publish(channel+'_stream_p'+p,JSON.stringify(d));
+client.on('connect',()=>{for(const p of [1,2])client.subscribe(channel+'_stream_obs_p'+p,error=>{if(!error&&streams[p])senders[p].receive({type:'receiver-ready'}).catch(e=>report(e.message));});report('测试信令已连接');});
+client.on('message',(topic,msg)=>{
+  const p=topic===channel+'_stream_obs_p1'?1:topic===channel+'_stream_obs_p2'?2:0;if(!p)return;
+  try{senders[p].receive(JSON.parse(msg.toString())).catch(e=>report(e.message));}catch(e){report(e.message);}
+});
+function stop(p){senders[p].stop();streams[p]?.getTracks().forEach(t=>t.stop());delete streams[p];}
+for(const p of [1,2]){
+ const c=document.getElementById('canvas-'+p),ctx=c.getContext('2d');let frame=0;
+ senders[p]=window.StreamSignaling.createSender({send:data=>send(p,data),onState:state=>report('P'+p+' '+state),onAnswer:()=>report('P'+p+' 已连接'),onStop:()=>stop(p)});
+ setInterval(()=>{ctx.fillStyle=p===1?'#0b4760':'#672b42';ctx.fillRect(0,0,1280,720);ctx.fillStyle='#eaf4ff';ctx.font='bold 64px system-ui';ctx.fillText('P'+p+' TEST SIGNAL',100,280);ctx.font='32px system-ui';ctx.fillText('1280 × 720 · GENERATED VIDEO',100,360);ctx.fillText('FRAME '+(++frame),100,430);ctx.fillRect(100+frame%1000,520,24,24);},100);
+ document.getElementById('send-'+p).onclick=async()=>{
+  if(!client.connected){report('请等待测试信令连接');return;}
+  stop(p);const stream=c.captureStream(10);streams[p]=stream;
+  try{await senders[p].start(stream);}catch(e){stop(p);report(e.message);}
+
+ };
+}
+document.getElementById('stop').onclick=()=>{stop(1);stop(2);report('测试画面已停止');};
+addEventListener('beforeunload',()=>{stop(1);stop(2);client.end();});
+</script></html>

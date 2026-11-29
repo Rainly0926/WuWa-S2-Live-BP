@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=1920">
-<title>旧雨杯 · 阵容展示</title>
+<title>旧雨杯第二季S2 · 阵容展示</title>
 <link rel="stylesheet" href="./theme-wuwa-deep.css">
 <style>
 *{margin:0;padding:0;box-sizing:border-box;}
@@ -84,12 +84,11 @@ html,body{width:1920px;height:1080px;overflow:hidden;background:var(--void);font
 .p-sub{font-size:9px;letter-spacing:3px;color:var(--muted);}
 
 /* ── 角色卡片区域 ── */
-.cards-row{display:flex;gap:10px;flex:1;align-items:center;}
-#p2-panel .cards-row{flex-direction:row-reverse;}
+.cards-row{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;flex:1;align-content:center;}
 
 /* ── 角色卡 ── */
 .char-card{
-  flex:1;height:340px;border-radius:5px;overflow:hidden;
+  height:220px;border-radius:5px;overflow:hidden;
   position:relative;cursor:default;
   background:rgba(8,14,26,0.88);
   border:1px solid rgba(56,189,248,0.16);
@@ -297,6 +296,7 @@ html,body{width:1920px;height:1080px;overflow:hidden;background:var(--void);font
 #ctrl-hint{position:fixed;bottom:4px;left:50%;transform:translateX(-50%);
   font-size:9px;letter-spacing:3px;color:var(--ink-ghost-3);z-index:59;pointer-events:none;}
 </style>
+<script src="./sync-config.js"></script>
 </head>
 <body>
 <div id="bg-art"></div>
@@ -314,8 +314,8 @@ html,body{width:1920px;height:1080px;overflow:hidden;background:var(--void);font
 <div id="app">
   <!-- 顶部 -->
   <div id="top-bar">
-    <div id="phase-badge" id="phase-tag">小 组 赛</div>
-    <div id="event-title">旧 雨 杯 · 鸣 潮 娱 乐 赛</div>
+    <div id="phase-badge">小 组 赛</div>
+    <div id="event-title">旧 雨 杯 · 鸣 潮 竞 速 赛</div>
     <div id="bo-badge">BO3</div>
   </div>
 
@@ -324,24 +324,29 @@ html,body{width:1920px;height:1080px;overflow:hidden;background:var(--void);font
     <!-- P1 -->
     <div class="player-panel" id="p1-panel">
       <div class="player-namebar" id="p1-namebar">
-        <div class="p-logo"><img src="./images2/aw.jpg" onerror="this.parentNode.style.display='none'" alt=""></div>
+        <div class="p-logo"><img src="./aw.jpg" onerror="this.parentNode.style.display='none'" alt=""></div>
         <div class="p-name-info p1">
           <div class="p-name" id="p1-name">玩家一</div>
-          <div class="p-sub" id="p1-sub">旧雨杯参赛选手</div>
+          <div class="p-sub" id="p1-sub">旧雨杯第二季S2参赛选手</div>
         </div>
       </div>
       <div class="cards-row" id="p1-cards">
         <div class="char-card" id="p1-c0"><div class="card-placeholder"><div class="ph-icon">⚔</div><div class="ph-line"></div></div><div class="card-art"><img src="" alt=""></div><div class="card-pick-num">P1</div><div class="card-name-bar"><div class="card-char-name"></div><div class="card-char-el"><div class="el-dot"></div><span class="el-name"></span></div></div></div>
         <div class="char-card" id="p1-c1"><div class="card-placeholder"><div class="ph-icon">⚔</div><div class="ph-line"></div></div><div class="card-art"><img src="" alt=""></div><div class="card-pick-num">P2</div><div class="card-name-bar"><div class="card-char-name"></div><div class="card-char-el"><div class="el-dot"></div><span class="el-name"></span></div></div></div>
         <div class="char-card" id="p1-c2"><div class="card-placeholder"><div class="ph-icon">⚔</div><div class="ph-line"></div></div><div class="card-art"><img src="" alt=""></div><div class="card-pick-num">P3</div><div class="card-name-bar"><div class="card-char-name"></div><div class="card-char-el"><div class="el-dot"></div><span class="el-name"></span></div></div></div>
-        <div class="char-card" id="p1-c3" style="display:none"><div class="card-placeholder"><div class="ph-icon">⚔</div><div class="ph-line"></div></div><div class="card-art"><img src="" alt=""></div><div class="card-pick-num">P4</div><div class="card-name-bar"><div class="card-char-name"></div><div class="card-char-el"><div class="el-dot"></div><span class="el-name"></span></div></div></div>
+        <div class="char-card" id="p1-c3"><div class="card-placeholder"><div class="ph-icon">⚔</div><div class="ph-line"></div></div><div class="card-art"><img src="" alt=""></div><div class="card-pick-num">P4</div><div class="card-name-bar"><div class="card-char-name"></div><div class="card-char-el"><div class="el-dot"></div><span class="el-name"></span></div></div></div>
+        <div class="char-card" id="p1-c4"><div class="card-placeholder"><div class="ph-icon">⚔</div><div class="ph-line"></div></div><div class="card-art"><img src="" alt=""></div><div class="card-pick-num">P5</div><div class="card-name-bar"><div class="card-char-name"></div><div class="card-char-el"><div class="el-dot"></div><span class="el-name"></span></div></div></div>
+        <div class="char-card" id="p1-c5"><div class="card-placeholder"><div class="ph-icon">⚔</div><div class="ph-line"></div></div><div class="card-art"><img src="" alt=""></div><div class="card-pick-num">P6</div><div class="card-name-bar"><div class="card-char-name"></div><div class="card-char-el"><div class="el-dot"></div><span class="el-name"></span></div></div></div>
+        <div class="char-card" id="p1-c6"><div class="card-placeholder"><div class="ph-icon">⚔</div><div class="ph-line"></div></div><div class="card-art"><img src="" alt=""></div><div class="card-pick-num">P7</div><div class="card-name-bar"><div class="card-char-name"></div><div class="card-char-el"><div class="el-dot"></div><span class="el-name"></span></div></div></div>
+        <div class="char-card" id="p1-c7"><div class="card-placeholder"><div class="ph-icon">⚔</div><div class="ph-line"></div></div><div class="card-art"><img src="" alt=""></div><div class="card-pick-num">P8</div><div class="card-name-bar"><div class="card-char-name"></div><div class="card-char-el"><div class="el-dot"></div><span class="el-name"></span></div></div></div>
+        <div class="char-card" id="p1-c8"><div class="card-placeholder"><div class="ph-icon">⚔</div><div class="ph-line"></div></div><div class="card-art"><img src="" alt=""></div><div class="card-pick-num">P9</div><div class="card-name-bar"><div class="card-char-name"></div><div class="card-char-el"><div class="el-dot"></div><span class="el-name"></span></div></div></div>
       </div>
     </div>
 
     <!-- 中央 -->
     <div id="center-panel">
       <div id="center-event">
-        <div class="center-tag"><div class="center-tag-label">赛事</div><div class="center-tag-val">鸣潮娱乐赛</div></div>
+        <div class="center-tag"><div class="center-tag-label">赛事</div><div class="center-tag-val">鸣潮竞速赛</div></div>
         <div class="center-div"></div>
         <div class="center-tag"><div class="center-tag-label">阶段</div><div class="center-tag-val" id="c-stage">小组赛</div></div>
         <div class="center-div"></div>
@@ -384,26 +389,31 @@ html,body{width:1920px;height:1080px;overflow:hidden;background:var(--void);font
       <div class="player-namebar" id="p2-namebar">
         <div class="p-name-info p2" style="align-items:flex-end;">
           <div class="p-name" id="p2-name">玩家二</div>
-          <div class="p-sub" id="p2-sub">旧雨杯参赛选手</div>
+          <div class="p-sub" id="p2-sub">旧雨杯第二季S2参赛选手</div>
         </div>
-        <div class="p-logo"><img src="./images2/aw.jpg" onerror="this.parentNode.style.display='none'" alt=""></div>
+        <div class="p-logo"><img src="./aw.jpg" onerror="this.parentNode.style.display='none'" alt=""></div>
       </div>
       <div class="cards-row" id="p2-cards">
         <div class="char-card" id="p2-c0"><div class="card-placeholder"><div class="ph-icon">⚔</div><div class="ph-line"></div></div><div class="card-art"><img src="" alt=""></div><div class="card-pick-num">P1</div><div class="card-name-bar"><div class="card-char-name"></div><div class="card-char-el"><div class="el-dot"></div><span class="el-name"></span></div></div></div>
         <div class="char-card" id="p2-c1"><div class="card-placeholder"><div class="ph-icon">⚔</div><div class="ph-line"></div></div><div class="card-art"><img src="" alt=""></div><div class="card-pick-num">P2</div><div class="card-name-bar"><div class="card-char-name"></div><div class="card-char-el"><div class="el-dot"></div><span class="el-name"></span></div></div></div>
         <div class="char-card" id="p2-c2"><div class="card-placeholder"><div class="ph-icon">⚔</div><div class="ph-line"></div></div><div class="card-art"><img src="" alt=""></div><div class="card-pick-num">P3</div><div class="card-name-bar"><div class="card-char-name"></div><div class="card-char-el"><div class="el-dot"></div><span class="el-name"></span></div></div></div>
-        <div class="char-card" id="p2-c3" style="display:none"><div class="card-placeholder"><div class="ph-icon">⚔</div><div class="ph-line"></div></div><div class="card-art"><img src="" alt=""></div><div class="card-pick-num">P4</div><div class="card-name-bar"><div class="card-char-name"></div><div class="card-char-el"><div class="el-dot"></div><span class="el-name"></span></div></div></div>
+        <div class="char-card" id="p2-c3"><div class="card-placeholder"><div class="ph-icon">⚔</div><div class="ph-line"></div></div><div class="card-art"><img src="" alt=""></div><div class="card-pick-num">P4</div><div class="card-name-bar"><div class="card-char-name"></div><div class="card-char-el"><div class="el-dot"></div><span class="el-name"></span></div></div></div>
+        <div class="char-card" id="p2-c4"><div class="card-placeholder"><div class="ph-icon">⚔</div><div class="ph-line"></div></div><div class="card-art"><img src="" alt=""></div><div class="card-pick-num">P5</div><div class="card-name-bar"><div class="card-char-name"></div><div class="card-char-el"><div class="el-dot"></div><span class="el-name"></span></div></div></div>
+        <div class="char-card" id="p2-c5"><div class="card-placeholder"><div class="ph-icon">⚔</div><div class="ph-line"></div></div><div class="card-art"><img src="" alt=""></div><div class="card-pick-num">P6</div><div class="card-name-bar"><div class="card-char-name"></div><div class="card-char-el"><div class="el-dot"></div><span class="el-name"></span></div></div></div>
+        <div class="char-card" id="p2-c6"><div class="card-placeholder"><div class="ph-icon">⚔</div><div class="ph-line"></div></div><div class="card-art"><img src="" alt=""></div><div class="card-pick-num">P7</div><div class="card-name-bar"><div class="card-char-name"></div><div class="card-char-el"><div class="el-dot"></div><span class="el-name"></span></div></div></div>
+        <div class="char-card" id="p2-c7"><div class="card-placeholder"><div class="ph-icon">⚔</div><div class="ph-line"></div></div><div class="card-art"><img src="" alt=""></div><div class="card-pick-num">P8</div><div class="card-name-bar"><div class="card-char-name"></div><div class="card-char-el"><div class="el-dot"></div><span class="el-name"></span></div></div></div>
+        <div class="char-card" id="p2-c8"><div class="card-placeholder"><div class="ph-icon">⚔</div><div class="ph-line"></div></div><div class="card-art"><img src="" alt=""></div><div class="card-pick-num">P9</div><div class="card-name-bar"><div class="card-char-name"></div><div class="card-char-el"><div class="el-dot"></div><span class="el-name"></span></div></div></div>
       </div>
     </div>
   </div>
 
   <!-- 底部 -->
   <div id="bottom-bar">
-    <div class="bottom-item"><span class="bottom-label">主办</span><span class="bottom-val">旧雨杯</span></div>
+    <div class="bottom-item"><span class="bottom-label">主办</span><span class="bottom-val">旧雨杯第二季S2</span></div>
     <div class="bottom-div"></div>
-    <div class="bottom-item"><span class="bottom-label">赛事</span><span class="bottom-val">鸣潮娱乐赛</span></div>
+    <div class="bottom-item"><span class="bottom-label">赛事</span><span class="bottom-val">鸣潮竞速赛</span></div>
     <div class="bottom-div"></div>
-    <div class="bottom-item"><span class="bottom-label">WUTHERING WAVES ENTERTAINMENT</span></div>
+    <div class="bottom-item"><span class="bottom-label">WUTHERING WAVES TIME ATTACK</span></div>
     <div class="bottom-div"></div>
     <div class="bottom-item"><span class="bottom-label">状态</span><span class="bottom-val" id="bottom-status">等待阵容</span></div>
   </div>
@@ -418,8 +428,7 @@ html,body{width:1920px;height:1080px;overflow:hidden;background:var(--void);font
   <button class="cb" onclick="loadState()">同步数据</button>
   <button class="cb red" onclick="resetAll()">重置</button>
 </div>
-<div id="ctrl-hint">按 C 键显示控制面板</div>
-
+<script src="./characters-data.js"></script>
 <script>
 // 粒子
 (function(){
@@ -463,19 +472,19 @@ document.getElementById('ctrl').classList.add('hidden');
 
 function loadState(){
   try{
-    const raw=localStorage.getItem('wuwa_bp_state');
+    const raw=localStorage.getItem((window.BP_STATE_KEY||'wuwa_bp_state'));
     if(!raw)return;
     const S=JSON.parse(raw);
     // 更新名字
     if(S.p1name){
       document.getElementById('p1-name').textContent=S.p1name;
       document.getElementById('vs-p1-name').textContent=S.p1name;
-      document.getElementById('p1-sub').textContent=S.p1sub||'旧雨杯参赛选手';
+      document.getElementById('p1-sub').textContent=S.p1sub||'旧雨杯第二季S2参赛选手';
     }
     if(S.p2name){
       document.getElementById('p2-name').textContent=S.p2name;
       document.getElementById('vs-p2-name').textContent=S.p2name;
-      document.getElementById('p2-sub').textContent=S.p2sub||'旧雨杯参赛选手';
+      document.getElementById('p2-sub').textContent=S.p2sub||'旧雨杯第二季S2参赛选手';
     }
     // 比分
     document.getElementById('s-p1').textContent=S.scoreP1??0;
@@ -507,18 +516,24 @@ function updateDots(S){
   }
 }
 
+function resolvePick(raw){
+  if(!raw) return null;
+  const info = window.getCharInfo ? window.getCharInfo(raw) : null;
+  if(info) return info;
+  return typeof raw === 'string' ? {name:raw,img:'',el:''} : raw;
+}
+
 function renderCards(picks,player){
-  const max=Math.max(picks.length,3);
-  for(let i=0;i<max;i++){
+  for(let i=0;i<9;i++){
     const card=document.getElementById(player+'-c'+i);
     if(!card)continue;
-    const pick=picks[i];
+    const pick=resolvePick(picks[i]);
     if(!pick){
       card.classList.remove('revealed');
       card.style.display='';
       continue;
     }
-    if(i===3)card.style.display='';
+    card.style.display='';
     const art=card.querySelector('.card-art img');
     art.src=pick.img||'';
     const nameEl=card.querySelector('.card-char-name');
@@ -551,12 +566,13 @@ function doReveal(S,stagger=false){
   const p1picks=S.p1picks||[];
   const p2picks=S.p2picks||[];
   const baseDelay=stagger?0:0;
-  const cardDelay=stagger?200:80;
+  const cardDelay=stagger?120:60;
   function revealCardSet(picks,prefix,offset){
-    picks.forEach((pick,i)=>{
+    picks.forEach((raw,i)=>{
+      const pick=resolvePick(raw);
       const card=document.getElementById(prefix+'-c'+i);
       if(!card||!pick)return;
-      if(i===3)card.style.display='';
+      card.style.display='';
       setTimeout(()=>{
         card.querySelector('.card-art img').src=pick.img||'';
         card.querySelector('.card-char-name').textContent=pick.name||'';
@@ -574,14 +590,14 @@ function doReveal(S,stagger=false){
 
 function manualReveal(){
   try{
-    const S=JSON.parse(localStorage.getItem('wuwa_bp_state')||'{}');
+    const S=JSON.parse(localStorage.getItem((window.BP_STATE_KEY||'wuwa_bp_state'))||'{}');
     doReveal(S,false);
   }catch(e){}
 }
 
 function manualRevealStagger(){
   try{
-    const S=JSON.parse(localStorage.getItem('wuwa_bp_state')||'{}');
+    const S=JSON.parse(localStorage.getItem((window.BP_STATE_KEY||'wuwa_bp_state'))||'{}');
     doReveal(S,true);
   }catch(e){}
 }
@@ -589,7 +605,7 @@ function manualRevealStagger(){
 function resetAll(){
   revealed=false;
   for(let p of['p1','p2']){
-    for(let i=0;i<3;i++){
+    for(let i=0;i<9;i++){
       const card=document.getElementById(p+'-c'+i);
       if(!card)continue;
       card.classList.remove('revealed','animate-in');
@@ -600,14 +616,14 @@ function resetAll(){
   document.getElementById('status-line').textContent='阵 容 确 认 中';
   document.getElementById('status-line').className='waiting';
   document.getElementById('bottom-status').textContent='等待阵容';
-  for(let i=0;i<6;i++)document.getElementById('sd'+i).className='status-dot';
+  for(let i=0;i<7;i++){const dot=document.getElementById('sd'+i);if(dot)dot.className='status-dot';}
 }
 
 // 轮询同步
 loadState();
 setInterval(()=>{
   try{
-    const raw=localStorage.getItem('wuwa_bp_state');
+    const raw=localStorage.getItem((window.BP_STATE_KEY||'wuwa_bp_state'));
     if(!raw)return;
     const S=JSON.parse(raw);
     // 名字和比分实时更新

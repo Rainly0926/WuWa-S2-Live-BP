@@ -1,0 +1,659 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=1920, initial-scale=1">
+<title>旧雨杯第二季S2 · OBS 专属转场</title>
+<style>
+  :root {
+    color-scheme: dark;
+    --void: #02050e;
+    --deep: #061225;
+    --deep-2: #0a1e38;
+    --ice: #00d2ff;
+    --ice-bright: #bff7ff;
+    --gold: #e5b960;
+    --white: #f3fbff;
+    --ease-out-expo: cubic-bezier(.16, 1, .3, 1);
+  }
+
+  *, *::before, *::after { box-sizing: border-box; }
+
+  html, body {
+    width: 1920px;
+    height: 1080px;
+    margin: 0;
+    overflow: hidden;
+    background: transparent;
+  }
+
+  body {
+    font-family: "Noto Sans SC", "PingFang SC", "Microsoft YaHei", sans-serif;
+    user-select: none;
+  }
+
+  #transition {
+    position: relative;
+    width: 1920px;
+    height: 1080px;
+    overflow: hidden;
+    isolation: isolate;
+    pointer-events: none;
+  }
+
+  .gate {
+    position: absolute;
+    inset-block: 0;
+    width: 58%;
+    z-index: 2;
+    overflow: hidden;
+    will-change: transform;
+    background:
+      linear-gradient(180deg, rgba(255,255,255,.035), transparent 25%, transparent 75%, rgba(0,0,0,.32)),
+      radial-gradient(circle at 50% 50%, rgba(0,210,255,.13), transparent 54%),
+      linear-gradient(110deg, var(--void), var(--deep-2) 48%, var(--void));
+  }
+
+  .gate::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    opacity: .82;
+    background:
+      repeating-linear-gradient(90deg, transparent 0 119px, rgba(0,210,255,.07) 120px 121px),
+      repeating-linear-gradient(0deg, transparent 0 119px, rgba(0,210,255,.05) 120px 121px),
+      repeating-linear-gradient(165deg, transparent 0 88px, rgba(255,255,255,.025) 89px 91px);
+    mask-image: linear-gradient(90deg, transparent, #000 18%, #000 82%, transparent);
+  }
+
+  .gate::after {
+    content: "";
+    position: absolute;
+    inset-block: 0;
+    width: 4px;
+    background: var(--ice-bright);
+    box-shadow: 0 0 12px var(--ice), 0 0 42px var(--ice), 0 0 90px rgba(0,210,255,.65);
+  }
+
+  .gate-left {
+    left: 0;
+    clip-path: polygon(0 0, 100% 0, 91% 50%, 100% 100%, 0 100%);
+  }
+
+  .gate-left::after { right: 3.8%; transform: skewX(-10deg); }
+
+  .gate-right {
+    right: 0;
+    clip-path: polygon(0 0, 100% 0, 100% 100%, 0 100%, 9% 50%);
+  }
+
+  .gate-right::before { transform: scaleX(-1); }
+  .gate-right::after { left: 3.8%; transform: skewX(10deg); }
+
+  .sweep {
+    position: absolute;
+    inset-block: -20%;
+    width: 18%;
+    z-index: 3;
+    opacity: 0;
+    background: linear-gradient(90deg, transparent, rgba(191,247,255,.85), transparent);
+    filter: blur(8px);
+    mix-blend-mode: screen;
+    will-change: transform, opacity;
+  }
+
+  .sweep-left { left: 34%; transform: skewX(-14deg); }
+  .sweep-right { right: 34%; transform: skewX(14deg); }
+
+  .speed-lines {
+    position: absolute;
+    inset: 0;
+    z-index: 4;
+    opacity: 0;
+    background:
+      linear-gradient(90deg, transparent 0 7%, rgba(0,210,255,.38) 7.1% 7.25%, transparent 7.35% 18%, rgba(191,247,255,.22) 18.1% 18.25%, transparent 18.35%),
+      linear-gradient(90deg, transparent 67%, rgba(191,247,255,.22) 67.1% 67.25%, transparent 67.35% 88%, rgba(0,210,255,.38) 88.1% 88.25%, transparent 88.35%);
+    filter: drop-shadow(0 0 8px var(--ice));
+    will-change: transform, opacity;
+  }
+
+  .hud-frame {
+    position: absolute;
+    inset: 44px 58px;
+    z-index: 5;
+    opacity: 0;
+    border-block: 1px solid rgba(0,210,255,.33);
+    clip-path: polygon(0 0, 23% 0, 25% 8px, 75% 8px, 77% 0, 100% 0, 100% 100%, 77% 100%, 75% calc(100% - 8px), 25% calc(100% - 8px), 23% 100%, 0 100%);
+  }
+
+  .hud-frame::before,
+  .hud-frame::after {
+    content: "";
+    position: absolute;
+    inset-block: 0;
+    width: 72px;
+    border-block: 3px solid var(--ice);
+    filter: drop-shadow(0 0 8px var(--ice));
+  }
+
+  .hud-frame::before { left: 0; border-left: 3px solid var(--ice); }
+  .hud-frame::after { right: 0; border-right: 3px solid var(--ice); }
+
+  .axis {
+    position: absolute;
+    inset: 0;
+    z-index: 6;
+    opacity: 0;
+  }
+
+  .axis::before,
+  .axis::after {
+    content: "";
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    translate: -50% -50%;
+    border-radius: 50%;
+  }
+
+  .axis::before {
+    width: 720px;
+    height: 720px;
+    border: 1px solid rgba(0,210,255,.28);
+    box-shadow: inset 0 0 55px rgba(0,210,255,.08), 0 0 45px rgba(0,210,255,.1);
+  }
+
+  .axis::after {
+    width: 590px;
+    height: 590px;
+    border: 2px solid transparent;
+    border-top-color: var(--ice);
+    border-bottom-color: rgba(229,185,96,.75);
+    filter: drop-shadow(0 0 9px rgba(0,210,255,.7));
+  }
+
+  .diamond {
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    width: 420px;
+    height: 420px;
+    z-index: 7;
+    opacity: 0;
+    transform: translate(-50%, -50%) rotate(45deg) scale(.6);
+    border: 1px solid rgba(191,247,255,.5);
+    background: rgba(2,5,14,.58);
+    box-shadow: inset 0 0 80px rgba(0,210,255,.08), 0 0 55px rgba(0,210,255,.16);
+    will-change: transform, opacity;
+  }
+
+  .diamond::before,
+  .diamond::after {
+    content: "";
+    position: absolute;
+    inset: 32px;
+    border: 1px solid rgba(229,185,96,.42);
+  }
+
+  .diamond::after {
+    inset: 72px;
+    border-color: rgba(0,210,255,.3);
+  }
+
+  /* 公会 logo：使用透明底的白色版本，直接落在深色背景上，不再用白色卡片承托 */
+  .guild-logo {
+    position: absolute;
+    left: 50%;
+    top: 81.5%;
+    z-index: 9;
+    width: 220px;
+    transform: translate(-50%, -50%);
+    filter: drop-shadow(0 0 22px rgba(0,210,255,.45));
+    opacity: 0;
+  }
+  .guild-logo img { display: block; width: 100%; height: auto; }
+
+  .brand {
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    z-index: 9;
+    width: 900px;
+    transform: translate(-50%, -50%);
+    text-align: center;
+    opacity: 0;
+    color: var(--white);
+    will-change: transform, opacity, filter;
+  }
+
+  .eyebrow {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 18px;
+    margin-bottom: 18px;
+    color: var(--gold);
+    font-family: "Oswald", "Arial Narrow", sans-serif;
+    font-size: 21px;
+    font-weight: 600;
+    letter-spacing: 9px;
+  }
+
+  .eyebrow::before,
+  .eyebrow::after {
+    content: "";
+    width: 130px;
+    height: 1px;
+    background: linear-gradient(90deg, transparent, var(--gold));
+    box-shadow: 0 0 10px rgba(229,185,96,.45);
+  }
+
+  .eyebrow::after { transform: scaleX(-1); }
+
+  h1 {
+    margin: 0;
+    font-size: 146px;
+    font-weight: 900;
+    line-height: .96;
+    letter-spacing: .18em;
+    text-indent: .18em;
+    text-shadow: 0 0 14px rgba(191,247,255,.35), 0 8px 38px rgba(0,0,0,.78);
+  }
+
+  .subtitle {
+    margin-top: 24px;
+    color: #8bdff2;
+    font-family: "Oswald", "Noto Sans SC", sans-serif;
+    font-size: 22px;
+    font-weight: 600;
+    letter-spacing: 11px;
+    text-indent: 11px;
+  }
+
+  .pulse-line {
+    width: 0;
+    height: 3px;
+    margin: 26px auto 0;
+    opacity: 0;
+    background: linear-gradient(90deg, transparent, var(--ice), #fff 50%, var(--gold), transparent);
+    box-shadow: 0 0 12px var(--ice), 0 0 26px rgba(0,210,255,.45);
+    will-change: width, opacity;
+  }
+
+  .corner-label {
+    position: absolute;
+    z-index: 8;
+    opacity: 0;
+    color: rgba(191,247,255,.68);
+    font-family: "Oswald", "Arial Narrow", sans-serif;
+    font-size: 15px;
+    letter-spacing: 5px;
+  }
+
+  .corner-label.left { left: 86px; bottom: 72px; }
+  .corner-label.right { right: 86px; top: 72px; text-align: right; }
+
+  .team {
+    position: absolute;
+    top: 325px;
+    width: 535px;
+    z-index: 8;
+    opacity: 0;
+    color: var(--white);
+    --team-color: var(--ice);
+    will-change: transform, opacity;
+  }
+  .team-left { left: 68px; }
+  .team-right { right: 68px; text-align: right; }
+  .team-heading {
+    display: flex;
+    align-items: baseline;
+    gap: 16px;
+    margin-bottom: 14px;
+    border-bottom: 2px solid var(--team-color);
+    padding-bottom: 10px;
+    text-shadow: 0 2px 15px #000;
+  }
+  .team-right .team-heading { flex-direction: row-reverse; }
+  .team-heading small { color: var(--team-color); font-size: 17px; letter-spacing: .18em; }
+  .team-heading strong { font-size: 32px; max-width: 370px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .team-cards { display: flex; gap: 9px; }
+  .team-right .team-cards { justify-content: flex-end; }
+  .team-card {
+    position: relative;
+    width: 166px;
+    height: 280px;
+    overflow: hidden;
+    flex: none;
+    border: 1px solid var(--team-color);
+    background: #061225;
+    box-shadow: 0 0 18px var(--team-color);
+  }
+  .team-card img { width: 100%; height: 100%; object-fit: cover; }
+  .team-card span {
+    position: absolute;
+    inset: auto 0 0;
+    padding: 20px 5px 8px;
+    background: linear-gradient(transparent, rgba(0,0,0,.9));
+    font-size: 20px;
+    font-weight: 700;
+    text-align: center;
+    white-space: nowrap;
+  }
+
+  .flash {
+    position: absolute;
+    inset: 0;
+    z-index: 12;
+    opacity: 0;
+    background: white;
+    mix-blend-mode: screen;
+    will-change: opacity;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .axis::after { display: none; }
+    .speed-lines, .sweep { filter: none; }
+  }
+</style>
+</head>
+<body>
+<main id="transition" aria-label="旧雨杯第二季S2鸣潮竞速赛转场动画">
+  <div class="gate gate-left"></div>
+  <div class="gate gate-right"></div>
+  <div class="sweep sweep-left"></div>
+  <div class="sweep sweep-right"></div>
+  <div class="speed-lines"></div>
+  <div class="hud-frame"></div>
+  <div class="axis"></div>
+  <div class="diamond"></div>
+  <section class="brand">
+    <div class="eyebrow">WUTHERING WAVES TOURNAMENT</div>
+    <h1>旧雨杯第二季S2</h1>
+    <div class="subtitle">鸣潮竞速赛</div>
+    <div class="pulse-line"></div>
+  </section>
+  <div class="guild-logo"><img src="./images/guild-lananhuyu-white.png" alt="蓝桉互娱"></div>
+  <div class="corner-label left">JIUYU CUP · BROADCAST SYSTEM</div>
+  <div class="corner-label right">SCENE TRANSITION · 03.5 SEC</div>
+  <div class="team team-left" id="team-left" hidden><div class="team-heading"><small>PLAYER 01</small><strong></strong></div><div class="team-cards"></div></div>
+  <div class="team team-right" id="team-right" hidden><div class="team-heading"><small>PLAYER 02</small><strong></strong></div><div class="team-cards"></div></div>
+  <div class="flash"></div>
+</main>
+<script src="./characters-data.js"></script>
+<script src="./mqtt.min.js"></script>
+<script src="./sync-config.js"></script>
+<script>
+(() => {
+  'use strict';
+
+  // 转场总时长：3.5 秒（按导播要求放慢；关键帧按比例排布，改此值即整体放慢）
+  const TOTAL = 3500;
+  const params = new URLSearchParams(location.search);
+  const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const fixedTime = params.has('t') ? Math.max(0, Math.min(TOTAL, Number(params.get('t')) || 0)) : null;
+  const shouldLoop = params.get('loop') === '1';
+  const shouldAutoplay = params.get('autoplay') !== '0';
+  const animations = [];
+  const dynamic = params.get('dynamic') === '1';
+  const characters = new Map((window.ALL_CHARACTERS || []).map(c => [c.id, c]));
+  const byName = new Map((window.ALL_CHARACTERS || []).map(c => [c.name, c]));
+  let latestState = null;
+  let syncConnected = false;
+
+  const normalizePicks = values => (Array.isArray(values) ? values : [])
+    .map(value => characters.get(value?.id) || byName.get(value?.name))
+    .filter(Boolean).slice(0, 3);
+
+  const renderTeam = (side, name, picks) => {
+    const element = document.getElementById(`team-${side}`);
+    element.hidden = picks.length === 0;
+    element.querySelector('strong').textContent = String(name || (side === 'left' ? '玩家一' : '玩家二')).slice(0, 24);
+    element.style.setProperty('--team-color', window.WUWA_ELEMENTS?.[picks[0]?.el]?.color || '#00d2ff');
+    const cards = element.querySelector('.team-cards');
+    cards.replaceChildren(...picks.map(character => {
+      const card = document.createElement('div');
+      card.className = 'team-card';
+      const image = document.createElement('img');
+      image.src = character.img;
+      image.alt = character.name;
+      image.style.objectPosition = character.facePos || 'center 22%';
+      const label = document.createElement('span');
+      label.textContent = character.name;
+      card.append(image, label);
+      return card;
+    }));
+  };
+
+  const renderPicks = () => {
+    if (!dynamic) return;
+    const state = latestState || {};
+    renderTeam('left', state.p1name, normalizePicks(state.p1picks));
+    renderTeam('right', state.p2name, normalizePicks(state.p2picks));
+  };
+
+  if (dynamic) {
+    try { latestState = JSON.parse(localStorage.getItem((window.BP_STATE_KEY||'wuwa_bp_state')) || 'null'); } catch {}
+    if (params.get('demo') === '1') latestState = {
+      p1name: '选手 A', p2name: '选手 B',
+      p1picks: [{id:'jy'}, {id:'jx'}, {id:'c'}],
+      p2picks: [{id:'fll'}, {id:'ag'}, {id:'kt'}]
+    };
+    renderPicks();
+    if (params.get('demo') !== '1') {
+      addEventListener('storage', event => {
+        if (event.key !== (window.BP_STATE_KEY||'wuwa_bp_state')) return;
+        try { latestState = JSON.parse(event.newValue || 'null'); } catch { return; }
+        if (!animations.length || Number(animations[0].currentTime || 0) < TOTAL * .25) renderPicks();
+      });
+      const channel = window.SYNC_CHANNEL;
+      if (channel && window.mqtt) try {
+        const client = mqtt.connect('wss://broker.emqx.io:8084/mqtt', {
+          clientId: 'wuwa_transition_' + Math.random().toString(36).slice(2),
+          reconnectPeriod: 3000, clean: true
+        });
+        client.on('connect', () => {
+          syncConnected = true;
+          client.subscribe(channel);
+        });
+        client.on('close', () => { syncConnected = false; });
+        client.on('offline', () => { syncConnected = false; });
+        client.on('message', (_, message) => {
+          if (message.length > 200000) return;
+          let state;
+          try { state = JSON.parse(message.toString()); } catch { return; }
+          if (!state || typeof state !== 'object') return;
+          latestState = state;
+          try { localStorage.setItem((window.BP_STATE_KEY||'wuwa_bp_state'), JSON.stringify(state)); } catch {}
+          if (Number(animations[0]?.currentTime || 0) < TOTAL * .25) renderPicks();
+        });
+      } catch (error) { console.warn('动态转场同步连接失败', error); }
+    }
+  }
+
+  const q = selector => document.querySelector(selector);
+  const animate = (selector, frames) => {
+    const animation = q(selector).animate(frames, {
+      duration: reduceMotion ? 650 : TOTAL,
+      iterations: shouldLoop && fixedTime === null ? Infinity : 1,
+      fill: 'both',
+      easing: 'linear'
+    });
+    animations.push(animation);
+    return animation;
+  };
+
+  const gateFrames = direction => [
+    { offset: 0, transform: `translateX(${direction * 108}%)`, easing: 'cubic-bezier(.16,1,.3,1)' },
+    { offset: .28, transform: 'translateX(0%)' },
+    { offset: .68, transform: 'translateX(0%)', easing: 'cubic-bezier(.7,0,.84,0)' },
+    { offset: 1, transform: `translateX(${direction * 108}%)` }
+  ];
+
+  animate('.gate-left', gateFrames(-1));
+  animate('.gate-right', gateFrames(1));
+
+  animate('.sweep-left', [
+    { offset: 0, transform: 'translateX(-650px) skewX(-14deg)', opacity: 0 },
+    { offset: .14, opacity: .85 },
+    { offset: .3, transform: 'translateX(420px) skewX(-14deg)', opacity: 0 },
+    { offset: .68, transform: 'translateX(240px) skewX(-14deg)', opacity: 0 },
+    { offset: .82, opacity: .75 },
+    { offset: 1, transform: 'translateX(-720px) skewX(-14deg)', opacity: 0 }
+  ]);
+
+  animate('.sweep-right', [
+    { offset: 0, transform: 'translateX(650px) skewX(14deg)', opacity: 0 },
+    { offset: .14, opacity: .85 },
+    { offset: .3, transform: 'translateX(-420px) skewX(14deg)', opacity: 0 },
+    { offset: .68, transform: 'translateX(-240px) skewX(14deg)', opacity: 0 },
+    { offset: .82, opacity: .75 },
+    { offset: 1, transform: 'translateX(720px) skewX(14deg)', opacity: 0 }
+  ]);
+
+  animate('.speed-lines', [
+    { offset: 0, transform: 'scaleX(2.2)', opacity: 0 },
+    { offset: .12, opacity: .85 },
+    { offset: .28, transform: 'scaleX(1)', opacity: .15 },
+    { offset: .68, transform: 'scaleX(1)', opacity: .15 },
+    { offset: .82, opacity: .9 },
+    { offset: 1, transform: 'scaleX(2.5)', opacity: 0 }
+  ]);
+
+  animate('.hud-frame', [
+    { offset: 0, transform: 'scaleX(1.12)', opacity: 0 },
+    { offset: .27, opacity: 0 },
+    { offset: .34, transform: 'scaleX(1)', opacity: 1 },
+    { offset: .64, opacity: 1 },
+    { offset: .72, transform: 'scaleX(1.08)', opacity: 0 },
+    { offset: 1, opacity: 0 }
+  ]);
+
+  animate('.axis', [
+    { offset: 0, transform: 'rotate(-22deg) scale(.72)', opacity: 0 },
+    { offset: .28, opacity: 0 },
+    { offset: .4, transform: 'rotate(0deg) scale(1)', opacity: 1 },
+    { offset: .62, transform: 'rotate(8deg) scale(1.04)', opacity: .8 },
+    { offset: .72, transform: 'rotate(20deg) scale(1.2)', opacity: 0 },
+    { offset: 1, opacity: 0 }
+  ]);
+
+  animate('.diamond', [
+    { offset: 0, transform: 'translate(-50%, -50%) rotate(28deg) scale(.5)', opacity: 0 },
+    { offset: .28, opacity: 0 },
+    { offset: .41, transform: 'translate(-50%, -50%) rotate(45deg) scale(1)', opacity: .82 },
+    { offset: .61, transform: 'translate(-50%, -50%) rotate(45deg) scale(1)', opacity: .82 },
+    { offset: .71, transform: 'translate(-50%, -50%) rotate(62deg) scale(1.25)', opacity: 0 },
+    { offset: 1, opacity: 0 }
+  ]);
+
+  animate('.brand', [
+    { offset: 0, transform: 'translate(-50%, -44%) scale(.9)', filter: 'blur(16px)', opacity: 0 },
+    { offset: .29, opacity: 0 },
+    { offset: .4, transform: 'translate(-50%, -50%) scale(1)', filter: 'blur(0)', opacity: 1, easing: 'cubic-bezier(.16,1,.3,1)' },
+    { offset: .61, transform: 'translate(-50%, -50%) scale(1)', filter: 'blur(0)', opacity: 1 },
+    { offset: .7, transform: 'translate(-50%, -56%) scale(1.06)', filter: 'blur(12px)', opacity: 0 },
+    { offset: 1, opacity: 0 }
+  ]);
+
+  // 公会 logo 与主标题同一时段出现、同一时段退场
+  animate('.guild-logo', [
+    { offset: 0, transform: 'translate(-50%, -44%) scale(.9)', opacity: 0 },
+    { offset: .34, opacity: 0 },
+    { offset: .45, transform: 'translate(-50%, -50%) scale(1)', opacity: 1 },
+    { offset: .6, transform: 'translate(-50%, -50%) scale(1)', opacity: 1 },
+    { offset: .7, transform: 'translate(-50%, -56%) scale(1.04)', opacity: 0 },
+    { offset: 1, opacity: 0 }
+  ]);
+
+  animate('.pulse-line', [
+    { offset: 0, width: '0px', opacity: 0 },
+    { offset: .35, width: '0px', opacity: 0 },
+    { offset: .46, width: '560px', opacity: 1 },
+    { offset: .62, width: '560px', opacity: 1 },
+    { offset: .7, width: '760px', opacity: 0 },
+    { offset: 1, opacity: 0 }
+  ]);
+
+  animate('.corner-label.left', [
+    { offset: 0, transform: 'translateX(-90px)', opacity: 0 },
+    { offset: .31, opacity: 0 },
+    { offset: .43, transform: 'translateX(0)', opacity: 1 },
+    { offset: .63, opacity: 1 },
+    { offset: .72, transform: 'translateX(-90px)', opacity: 0 },
+    { offset: 1, opacity: 0 }
+  ]);
+
+  animate('.corner-label.right', [
+    { offset: 0, transform: 'translateX(90px)', opacity: 0 },
+    { offset: .31, opacity: 0 },
+    { offset: .43, transform: 'translateX(0)', opacity: 1 },
+    { offset: .63, opacity: 1 },
+    { offset: .72, transform: 'translateX(90px)', opacity: 0 },
+    { offset: 1, opacity: 0 }
+  ]);
+
+  if (dynamic) {
+    for (const [selector, direction] of [['.team-left', -1], ['.team-right', 1]]) {
+      animate(selector, [
+        { offset: 0, transform: `translateX(${direction * 80}px)`, opacity: 0 },
+        { offset: .34, opacity: 0 },
+        { offset: .45, transform: 'translateX(0)', opacity: 1 },
+        { offset: .61, opacity: 1 },
+        { offset: .72, transform: `translateX(${direction * 80}px)`, opacity: 0 },
+        { offset: 1, opacity: 0 }
+      ]);
+    }
+  }
+
+  animate('.flash', [
+    { offset: 0, opacity: 0 },
+    { offset: .272, opacity: 0 },
+    { offset: .286, opacity: .26 },
+    { offset: .305, opacity: 0 },
+    { offset: .675, opacity: 0 },
+    { offset: .692, opacity: .2 },
+    { offset: .715, opacity: 0 },
+    { offset: 1, opacity: 0 }
+  ]);
+
+  const seek = ms => {
+    const safe = Math.max(0, Math.min(reduceMotion ? 650 : TOTAL, Number(ms) || 0));
+    animations.forEach(animation => {
+      animation.pause();
+      animation.currentTime = safe;
+    });
+  };
+
+  const play = () => animations.forEach(animation => animation.play());
+  const pause = () => animations.forEach(animation => animation.pause());
+  const restart = () => {
+    renderPicks();
+    animations.forEach(animation => { animation.cancel(); animation.play(); });
+  };
+  const currentTime = () => Number(animations[0]?.currentTime || 0) % (reduceMotion ? 650 : TOTAL);
+
+  window.TransitionController = {
+    TOTAL, seek, play, pause, restart, currentTime, animations,
+    get syncConnected() { return syncConnected; }
+  };
+
+  if (dynamic && shouldLoop && fixedTime === null) {
+    let lastCycle = 0;
+    const duration = reduceMotion ? 650 : TOTAL;
+    setInterval(() => {
+      const cycle = Math.floor(Number(animations[0].currentTime || 0) / duration);
+      if (cycle > lastCycle) renderPicks();
+      lastCycle = cycle;
+    }, 100);
+  }
+
+  if (fixedTime !== null) {
+    requestAnimationFrame(() => seek(reduceMotion ? Math.min(650, fixedTime / TOTAL * 650) : fixedTime));
+  } else if (!shouldAutoplay) {
+    requestAnimationFrame(() => seek(0));
+  }
+})();
+</script>
+</body>
+</html>

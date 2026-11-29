@@ -2,8 +2,9 @@
 <html lang="zh">
 <head>
 <meta charset="UTF-8">
-<title>旧雨杯 · 赛前倒计时</title>
+<title>旧雨杯第二季S2 · 赛前倒计时</title>
 <link rel="stylesheet" href="./theme-wuwa-deep.css">
+<script src="./sync-config.js"></script>
 <style>
 *{margin:0;padding:0;box-sizing:border-box;}
 html,body{width:1920px;height:1080px;overflow:hidden;
@@ -17,7 +18,7 @@ html,body{width:1920px;height:1080px;overflow:hidden;
 #scanlines{position:fixed;inset:0;z-index:2;pointer-events:none;
   background:repeating-linear-gradient(0deg,transparent,transparent 2px,rgba(255,255,255,0.02) 2px,rgba(255,255,255,0.02) 4px);}
 #wuwa-deco-cd{position:fixed;right:-2%;bottom:0;z-index:3;width:min(34vw,500px);height:88%;pointer-events:none;opacity:0.12;
-  background:url('./images/pd.jpg') right bottom/contain no-repeat;
+  background:url('./images/manys.jpg') right bottom/contain no-repeat;
   -webkit-mask-image:linear-gradient(90deg,transparent,rgba(0,0,0,0.45) 40%,#000);mask-image:linear-gradient(90deg,transparent,rgba(0,0,0,0.45) 40%,#000);}
 #pcanvas{position:fixed;inset:0;z-index:2;pointer-events:none;}
 
@@ -211,7 +212,7 @@ html,body{width:1920px;height:1080px;overflow:hidden;
 
 <div id="main">
   <div id="logo-area">
-    <img id="logo-img" src="./logo.png" onerror="this.style.display='none'" alt="">
+    <img id="logo-img" src="./logo-crop.jpg" onerror="this.style.display='none'" alt="">
     <div id="event-title">旧 雨 杯</div>
   </div>
   <div class="h-line"></div>
@@ -219,7 +220,7 @@ html,body{width:1920px;height:1080px;overflow:hidden;
   <div id="match-info">
     <div class="match-tag">
       <div class="match-tag-label">赛事</div>
-      <div class="match-tag-value">鸣潮娱乐赛</div>
+      <div class="match-tag-value">鸣潮竞速赛</div>
     </div>
     <div class="match-divider"></div>
     <div class="match-tag">
@@ -288,6 +289,7 @@ html,body{width:1920px;height:1080px;overflow:hidden;
   <span class="ctrl-label">P2</span>
   <input class="time-input" id="p2-input" value="玩家二" style="width:100px;">
   <button class="ctrl-btn" onclick="updateNames()">更新</button>
+  <button class="ctrl-btn" onclick="syncNamesFromBP()">从 BP 同步</button>
   <span class="ctrl-label" style="margin-left:12px;">阶段</span>
   <select id="stage-sel" style="background:rgba(4,12,36,0.9);border:1px solid rgba(106,184,240,0.3);color:#a8d8f7;font-family:var(--font);font-size:12px;padding:4px 8px;border-radius:2px;outline:none;">
     <option>小组赛</option>
@@ -383,11 +385,21 @@ function updateNames(){
   document.getElementById('cd-p2-name').textContent=document.getElementById('p2-input').value||'玩家二';
 }
 
+function syncNamesFromBP(){
+  try{
+    const S=JSON.parse(localStorage.getItem((window.BP_STATE_KEY||'wuwa_bp_state'))||'{}');
+    if(S.p1name) document.getElementById('p1-input').value=S.p1name;
+    if(S.p2name) document.getElementById('p2-input').value=S.p2name;
+    updateNames();
+  }catch(e){}
+}
+
 function updateInfo(){
   document.getElementById('stage-text').textContent=document.getElementById('stage-sel').value;
   document.getElementById('bo-text').textContent=document.getElementById('bo-sel').value;
 }
 
+syncNamesFromBP();
 updateDisplay();
 </script>
 </body>

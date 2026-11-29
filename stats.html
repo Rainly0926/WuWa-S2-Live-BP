@@ -2,8 +2,9 @@
 <html lang="zh">
 <head>
 <meta charset="UTF-8">
-<title>旧雨杯 · 赛事角色统计</title>
+<title>旧雨杯第二季S2 · 赛事角色统计</title>
 <link rel="stylesheet" href="./theme-wuwa-deep.css">
+<script src="./sync-config.js"></script>
 <style>
 *{margin:0;padding:0;box-sizing:border-box;}
 html,body{width:1920px;height:1080px;overflow:hidden;
@@ -17,7 +18,7 @@ html,body{width:1920px;height:1080px;overflow:hidden;
   background-image:linear-gradient(rgba(56,189,248,0.05) 1px,transparent 1px),linear-gradient(90deg,rgba(56,189,248,0.05) 1px,transparent 1px);
   background-size:60px 60px;}
 #wuwa-deco-stats{position:fixed;right:-3%;bottom:0;z-index:1;width:min(36vw,560px);height:88%;pointer-events:none;opacity:0.12;
-  background:url('./images/pd.jpg') right bottom/contain no-repeat;
+  background:url('./images/manys.jpg') right bottom/contain no-repeat;
   -webkit-mask-image:linear-gradient(90deg,transparent,rgba(0,0,0,0.5) 40%,#000);mask-image:linear-gradient(90deg,transparent,rgba(0,0,0,0.5) 40%,#000);}
 
 .fl-top,.fl-bottom{position:fixed;left:0;right:0;height:2px;z-index:25;pointer-events:none;
@@ -148,7 +149,7 @@ html,body{width:1920px;height:1080px;overflow:hidden;
   <div id="stat-header">
     <div id="header-left">
       <div id="stat-title">赛 事 角 色 统 计</div>
-      <div id="stat-sub">CHARACTER PICK &amp; BAN STATISTICS · 旧雨杯 · 鸣潮娱乐赛</div>
+      <div id="stat-sub">CHARACTER PICK &amp; BAN STATISTICS · 旧雨杯第二季S2 · 鸣潮竞速赛</div>
     </div>
     <div id="header-right">
       <div id="event-badge">旧 雨 杯</div>
@@ -189,66 +190,20 @@ html,body{width:1920px;height:1080px;overflow:hidden;
 
 <div id="ctrl">
   <span class="c-lbl">统计</span>
+  <button class="c-btn" onclick="recordFromCurrentBP(true)">记录当前 BP</button>
   <button class="c-btn" onclick="loadStats()">刷 新</button>
   <button class="c-btn red" onclick="clearStats()">清空数据</button>
 </div>
 
+<script src="./characters-data.js"></script>
 <script>
-const CHARS_INFO=[
-  {name:'今汐',el:'Spectro',img:'./images/jx.jpg'},
-  {name:'珂莱塔',el:'Glacio',img:'./images/klt.jpg'},
-  {name:'椿',el:'Havoc',img:'./images/c.jpg'},
-  {name:'漂泊者·衍射',el:'Spectro',img:'./images/manys.jpg'},
-  {name:'漂泊者·湮灭',el:'Havoc',img:'./images/manym.jpg'},
-  {name:'吟霖',el:'Electro',img:'./images/ys.jpg'},
-  {name:'维里奈',el:'Spectro',img:'./images/wln.jpg'},
-  {name:'相里要',el:'Electro',img:'./images/xly.jpg'},
-  {name:'长离',el:'Fusion',img:'./images/cl.jpg'},
-  {name:'布兰特',el:'Fusion',img:'./images/blt.jpg'},
-  {name:'折枝',el:'Glacio',img:'./images/zz.jpg'},
-  {name:'卡卡罗',el:'Electro',img:'./images/kkl.jpg'},
-  {name:'凌阳',el:'Glacio',img:'./images/ly.jpg'},
-  {name:'安可',el:'Fusion',img:'./images/ak.jpg'},
-  {name:'守岸人',el:'Spectro',img:'./images/sar.jpg'},
-  {name:'菲比',el:'Spectro',img:'./images/fb.jpg'},
-  {name:'忌炎',el:'Aero',img:'./images/jy.jpg'},
-  {name:'坎特蕾拉',el:'Havoc',img:'./images/ll.jpg'},
-  {name:'赞妮',el:'Spectro',img:'./images/zn.jpg'},
-  {name:'夏空',el:'Aero',img:'./images/xk.jpg'},
-  {name:'卡提希娅',el:'Aero',img:'./images/kt.jpg'},
-  {name:'露帕',el:'Fusion',img:'./images/lp.jpg'},
-  {name:'琳奈',el:'Spectro',img:'./images/ln.jpg'},
-  {name:'莫宁',el:'Fusion',img:'./images/mn.jpg'},
-  {name:'爱弥斯',el:'Fusion',img:'./images/am.jpg'},
-  {name:'陆·赫斯',el:'Spectro',img:'./images/lh.jpg'},
-  {name:'西格莉卡',el:'Aero',img:'./images/SG.jpg'},
-  {name:'洛可可',el:'Havoc',img:'./images/lkk.jpg'},
-  {name:'奥古斯塔',el:'Electro',img:'./images/ag.jpg'},
-  {name:'尤诺',el:'Glacio',img:'./images/yn.jpg'},
-  {name:'仇远',el:'Aero',img:'./images/cy.jpg'},
-  {name:'弗洛洛',el:'Havoc',img:'./images/fll.jpg'},
-  {name:'千咲',el:'Havoc',img:'./images/qx.jpg'},
-  {name:'秧秧',el:'Aero',img:'./images/yy.jpg'},
-  {name:'白芷',el:'Glacio',img:'./images/bz.jpg'},
-  {name:'炽霞',el:'Fusion',img:'./images/cx.jpg'},
-  {name:'散华',el:'Glacio',img:'./images/sh.jpg'},
-  {name:'釉瑚',el:'Glacio',img:'./images/yh.jpg'},
-  {name:'丹瑾',el:'Havoc',img:'./images/dj.jpg'},
-  {name:'莫特斐',el:'Fusion',img:'./images/mtf.jpg'},
-  {name:'渊武',el:'Electro',img:'./images/yw.jpg'},
-  {name:'秋水',el:'Aero',img:'./images/qs.jpg'},
-  {name:'桃祈',el:'Havoc',img:'./images/tq.jpg'},
-  {name:'灯灯',el:'Electro',img:'./images/dd.jpg'},
-  {name:'卜灵',el:'Electro',img:'./images/bl.jpg'},
-  {name:'鉴心',el:'Aero',img:'./images/jx1.jpg'},
-  {name:'漂泊者·气动',el:'Aero',img:'./images/pd.jpg'},
-  {name:'嘉贝丽娜',el:'Fusion',img:'./images/jb.jpg'},
-];
+const CHARS_INFO = window.ALL_CHARACTERS || [];
 const EL_ZH={Fusion:'热熔',Glacio:'冷凝',Electro:'导电',Aero:'气动',Spectro:'衍射',Havoc:'湮灭'};
 const CHAR_MAP={};CHARS_INFO.forEach(c=>CHAR_MAP[c.name]=c);
+const STATS_STATE_KEY = 'wuwa_tour_stats' + (window.SYNC_STORAGE_SCOPE || '');
 
 let sortMode='total';
-let statsData={totalGames:0,chars:{},lastUpdate:null};
+let statsData={totalGames:0,chars:{},lastUpdate:null,lastSig:''};
 
 function setSort(mode){
   sortMode=mode;
@@ -256,18 +211,57 @@ function setSort(mode){
   renderStats();
 }
 
+function recordFromCurrentBP(manual=false){
+  try{
+    const bpRaw=localStorage.getItem((window.BP_STATE_KEY||'wuwa_bp_state'));
+    if(!bpRaw)return;
+    const S=JSON.parse(bpRaw);
+    const picks=[...(S.p1picks||[]),...(S.p2picks||[])].filter(Boolean);
+    const bans=[...(S.p1bans||[]),...(S.p2bans||[])].filter(Boolean);
+    if(!S.done && !manual) return;
+    if(picks.length===0 && bans.length===0) return;
+    const sig=JSON.stringify({
+      p1:S.p1name||'',p2:S.p2name||'',
+      picks:picks.map(c=>typeof c==='string'?c:(c.name||'')),
+      bans:bans.map(c=>typeof c==='string'?c:(c.name||''))
+    });
+    if(statsData.lastSig===sig) return;
+    statsData.totalGames=(statsData.totalGames||0)+1;
+    statsData.chars=statsData.chars||{};
+    picks.forEach(c=>{
+      const n=typeof c==='string'?c:(c&&c.name);
+      if(!n)return;
+      if(!statsData.chars[n])statsData.chars[n]={picks:0,bans:0};
+      statsData.chars[n].picks=(statsData.chars[n].picks||0)+1;
+    });
+    bans.forEach(c=>{
+      const n=typeof c==='string'?c:(c&&c.name);
+      if(!n)return;
+      if(!statsData.chars[n])statsData.chars[n]={picks:0,bans:0};
+      statsData.chars[n].bans=(statsData.chars[n].bans||0)+1;
+    });
+    statsData.lastUpdate=Date.now();
+    statsData.lastSig=sig;
+    localStorage.setItem(STATS_STATE_KEY,JSON.stringify(statsData));
+    localStorage.setItem('wuwa_tour_stats',JSON.stringify(statsData));
+    renderStats();
+  }catch(e){}
+}
+
 function loadStats(){
   try{
-    const raw=localStorage.getItem('wuwa_tour_stats');
-    statsData=raw?JSON.parse(raw):{totalGames:0,chars:{},lastUpdate:null};
-  }catch(e){statsData={totalGames:0,chars:{},lastUpdate:null};}
+    const raw=localStorage.getItem(STATS_STATE_KEY)||localStorage.getItem('wuwa_tour_stats');
+    statsData=raw?JSON.parse(raw):{totalGames:0,chars:{},lastUpdate:null,lastSig:''};
+  }catch(e){statsData={totalGames:0,chars:{},lastUpdate:null,lastSig:''};}
+  recordFromCurrentBP(false);
   renderStats();
 }
 
 function clearStats(){
   if(!confirm('确定清空所有赛事统计数据？此操作不可撤销。'))return;
+  localStorage.removeItem(STATS_STATE_KEY);
   localStorage.removeItem('wuwa_tour_stats');
-  statsData={totalGames:0,chars:{},lastUpdate:null};
+  statsData={totalGames:0,chars:{},lastUpdate:null,lastSig:''};
   renderStats();
 }
 

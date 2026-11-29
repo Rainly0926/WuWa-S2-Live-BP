@@ -1,0 +1,145 @@
+/* 旧雨杯第二季S2横排赛事 BP。只处理播出布局，不参与选角状态。 */
+:root{--arena-blue:#4daaa4;--arena-ink:#080f11;--arena-line:#375c5b;--blue-team:#88ccc5;--red-team:#edf2ff;--text-main:#f7f9ff;--text-muted:#b7ceca;--font-body:system-ui,-apple-system,'Microsoft YaHei','Noto Sans SC',sans-serif}
+html,body{width:1920px;height:1080px;background:#080f11}
+#app{display:block;width:1920px;height:1080px;background:linear-gradient(110deg,#080e10 0%,#111f22 34%,#183c3e 64%,#235552 100%);isolation:isolate}
+#app::before{content:'';position:absolute;inset:150px 0 430px;pointer-events:none;background:linear-gradient(135deg,transparent 45%,#5c93ff0c 45%,#5c93ff0c 50%,transparent 50%),linear-gradient(135deg,transparent 65%,#84adff0a 65%,#84adff0a 73%,transparent 73%)}
+.arena-svg-defs{position:absolute;width:0;height:0;overflow:hidden}
+#header{position:absolute;inset:0 0 auto;height:160px;display:block;background:transparent;border:0;border-bottom:1px solid #c0d4ff21;box-shadow:none;z-index:20}
+#center-header{position:absolute;left:50px;top:38px;align-items:flex-start;gap:0}
+.match-title-row{gap:15px;align-items:center}
+.match-logo{width:58px;height:64px;filter:none;color:#fff}
+.match-title-text{font-family:var(--font-body);font-size:39px;font-weight:900;letter-spacing:2px;color:#fff;background:none;-webkit-text-fill-color:currentColor;text-shadow:none}
+.arena-brand-caption{margin-left:75px;margin-top:-4px;font:600 11px var(--font-body);letter-spacing:3px;color:#b1c8ef}
+#phase-tag{display:none}
+#arena-topline{position:absolute;left:50%;top:58px;transform:translateX(-50%);display:flex;align-items:center;gap:18px;white-space:nowrap}
+#arena-mode{display:inline-block;background:#f3f6ff;color:#07132e;padding:6px 12px;font:900 24px var(--font-title);letter-spacing:1px}
+.arena-format-caption{font:700 23px var(--font-title);letter-spacing:2px;color:#c8d6f5}
+#arena-gameword{position:absolute;right:52px;top:37px;text-align:right;font:900 35px var(--font-body);letter-spacing:4px;color:#f3f6ff}
+#arena-gameword small{display:block;font:600 10px var(--font-title);letter-spacing:2.7px;color:#c9dafb;margin-top:3px}
+#sponsor-bar{position:absolute;top:123px;left:50px;right:50px;height:24px;background:none;border:0;gap:22px;justify-content:flex-start;opacity:.78;z-index:21}
+.sp-item{font-size:12px;letter-spacing:.4px;white-space:nowrap}.sp-item img{max-height:14px}.sp-item span{color:#c4d2ed!important}.sp-sep{height:11px;background:#bdcced40}
+/* 身份条独立覆盖在舞台下沿。保留原有名称节点。 */
+.team-header-box{position:absolute;top:580px;height:74px;width:600px;padding:0 50px;gap:15px;background:#102225ed!important;border-top:2px solid #91bcb05e;display:flex;align-items:center;box-shadow:none}
+.team-header-box.blue{left:0;clip-path:polygon(0 0,100% 0,94% 100%,0 100%)}
+.team-header-box.red{right:0;clip-path:polygon(0 0,100% 0,100% 100%,6% 100%);flex-direction:row-reverse;text-align:right}
+.team-logo-wrap,.team-logo-wrap.red{width:49px;height:49px;border-radius:50%;border:1px solid #c9dcff54;box-shadow:none;background:#1e3e3f;overflow:hidden;display:grid;place-items:center;position:relative}
+.team-logo-img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}.team-logo-img[hidden]{display:none}
+.arena-player-initial{font:800 19px var(--font-body);color:#ebf1ff;letter-spacing:0}
+.team-text-meta{display:flex;flex-direction:row;align-items:center;gap:14px;max-width:450px}
+.team-header-box.red .team-text-meta{flex-direction:row-reverse}
+.team-side-tag{background:#357b78;display:grid;place-items:center;width:34px;height:34px;font:900 22px var(--font-title);letter-spacing:0;color:#fff!important;text-shadow:none;flex-shrink:0}
+.team-side-tag.red{background:#f5f7ff;color:#13272a!important}.team-side-tag span:not(:first-child){display:none}
+.team-player-name{max-width:370px;line-height:1.3;font:800 32px var(--font-body);letter-spacing:.2px;text-shadow:none;color:#fff}
+.score-gems,.team-subtitle,.col-header{display:none}
+/* 中央舞台与轻量品牌水印。 */
+#center{position:absolute;top:160px;left:0;width:1920px;height:420px;display:block;padding:0;background:transparent;z-index:3}
+#video-area{position:absolute;inset:0;margin:0;background:transparent;border:0;box-shadow:none;overflow:hidden}
+#bp-seq-bar{display:none}
+#arena-watermark{position:absolute;left:50%;top:23px;width:520px;height:370px;transform:translateX(-50%);color:#afd1c6;opacity:.08;pointer-events:none}
+#arena-watermark svg{width:100%;height:100%}
+#arena-watermark::after{content:'JIUYU';position:absolute;top:320px;left:50%;transform:translateX(-50%);font:800 128px var(--font-title);letter-spacing:18px;color:transparent;-webkit-text-stroke:1px #9bc5bb;opacity:.65}
+#bp-idle{inset:auto 0 24px;display:flex;gap:0;justify-content:flex-end;align-items:center;color:#bed6d0;opacity:.55}
+#bp-idle h1,#bp-idle>p:first-child{display:none}#bp-idle #idle-phase{font:500 17px var(--font-body);letter-spacing:1px}
+/* 禁用与当前操作横条。 */
+#bottom{position:absolute;top:654px;left:0;width:1920px;height:80px;background:#0a1518f5;border:0;border-bottom:3px solid #6fae9d;box-shadow:none;display:block;z-index:15}
+#bottom::before,.bt-holo-box,.bt-current-turn,.bt-phase-title{display:none}
+.bt-status-box{display:none}
+#arena-action{position:absolute;left:500px;right:600px;top:0;height:77px;display:flex;align-items:center;justify-content:center;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding:0 20px;color:#eff4ff;font:700 26px var(--font-body);letter-spacing:.3px}
+#bp-timer-widget{position:absolute;left:1320px;top:7px;width:120px;height:64px;opacity:0;transform:none;transition:opacity .15s;z-index:20;display:flex;align-items:center;pointer-events:none}
+#bp-timer-widget.visible{opacity:1}
+#bp-timer-widget::before{content:'';position:absolute;left:-20px;top:10px;bottom:9px;border-left:1px solid #8baff180}
+.timer-svg-box{width:110px;height:64px;position:relative}.timer-svg-box svg{display:none}
+.timer-num-display{position:absolute;inset:0 auto 0 0;width:78px;display:flex;align-items:center;justify-content:flex-start;font:800 55px var(--font-title);line-height:1;letter-spacing:-1px;text-shadow:none}
+.timer-svg-box::after{content:'秒';position:absolute;left:82px;bottom:8px;font:600 16px var(--font-body);color:#a8bee4}
+.timer-sub-label{display:none}
+.bt-score-board{position:fixed;top:93px;left:50%;transform:translateX(-50%);height:23px;gap:10px;z-index:22}
+.bt-score-team{display:none}.bt-score-digits{font:700 18px var(--font-title);gap:12px;letter-spacing:2px}.bt-score-digits span{color:#dae6ff!important}.bt-score-divider{font-size:14px}
+/* 双方各9选，第一排5张、第二排4张居中。 */
+.player-column{position:absolute;top:734px;width:880px;height:346px;display:block;background:#102023;border:0;z-index:16}
+#p1-panel{left:0;border:0}#p2-panel{right:0;border:0}
+.pick-cards-container{display:grid;grid-template-columns:repeat(10,minmax(0,1fr));grid-template-rows:repeat(2,minmax(0,1fr));height:346px;width:100%;gap:2px;padding:0;overflow:visible;background:#091416}
+.es-pick-card{grid-column:span 2;display:block;position:relative;min-height:0;border:1px solid #284847;border-radius:0;box-shadow:none!important;animation:none!important;background:linear-gradient(135deg,#183b3b,#0d2024);overflow:hidden;transition:border-color .15s}
+.es-pick-card:nth-child(6){grid-column:2/span 2}
+.es-pick-portrait-box{position:absolute;inset:0;width:100%;height:100%;overflow:hidden}
+.es-pick-portrait-img{width:100%;height:100%;object-fit:cover;transform:none!important}
+.es-pick-meta,#p2-pick-cards .es-pick-meta{position:absolute;inset:0;padding:0;text-align:center;display:block;z-index:3;background:linear-gradient(180deg,#02081a00 45%,#02081aa8 75%,#02081af5 100%)}
+.es-pick-slot-tag{position:absolute;top:4px;left:5px;font:800 12px var(--font-title);color:#fff!important;background:#051026a6;padding:2px 3px;letter-spacing:.4px}
+.es-pick-name-zh{position:absolute;bottom:10px;left:3px;right:3px;max-width:none;font:800 21px var(--font-body);letter-spacing:0;color:#fff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-shadow:0 2px 4px #000}
+.es-pick-badge-row{display:none}
+.es-pick-card.empty .es-empty-hint{position:absolute;inset:auto 0 10px;text-align:center;font:800 30px var(--font-title);color:#9cbfb7;letter-spacing:0}
+.es-pick-card.empty::before{display:block!important;content:'';position:absolute;width:29px;height:2px;background:#90b7ac6b;top:42%;left:calc(50% - 15px);transform:rotate(-45deg)}
+.es-pick-card.active.blue,.es-pick-card.active.red{border:3px solid #c5e8dc;background:linear-gradient(130deg,#275954,#132f32);box-shadow:inset 0 0 18px #84bdaa26!important}
+.es-pick-card.active .es-pick-name-zh{bottom:50px;color:#f2f7ff!important;font-size:20px}
+.es-pick-card.active .es-pick-slot-tag{background:none;color:#d2e2ff!important}
+.es-picking-flag{position:absolute;left:0!important;right:0!important;bottom:15px;top:auto;text-align:center;font:700 11px var(--font-title);letter-spacing:1.5px;color:#c5e8dc!important}
+.ban-section-tray{position:absolute;top:-79px;left:50px;right:auto;width:296px;height:74px;margin:0;padding:6px 0 7px;border:0;box-shadow:none;background:none;z-index:20}
+#p2-panel .ban-section-tray{right:50px;left:auto}
+.ban-tray-lbl{display:none}
+.ban-cards-grid{display:flex;gap:6px;height:61px;justify-content:flex-start}
+#p2-ban-cards{justify-content:flex-end}
+.es-ban-slot{width:62px;height:59px;flex:0 0 62px;border:2px solid #6e86ae80;border-radius:0;background:#183232;transform:skew(-6deg);box-shadow:none;overflow:hidden}
+.es-ban-slot.empty{border:1px solid #5e79a34d;background:#12292c}.es-ban-slot.empty span{font:700 14px var(--font-title);color:#7e9ac7}
+.es-ban-artwork{filter:grayscale(1) brightness(.63);object-fit:cover;object-position:center 22%}
+.es-ban-name-overlay,.es-ban-badge-x{display:none}.es-ban-slash{height:2px;background:#b3c9edb3;box-shadow:none;transform:rotate(-47deg)}
+.es-ban-slot.active{border-color:#e9f2ff;background:#28504d;animation:none}.es-ban-slot.active span{font-size:9px!important;color:#f1f6ff!important}
+body[data-bp-mode="pick_only"] .ban-section-tray{display:none}
+#arena-divider{position:absolute;left:880px;top:734px;width:160px;height:346px;background:linear-gradient(180deg,#122b2c,#102226);display:flex;align-items:center;justify-content:center;flex-direction:column;gap:16px;z-index:17;border-left:1px solid #355650;border-right:1px solid #355650;color:#eff5ff}
+#arena-divider svg{width:66px;height:78px}#arena-divider strong{font:800 19px var(--font-body);letter-spacing:3px}#arena-rule{font:600 10px var(--font-title);letter-spacing:1px;color:#a8c8bf}
+/* 锁定提示仅使用中央舞台，不覆盖底部选角信息。 */
+#spotlight{inset:0;background:none}#spotlight .spot-bg-overlay{background:#132a2be8}
+#spotlight .spot-card-wrapper{width:650px;height:360px;max-height:360px;display:flex;flex-direction:row;align-items:stretch;overflow:hidden;transform:none;border:1px solid #83aaff80;border-radius:0;background:#132a2b;box-shadow:none}
+#spotlight .spot-hero-art-box{width:285px;height:360px;flex:0 0 285px;position:relative}
+#spotlight .spot-img{width:100%;height:100%;object-fit:cover}
+#spotlight .spot-banner-info{position:relative;inset:auto;flex:1;background:#132a2b;display:flex;flex-direction:column;justify-content:center;padding:28px;box-shadow:none;border:0}
+#spotlight .spot-meta-row{display:flex;flex-wrap:wrap;gap:8px}#spotlight .spot-element-pill,#spotlight .spot-role-pill{display:none}
+#spotlight .spot-name-zh{font:900 39px var(--font-body);margin-top:20px;letter-spacing:0}
+#spotlight .spot-name-en{font:600 17px var(--font-title);letter-spacing:2px;margin-top:7px;color:#b1c6e9}
+#spotlight .spot-action-desc{font:500 14px var(--font-body);line-height:1.5;letter-spacing:0;margin-top:20px;color:#c7d6ed}
+#spotlight .spot-ban-cover{inset:0 auto 0 0;width:285px;height:360px}.spot-ban-icon{font-size:72px}.spot-ban-text{font-size:15px}
+#spotlight .spot-badge-tag{font-size:12px;letter-spacing:1px;padding:5px 8px;box-shadow:none!important}
+#sfx-unlock{z-index:100;font-size:15px;top:170px;bottom:auto;left:25px;right:auto}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{transition:none!important;animation:none!important}}
+/* 局比分位于模式行下方，避免与白色模式标签相叠。 */
+.bt-score-board{top:111px;height:22px}.bt-score-digits{font:700 17px var(--font-title);line-height:22px}
+/* 2026-10-24：使用用户提供的蓝桉互娱原始Logo；SVG滤镜只负责白色透明呈现。 */
+#center-header{top:24px}.match-title-row{gap:14px}.match-logo{width:68px;height:70px}.arena-brand-wordmark{width:207px;height:89px;color:white}.arena-brand-caption{margin-left:83px;margin-top:0;font:600 11px var(--font-body);letter-spacing:2px}
+#arena-watermark{width:360px;height:360px;top:18px}#arena-watermark::after{content:'LANAN';top:292px;font-size:100px;letter-spacing:12px}
+#arena-divider svg{width:78px;height:82px}#arena-divider strong{font-size:17px;letter-spacing:1px}
+/* 合入旧BP的竖版角色大卡。舞台之外的阵容与身份条始终可见。 */
+#spotlight{--spot-accent:#9cd5c8;--spot-glow:#80c7ad44;transition:opacity .22s ease-out}
+#spotlight.spot-red{--spot-accent:#c8daff;--spot-glow:#8bb8ff44}
+#spotlight.spot-ban{--spot-accent:#ff4e62;--spot-glow:#ff304a55}
+#spotlight .spot-bg-overlay{background:radial-gradient(ellipse at center,#09202199,transparent 68%)}
+#spotlight .spot-card-wrapper{width:288px;height:388px;max-height:388px;display:block;border:1px solid var(--spot-accent);border-radius:5px;background:#040e21;box-shadow:0 10px 40px #0009,0 0 28px var(--spot-glow);opacity:0;transform:translateY(18px) scale(.94);transition:opacity .25s ease-out,transform .45s cubic-bezier(.16,1,.3,1)}
+#spotlight.show .spot-card-wrapper{opacity:1;transform:translateY(0) scale(1);animation:arena-card-enter .45s cubic-bezier(.16,1,.3,1)}
+#spotlight .spot-hero-art-box{position:absolute;inset:0;width:100%;height:100%}
+#spotlight .spot-img{width:100%;height:100%;object-fit:cover;transform:scale(1.04);transition:transform 3.2s ease-out}
+#spotlight.show .spot-img{transform:scale(1)}
+#spotlight .spot-banner-info{position:absolute;inset:auto 0 0;display:flex;gap:2px;padding:46px 16px 15px;background:linear-gradient(0deg,#020919 0%,#020919ee 60%,transparent 100%);z-index:12}
+#spotlight .spot-name-zh{font:900 29px var(--font-body);margin-top:6px;line-height:1.2}
+#spotlight .spot-name-en{font-size:13px;margin-top:3px;letter-spacing:1px}
+#spotlight .spot-action-desc{font:500 11px var(--font-body);margin-top:7px;line-height:1.4}
+#spotlight .spot-badge-tag{font-size:9px;letter-spacing:1px;padding:3px 6px}
+#spotlight .spot-meta-row{gap:5px}.spot-role-pill,.spot-element-pill{display:none!important}
+#spotlight .spot-ban-cover{inset:0;width:100%;height:100%;background:linear-gradient(180deg,#a7153599,#d31a3b66 65%,#520b2144);z-index:10}
+#spotlight .spot-ban-icon{font-size:92px;text-shadow:0 0 22px #ff3344;animation:none;transform:none;color:#ff6373}
+#spotlight .spot-ban-text{font-size:10px;letter-spacing:3px;padding:3px 10px;margin-top:1px}
+#spotlight .spot-ban-laser-slash1,#spotlight .spot-ban-laser-slash2{display:block!important;width:145%;height:2px;background:#ffd8dc;box-shadow:0 0 10px #ff3455;opacity:0}
+#spotlight.show.spot-ban .spot-ban-laser-slash1{animation:arena-ban-cut-one .38s ease-out .10s both}
+#spotlight.show.spot-ban .spot-ban-laser-slash2{animation:arena-ban-cut-two .38s ease-out .24s both}
+#spotlight .spot-light-sweep{display:block!important;background:linear-gradient(115deg,transparent 35%,#ffffff33 50%,transparent 65%)}
+#spotlight.show .spot-light-sweep{animation:spotLightSweep .8s ease-out .10s both}
+@keyframes arena-card-enter{from{opacity:0;transform:translateY(18px) scale(.94)}to{opacity:1;transform:translateY(0) scale(1)}}
+@keyframes arena-ban-cut-one{from{opacity:0;transform:rotate(-38deg) scaleX(0)}to{opacity:1;transform:rotate(-38deg) scaleX(1)}}
+@keyframes arena-ban-cut-two{from{opacity:0;transform:rotate(38deg) scaleX(0)}to{opacity:1;transform:rotate(38deg) scaleX(1)}}
+@media(prefers-reduced-motion:reduce){#spotlight.show .spot-card-wrapper{animation:none!important;transform:none!important}#spotlight .spot-img{transform:none!important}#spotlight .spot-light-sweep{display:none!important}#spotlight.spot-ban .spot-ban-laser-slash1,#spotlight.spot-ban .spot-ban-laser-slash2{opacity:1;animation:none!important}}
+
+/* 雨夜墨青：用低饱和矿物青绿和炭灰区分参考赛事的钴蓝舞台。 */
+#app{background:radial-gradient(ellipse at 80% 30%,#28575166,transparent 55%),linear-gradient(115deg,#080e10 0%,#13272a 54%,#1d403d 100%)}
+#app::before{background:radial-gradient(ellipse at 45% 110%,#8dbfa912,transparent 63%)}
+#arena-topline,#arena-gameword{color:#eaf4ef}#arena-mode{background:#edf3ea;color:#182b29}
+.team-side-tag{background:#397b73}.team-side-tag.red{background:#edf3ea}
+#arena-watermark{color:#c7dccf;opacity:.065}#arena-divider{background:linear-gradient(180deg,#19312f,#0e1f22)}
+.es-pick-card.empty{background:linear-gradient(145deg,#1b3535,#0d1c20)}
+.es-pick-card.empty .es-empty-hint{color:#9cbfb7}
+#spotlight .spot-card-wrapper{background:#0e1f22}#spotlight .spot-banner-info{background:linear-gradient(0deg,#071315 0%,#071315ee 60%,transparent 100%)}

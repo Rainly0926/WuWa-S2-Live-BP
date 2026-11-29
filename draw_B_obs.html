@@ -3,9 +3,8 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>旧雨杯 · B组抽签 · 导播</title>
-<link href="https://fonts.googleapis.com/css2?family=Nunito:wght@400;700;800;900&family=Noto+Sans+SC:wght@300;400;700&display=swap" rel="stylesheet">
-<script src="https://unpkg.com/mqtt/dist/mqtt.min.js"></script>
+<title>旧雨杯第二季S2 · B组抽签 · 导播</title>
+<script src="mqtt.min.js"></script><script src="sync-security.js"></script><script src="sync-config.js"></script><script src="draw-sync.js"></script>
 <style>
   :root {
     --pink: #f472b6; --pink-light: #fbcfe8; --lavender: #a78bfa;
@@ -220,8 +219,6 @@
   // ══════════════════════════════════
   //  与主控端 draw_B.html 保持相同频道名
   // ══════════════════════════════════
-  const DRAW_CHANNEL  = 'wuwa_draw_B_114514';
-  const EVENT_CHANNEL = DRAW_CHANNEL + '_ev';
 
   let obsPlayers   = [];
   let rollingTimer = null;
@@ -316,32 +313,12 @@
     knownDrawnLen = drawn.length;
   }
 
-  // ── MQTT 连接 ──
-  const client = mqtt.connect('wss://broker.emqx.io:8084/mqtt', {
-    clientId: 'draw_obs_' + (Math.random() * 1e9 | 0).toString(36),
-    reconnectPeriod: 3000, connectTimeout: 10000, clean: true
+  // 抽签播出独立于 BP 节目，使用同一角色包中的频道与 broker。
+  window.DrawSync.connect('B', {
+    onState: renderState,
+    onEvent: handleAnimEvent,
+    onStatus: setStatus
   });
-
-  client.on('connect', () => {
-    client.subscribe(DRAW_CHANNEL);   // 全量状态（retain，刷新可恢复）
-    client.subscribe(EVENT_CHANNEL);  // 动画事件（实时，不持久）
-    setStatus('ok', '已连接 · ' + DRAW_CHANNEL);
-  });
-
-  client.on('message', (topic, msg) => {
-    try {
-      const data = JSON.parse(msg.toString());
-      if (topic === EVENT_CHANNEL) {
-        handleAnimEvent(data);   // 播动画
-      } else {
-        renderState(data);       // 更新历史
-      }
-    } catch(e) {}
-  });
-
-  client.on('error',     () => setStatus('err',  '连接错误'));
-  client.on('offline',   () => setStatus('warn', '离线，重连中...'));
-  client.on('reconnect', () => setStatus('warn', '重连中...'));
 </script>
 </body>
 </html>

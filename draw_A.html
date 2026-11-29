@@ -3,8 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>旧雨杯 · 8强抽签</title>
-<link href="https://fonts.googleapis.com/css2?family=Nunito:wght@400;700;800;900&family=Noto+Sans+SC:wght@300;400;700&display=swap" rel="stylesheet">
+<title>旧雨杯第二季S2 · 8强抽签</title>
 <style>
   :root {
     --pink: #f472b6;
@@ -631,7 +630,7 @@
     box-shadow: 0 8px 22px rgba(244,114,182,0.35);
   }
 </style>
-<script src="https://unpkg.com/mqtt/dist/mqtt.min.js"></script>
+<script src="mqtt.min.js"></script><script src="sync-security.js"></script><script src="sync-config.js"></script><script src="draw-sync.js"></script>
 </head>
 <body>
 <div class="wrapper">
@@ -643,7 +642,7 @@
       <span class="badge-dot"></span>
     </div>
     <h1>8 强</h1>
-    <div class="subtitle">旧雨杯 · 8强抽签系统</div>
+    <div class="subtitle">旧雨杯第二季S2 · 8强抽签系统</div>
     <div id="sync-badge" style="font-size:10px;letter-spacing:2px;margin-top:6px;color:rgba(216,180,254,0.35);font-family:'Nunito',sans-serif;transition:color 0.4s">● 直播同步未连接</div>
     <div class="divider">
       <div class="divider-line"></div>
@@ -753,11 +752,13 @@
   }
 
   function saveNames() {
+    if(drawTransport&&!drawTransport.canPublish()){alert("同步已断开，请暂停并重新核对抽签状态。");return;}
     players = players.map((_, i) => {
       const val = document.getElementById('ei-' + i).value.trim();
       return val || DEFAULT_NAMES[i] || `选手${String(i+1).padStart(2,'0')}`;
     });
     init();
+    pushState();
   }
 
   function updateProgress() {
@@ -780,6 +781,7 @@
   }
 
   async function doDraw() {
+    if(drawTransport&&!drawTransport.canPublish()){alert("同步已断开，请暂停并重新核对抽签状态。");return;}
     if (isDrawing || remaining.length === 0 || drawn.length >= DRAW_COUNT) return;
     isDrawing = true;
     document.getElementById('drawBtn').disabled = true;
@@ -805,6 +807,7 @@
       }, 80);
       await new Promise(r => setTimeout(r, 1400));
       clearInterval(ticker); ticker = null;
+      if(drawTransport&&!drawTransport.canPublish()){remaining.push(picked);document.getElementById("drawBtn").disabled=false;alert("抽签过程中连接断开，请核对同步状态后重试。");return;}
       resultArea.classList.remove('drawing');
       spawnBursts(resultArea);
 
@@ -849,41 +852,35 @@
     document.getElementById('historyList').appendChild(item);
   }
 
-  function resetAll() { isDrawing = false; init(); pushState(); }
+  function resetAll() { if(drawTransport&&!drawTransport.canPublish()){alert("同步已断开，请暂停并重新核对抽签状态。");return;} isDrawing = false; init(); pushState(); }
 
   // ══════════════════════════════════════
   //  MQTT 直播同步（与 draw_A_obs.html 配对）
   // ══════════════════════════════════════
-  const DRAW_CHANNEL  = 'wuwa_draw_A_114514';
-  const EVENT_CHANNEL = DRAW_CHANNEL + '_ev';
-  let _mqttClient = null;
-
-  function initMQTT() {
-    if (typeof mqtt === 'undefined') return;
-    _mqttClient = mqtt.connect('wss://broker.emqx.io:8084/mqtt', {
-      clientId: 'draw_ctrl_' + (Math.random() * 1e9 | 0).toString(36),
-      reconnectPeriod: 3000, connectTimeout: 10000, clean: true
-    });
-    const badge = document.getElementById('sync-badge');
-    _mqttClient.on('connect',   () => { if (badge) { badge.textContent='● 直播同步已连接'; badge.style.color='#20c8a0'; } });
-    _mqttClient.on('error',     () => { if (badge) { badge.textContent='● 同步断开';       badge.style.color='#ff3366'; } });
-    _mqttClient.on('offline',   () => { if (badge) { badge.textContent='● 同步离线';       badge.style.color='#fbbf24'; } });
-    _mqttClient.on('reconnect', () => { if (badge) { badge.textContent='● 重连中...';      badge.style.color='#fbbf24'; } });
+  let drawTransport=null;
+  function restoreDraw(state){
+    if(isDrawing||!Array.isArray(state.players)||!Array.isArray(state.drawn))return;
+    players=state.players.map(x=>String(x).slice(0,120)).slice(0,DRAW_COUNT);
+    drawn=state.drawn.filter(x=>x&&typeof x.name==='string'&&Number.isInteger(x.idx)).slice(0,DRAW_COUNT);
+    remaining=players.map((name,i)=>({name,idx:i+1})).filter(p=>!drawn.some(d=>d.idx===p.idx));
+    renderSlots();renderEdit();updateProgress();
+    document.getElementById('historyList').innerHTML='';
+    document.getElementById('historySection').style.display=drawn.length?'block':'none';
+    drawn.forEach((player,i)=>addHistory(player,i+1));
+    const complete=drawn.length>=DRAW_COUNT;
+    document.getElementById('completeBanner').classList.toggle('show',complete);
+    document.getElementById('drawBtn').disabled=complete;
+    document.getElementById('drawBtn').textContent=complete?'⭐ 抽签完成':'✨ 开始抽签';
   }
-
-  function pushState() {
-    if (!_mqttClient || !_mqttClient.connected) return;
-    const state = { group: 'A', players, drawn, complete: drawn.length >= DRAW_COUNT };
-    _mqttClient.publish(DRAW_CHANNEL, JSON.stringify(state), { qos: 1, retain: true });
+  function pushState(){
+    if(drawTransport)drawTransport.publishState({group:'A',players,drawn,complete:drawn.length>=DRAW_COUNT});
   }
-
-  function pushEvent(data) {
-    if (!_mqttClient || !_mqttClient.connected) return;
-    _mqttClient.publish(EVENT_CHANNEL, JSON.stringify(data), { qos: 0, retain: false });
-  }
-
-  initMQTT();
+  function pushEvent(data){if(drawTransport)drawTransport.publishEvent(data);}
   init();
+  drawTransport=window.DrawSync.connect('A',{
+    onState:restoreDraw,
+    onStatus:(kind,text)=>{const badge=document.getElementById('sync-badge');if(badge){badge.textContent=text;badge.style.color=kind==='ok'?'#20c8a0':kind==='err'?'#ff3366':'#fbbf24';}}
+  });
 </script>
 </body>
 </html>

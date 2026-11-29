@@ -1,0 +1,156 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>旧雨杯第二季S2 · 鸣潮竞速赛播出</title>
+<link rel="stylesheet" href="broadcast.css?v=20261025unified">
+<script src="mqtt.min.js"></script><script src="sync-security.js"></script><script src="sync-config.js?v=20261024audit"></script>
+
+</head>
+<body class="output-mode">
+<div id="viewer-tools" hidden><button id="viewer-fullscreen" type="button" aria-pressed="false">⛶ 点击全屏放大</button><span id="viewer-message" role="status"></span></div>
+<main id="stage-viewport" aria-label="旧雨杯第二季S2播出画面">
+  <div id="stage">
+    <iframe id="bp-view" title="BP 选角画面" allow="autoplay"></iframe>
+    <section id="versus-view" class="scene waiting-scene pk-scene" hidden aria-label="BP结束PK页面">
+      <div class="pk-row pk-row-1" id="pk-row-1" aria-label="选手一阵容 1-9"></div>
+      <div class="pk-mid">
+        <article class="pk-player blue"><div class="waiting-avatar"><span data-initial="1">一</span><img data-avatar="1" alt="A 方选手头像" hidden></div><div><small>A 方 · 选手①</small><h1 data-name="1">玩家一</h1><p data-sub="1">旧雨杯第二季S2参赛选手</p></div></article>
+        <div class="pk-center"><em>旧雨杯第二季S2 · PK</em><div class="pk-vs">VS</div><div class="waiting-match-score"><span data-score="1">0</span><b>:</b><span data-score="2">0</span></div><div class="waiting-clock"><strong id="waiting-countdown">05:00</strong><span id="waiting-clock-status">等待导播开始</span></div></div>
+        <article class="pk-player red"><div class="waiting-avatar"><span data-initial="2">二</span><img data-avatar="2" alt="B 方选手头像" hidden></div><div><small>B 方 · 选手②</small><h1 data-name="2">玩家二</h1><p data-sub="2">旧雨杯第二季S2参赛选手</p></div></article>
+      </div>
+      <div class="pk-row pk-row-2" id="pk-row-2" aria-label="选手二阵容 1-9"></div>
+    </section>
+    <section id="warmup-view" class="scene warmup-scene" hidden aria-label="选手热身">
+      <header class="warmup-head"><div class="warmup-side blue"><span class="warmup-tag">选手①</span><strong data-name="1">玩家一</strong></div><div class="warmup-title">选手热身 · WARM UP<small id="warmup-clock">05:00</small></div><div class="warmup-side red"><span class="warmup-tag">选手②</span><strong data-name="2">玩家二</strong></div></header>
+      <div id="warmup-host" hidden></div>
+      <div id="warmup-lineups" class="warmup-lineups" aria-label="双方本局已选角色池">
+        <section class="wl-side blue"><header><b>A 方 · 本局已选角色</b><span id="wl-team-1">自由编队</span></header><div class="wl-row" id="wl-row-1"></div></section>
+        <section class="wl-side red"><header><b>B 方 · 本局已选角色</b><span id="wl-team-2">自由编队</span></header><div class="wl-row" id="wl-row-2"></div></section>
+      </div>
+    </section>
+    <section id="predict-view" class="scene predict-scene" hidden aria-label="比分预测">
+      <header class="predict-head"><div class="predict-brand">旧雨杯第二季S2<small>JIUYU CUP · SCORE PREDICTION</small></div><h2>比分预测</h2><div class="predict-tag">嘉宾赛前预测</div></header>
+      <div class="predict-versus" id="predict-versus">
+        <div class="pv-side blue"><div class="pv-avatar" id="pv-avatar-1"><span></span><img alt="" hidden></div><div class="pv-meta"><small>A 方</small><strong data-name="1">玩家一</strong></div></div>
+        <div class="pv-mid"><b>VS</b></div>
+        <div class="pv-side red"><div class="pv-avatar" id="pv-avatar-2"><span></span><img alt="" hidden></div><div class="pv-meta"><small>B 方</small><strong data-name="2">玩家二</strong></div></div>
+      </div>
+      <div class="predict-consensus" id="predict-consensus" data-n="0"></div>
+      <div id="predict-grid" class="predict-grid"></div>
+      <footer class="predict-foot">嘉宾预测仅供娱乐 · 以实际比赛结果为准</footer>
+    </section>
+    <section id="ready-view" class="scene live-scene" hidden aria-label="比赛实况">
+      <header class="live-scorebar">
+        <div class="live-brand"><strong>旧雨杯第二季S2</strong><span>鸣潮竞速赛</span></div>
+        <div class="live-scoreboard-mid">
+          <div class="live-competitor blue">
+            <div class="live-player-avatar" id="live-avatar-1"><span data-initial="1">一</span><img data-avatar="1" alt="" hidden></div>
+            <div class="live-player-info"><span data-name="1">玩家一</span><small class="live-team-total">总分 <strong id="live-score-1">—</strong></small></div>
+          </div>
+          <div class="live-bo-score" aria-label="本场大比分">
+            <small>比分</small>
+            <div><b data-match-score="1">0</b><i>:</i><b data-match-score="2">0</b></div>
+          </div>
+          <div class="live-competitor red">
+            <div class="live-player-info"><span data-name="2">玩家二</span><small class="live-team-total">总分 <strong id="live-score-2">—</strong></small></div>
+            <div class="live-player-avatar" id="live-avatar-2"><span data-initial="2">二</span><img data-avatar="2" alt="" hidden></div>
+          </div>
+        </div>
+        <div class="live-right-cluster">
+          <div id="live-casters-bar" class="casters-pill-bar" data-casters-host hidden aria-label="本期解说"></div>
+          <div class="onair-label"><span id="active-source-label">A 方画面</span><small id="live-attempt-label">第 1 队 · 重开 5/5 · 计分 2/2</small></div>
+        </div>
+      </header>
+      <div class="live-match">
+        <aside class="live-roster blue"><div class="roster-heading"><span>A 方阵容</span><strong data-name="1">玩家一</strong></div><div class="roster" id="roster-1"></div></aside>
+        <div class="feed-stack" aria-label="当前比赛直播画面">
+          <article class="feed blue" id="feed-1"><div class="feed-title"><strong data-name="1">玩家一</strong><span id="feed-status-1">等待直播来源</span></div><div class="feed-screen"><video id="feed-video-1" autoplay playsinline muted></video><iframe id="feed-iframe-1" class="feed-iframe" style="display:none;position:absolute;inset:0;width:100%;height:100%;border:0;z-index:2;" allow="autoplay; fullscreen"></iframe><div class="feed-empty" id="feed-placeholder-1"><strong>A 方画面待接入</strong><span>配置直播间链接、视频直链或选手投屏</span></div></div></article>
+          <article class="feed red" id="feed-2"><div class="feed-title"><strong data-name="2">玩家二</strong><span id="feed-status-2">等待直播来源</span></div><div class="feed-screen"><video id="feed-video-2" autoplay playsinline muted></video><iframe id="feed-iframe-2" class="feed-iframe" style="display:none;position:absolute;inset:0;width:100%;height:100%;border:0;z-index:2;" allow="autoplay; fullscreen"></iframe><div class="feed-empty" id="feed-placeholder-2"><strong>B 方画面待接入</strong><span>配置直播间链接、视频直链或选手投屏</span></div></div></article>
+        </div>
+        <aside class="live-roster red"><div class="roster-heading"><span>B 方阵容</span><strong data-name="2">玩家二</strong></div><div class="roster" id="roster-2"></div></aside>
+      </div>
+      <footer class="live-footer"><div class="live-footer-side"><div class="live-footer-identity"><span data-name="1">玩家一</span><small id="squad-label-1">第 1 队</small></div><div id="live-team-scores-1" class="live-team-scores"></div></div><p id="current-live-caption">当前播出：A 方</p><div class="live-footer-side"><div class="live-footer-identity"><span data-name="2">玩家二</span><small id="squad-label-2">第 1 队</small></div><div id="live-team-scores-2" class="live-team-scores"></div></div></footer>
+    </section>
+    <section id="result-view" class="scene result-scene" hidden aria-label="本场赛果">
+      <header class="stage-banner">
+        <div class="sb-brand"><strong>旧雨杯第二季S2</strong><small>MATCH RESULT · 赛果总结</small></div>
+        <div class="sb-mid-score">
+          <div class="sb-player blue"><div class="live-player-avatar"><span data-initial="1">一</span><img data-avatar="1" alt="" hidden></div><strong data-name="1">玩家一</strong></div>
+          <div class="live-bo-score"><small>比分</small><div><b data-match-score="1">0</b><i>:</i><b data-match-score="2">0</b></div></div>
+          <div class="sb-player red"><strong data-name="2">玩家二</strong><div class="live-player-avatar"><span data-initial="2">二</span><img data-avatar="2" alt="" hidden></div></div>
+        </div>
+        <div class="casters-pill-bar" data-casters-host hidden></div>
+      </header>
+      <div class="result-headline"><span>MATCH RESULT</span><h2>本场比赛结果</h2></div>
+      <div class="result-stage-grid">
+        <article class="res-card blue" id="res-box-1">
+          <div class="res-card-top"><div class="res-card-avatar"><span data-initial="1">一</span><img data-avatar="1" alt="" hidden></div><div class="res-card-meta"><h3 data-name="1">玩家一</h3><span class="res-verdict" id="res-verdict-1">进行中</span></div><div class="res-big-num" data-match-score="1">0</div></div>
+          <div class="res-section"><div class="res-section-title">选用阵容 (9 位)</div><div class="res-picks-strip" id="res-picks-1"></div></div>
+          <div class="res-section"><div class="res-section-title is-ban">禁用角色 (4 位)</div><div class="res-bans-strip" id="res-bans-1"></div></div>
+        </article>
+        <div class="res-center-vs"><b>VS</b></div>
+        <article class="res-card red" id="res-box-2">
+          <div class="res-card-top"><div class="res-card-avatar"><span data-initial="2">二</span><img data-avatar="2" alt="" hidden></div><div class="res-card-meta"><h3 data-name="2">玩家二</h3><span class="res-verdict" id="res-verdict-2">进行中</span></div><div class="res-big-num" data-match-score="2">0</div></div>
+          <div class="res-section"><div class="res-section-title">选用阵容 (9 位)</div><div class="res-picks-strip" id="res-picks-2"></div></div>
+          <div class="res-section"><div class="res-section-title is-ban">禁用角色 (4 位)</div><div class="res-bans-strip" id="res-bans-2"></div></div>
+        </article>
+      </div>
+    </section>
+    <section id="schedule_today-view" class="scene schedule-today-scene" hidden aria-label="今日赛程">
+      <header class="stage-banner">
+        <div class="sb-brand"><strong>旧雨杯第二季S2</strong><small>TODAY SCHEDULE · 今日对阵</small></div>
+        <div class="sb-title-block"><h2>今日赛程预告</h2><small id="sched-today-count">共 1 场对阵</small></div>
+        <div class="casters-pill-bar" data-casters-host hidden></div>
+      </header>
+      <div class="sched-today-list" id="sched-today-list"></div>
+    </section>
+    <section id="schedule_future-view" class="scene schedule-future-scene" hidden aria-label="未来赛程">
+      <header class="stage-banner">
+        <div class="sb-brand"><strong>旧雨杯第二季S2</strong><small>UPCOMING MATCHES · 后续预告</small></div>
+        <div class="sb-title-block"><h2>未来赛程预告</h2><small id="sched-future-count">敬请期待</small></div>
+        <div class="casters-pill-bar" data-casters-host hidden></div>
+      </header>
+      <div class="sched-future-list" id="sched-future-list"></div>
+    </section>
+    <section id="promotion-view" class="scene promotion-scene" hidden aria-label="选手晋级">
+      <header class="stage-banner">
+        <div class="sb-brand"><strong>旧雨杯第二季S2</strong><small>QUALIFIERS · 晋级名单</small></div>
+        <div class="sb-title-block"><h2 id="promo-stage-title">选手晋级榜</h2><small>PROMOTED PLAYERS</small></div>
+        <div class="casters-pill-bar" data-casters-host hidden></div>
+      </header>
+      <div class="promo-cards-grid" id="promo-slots-grid"></div>
+    </section>
+    <div id="bp-live-host" hidden aria-label="BP 中央直播画面"></div>
+    <section id="bp-character-reveal" hidden aria-label="角色出场展示"><div class="reveal-atmosphere"></div><div class="reveal-wordmark" aria-hidden="true">JIUYU</div><div class="reveal-visual"><div class="reveal-live-stage"><img class="reveal-art" alt=""><canvas class="reveal-live-canvas" aria-hidden="true"></canvas></div></div><video playsinline muted hidden></video><canvas class="reveal-particles" aria-hidden="true"></canvas><div class="reveal-info"><span class="reveal-badge"></span><h1 class="reveal-name"></h1><p class="reveal-en"></p><p class="reveal-quote"></p></div><div class="reveal-ban-slash"></div></section>
+    <div id="bp-lock-toast" hidden role="status"><img alt=""><span></span></div>
+    <div id="scene-cover" aria-hidden="true">
+      <div class="stinger-gate stinger-gate-left"></div>
+      <div class="stinger-gate stinger-gate-right"></div>
+      <div class="stinger-sweep stinger-sweep-left"></div>
+      <div class="stinger-sweep stinger-sweep-right"></div>
+      <div class="stinger-speed-lines"></div>
+      <div class="stinger-hud-frame"></div>
+      <div class="stinger-axis"></div>
+      <div class="stinger-diamond"></div>
+      <section class="stinger-brand">
+        <div class="stinger-eyebrow">WUTHERING WAVES TOURNAMENT</div>
+        <h1 class="stinger-title">旧雨杯第二季S2</h1>
+        <div class="stinger-subtitle" id="cover-sub">鸣潮竞速赛</div>
+        <div class="stinger-pulse-line"></div>
+      </section>
+      <div class="stinger-corner-label left">JIUYU CUP · BROADCAST SYSTEM</div>
+      <div class="stinger-corner-label right">SCENE TRANSITION</div>
+      <div class="stinger-flash"></div>
+    </div>
+  </div>
+</main>
+<script src="characters-data.js"></script>
+<script src="bp-arena.js?v=20261027hold"></script>
+<script src="vendor/hls.min.js"></script>
+<script src="character-media.js?v=20261025unified"></script>
+<script src="character-reveal.js?v=20261027hold"></script>
+<script src="bp-live-layout.js?v=20261027hold"></script>
+<script src="broadcast-runtime.js?v=20261027hold"></script>
+<script src="build-info.js"></script>
+</body></html>

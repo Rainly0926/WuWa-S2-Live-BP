@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>旧雨杯第二季S2 · 动态选角转场预览</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; background: #030812; color: #eaf8ff; font: 16px "Noto Sans SC", "PingFang SC", sans-serif; }
+  main { width: min(1440px, 100%); margin: auto; padding: 24px; }
+  h1 { margin: 0 0 8px; font-size: 30px; }
+  p { color: #a6c2d2; line-height: 1.6; }
+  .stage { width: 100%; aspect-ratio: 16/9; overflow: hidden; position: relative; background: linear-gradient(130deg, #102b46, #050b18 55%, #251320); border: 1px solid #2b8bab; }
+  .stage::before { content: "比赛画面 · LIVE"; position: absolute; inset: 0; display: grid; place-items: center; font-size: 50px; font-weight: 700; letter-spacing: .15em; color: #6197ad; }
+  iframe { position: absolute; inset: 0; width: 1920px; height: 1080px; border: 0; transform-origin: top left; }
+  .controls { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 16px; }
+  button { padding: 10px 18px; color: #eaf8ff; background: #10263a; border: 1px solid #4b899c; cursor: pointer; font: inherit; }
+  button:hover { border-color: #bff7ff; }
+  button.active { color: #051119; background: #bff7ff; }
+  #status { color: #e5b960; }
+</style>
+</head>
+<body>
+<main>
+  <h1>旧雨杯第二季S2 · 动态选角小转场</h1>
+  <p>演示模式展示两位选手各 3 名角色；实时模式读取本场 BP 同步数据。两侧角色与主色会随选角变化。此页用于预览，不是 OBS 原生 Stinger 视频文件。</p>
+  <div class="stage" id="stage"><iframe id="frame" title="动态选角转场" src="./transition.html?dynamic=1&amp;demo=1&amp;loop=1"></iframe></div>
+  <div class="controls">
+    <button id="demo" class="active">示例阵容</button>
+    <button id="live">本场实时选角</button>
+    <button id="replay">重新播放</button>
+    <button id="freeze">查看切场点</button>
+    <span id="status" role="status"></span>
+  </div>
+</main>
+<script>
+(() => {
+  const frame = document.getElementById('frame');
+  const stage = document.getElementById('stage');
+  const demo = document.getElementById('demo');
+  const live = document.getElementById('live');
+  const status = document.getElementById('status');
+  let mode = 'demo';
+  const resize = () => { frame.style.transform = `scale(${stage.clientWidth / 1920})`; };
+  const updateStatus = () => {
+    if (mode === 'demo') { status.textContent = '示例阵容'; return; }
+    try {
+      const count = frame.contentDocument.querySelectorAll('.team-card').length;
+      const connected = frame.contentWindow.TransitionController?.syncConnected;
+      status.textContent = connected
+        ? (count ? `BP 同步已连接 · 当前显示 ${count} 名角色` : 'BP 同步已连接 · 尚无选角')
+        : (count ? `等待 BP 连接 · 当前显示 ${count} 名缓存角色` : '等待 BP 连接 · 尚无选角');
+    } catch { status.textContent = '正在加载转场'; }
+  };
+  const setMode = next => {
+    mode = next;
+    demo.classList.toggle('active', mode === 'demo');
+    live.classList.toggle('active', mode === 'live');
+    frame.src = `./transition.html?dynamic=1&loop=1${mode === 'demo' ? '&demo=1' : ''}`;
+    updateStatus();
+  };
+  demo.onclick = () => setMode('demo');
+  live.onclick = () => setMode('live');
+  document.getElementById('replay').onclick = () => frame.contentWindow?.TransitionController?.restart();
+  document.getElementById('freeze').onclick = () => frame.contentWindow?.TransitionController?.seek(1250);
+  addEventListener('resize', resize);
+  frame.addEventListener('load', () => { resize(); updateStatus(); });
+  setInterval(updateStatus, 500);
+  resize();
+  setMode('demo');
+})();
+</script>
+</body>
+</html>

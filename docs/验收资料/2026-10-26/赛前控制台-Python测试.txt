@@ -1,0 +1,17 @@
+......127.0.0.1 - - [26/Oct/2026 21:46:37] "GET /api/health HTTP/1.1" 200 -
+....127.0.0.1 - - [26/Oct/2026 21:46:38] "GET /api/video/3fea52402a6e978c4c82eca8c8da5de94a817ac9.m3u8 HTTP/1.1" 502 -
+.127.0.0.1 - - [26/Oct/2026 21:46:39] "GET /api/video/f583ab30f074a15af43ba677cca4a4984f146242.bin HTTP/1.1" 200 -
+.127.0.0.1 - - [26/Oct/2026 21:46:39] "GET /api/video/ac4db5abe4328a9f9f364be3365363aa9c0b53ae.bin HTTP/1.1" 206 -
+.127.0.0.1 - - [26/Oct/2026 21:46:40] "GET /api/video/fcd6622af7f11e6f6a35c509880c99e51de583a6.bin HTTP/1.1" 200 -
+.127.0.0.1 - - [26/Oct/2026 21:46:40] "GET /api/video/b0b7111fd2550cdd6e609825fef2846989686654.bin HTTP/1.1" 200 -
+.127.0.0.1 - - [26/Oct/2026 21:46:41] "GET /api/video/51bd05d06b714aadacd614b828bfb7c0c834ab73.bin HTTP/1.1" 416 -
+127.0.0.1 - - [26/Oct/2026 21:46:41] "GET /api/video/4867a72bad2705bebcbd1efb9dc2f89c200c3d47.m3u8 HTTP/1.1" 416 -
+......127.0.0.1 - - [26/Oct/2026 21:46:42] "GET /api/health HTTP/1.1" 200 -
+.127.0.0.1 - - [26/Oct/2026 21:46:43] "GET /api/health HTTP/1.1" 200 -
+.127.0.0.1 - - [26/Oct/2026 21:46:43] "GET /api/health HTTP/1.1" 200 -
+.127.0.0.1 - - [26/Oct/2026 21:46:44] "GET /api/health HTTP/1.1" 200 -
+..
+----------------------------------------------------------------------
+Ran 26 tests in 8.021s
+
+OK

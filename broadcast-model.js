@@ -1,0 +1,245 @@
+(function(root){
+  'use strict';
+  const scenes = ['bp', 'versus', 'warmup', 'predict', 'ready', 'result', 'schedule_today', 'schedule_future', 'promotion'];
+  const DEFAULT_PREDICTIONS = [
+    { name: '旧雨', handle: '抖音：旧雨', avatar: '', score1: 2, score2: 1, enabled: true },
+    { name: '螃蟹', handle: '抖音：螃蟹账号', avatar: '', score1: 2, score2: 0, enabled: true },
+    { name: '杰哥', handle: '抖音：赵礼杰', avatar: '', score1: 1, score2: 2, enabled: true },
+    { name: '主播一', handle: '抖音：特邀主播', avatar: '', score1: 2, score2: 1, enabled: true },
+    { name: '主播二', handle: '抖音：特邀主播', avatar: '', score1: 1, score2: 2, enabled: true },
+    { name: '主播三', handle: '抖音：特邀主播', avatar: '', score1: 2, score2: 0, enabled: false }
+  ];
+  function normalizePredictions(value){
+    const arr = Array.isArray(value) ? value : [];
+    return DEFAULT_PREDICTIONS.map((def, i) => {
+      const item = arr[i] && typeof arr[i] === 'object' ? arr[i] : {};
+      const name = typeof item.name === 'string' && item.name.trim() ? item.name.trim().slice(0, 24) : def.name;
+      const handle = typeof item.handle === 'string' ? item.handle.trim().slice(0, 40) : def.handle;
+      const avatar = safeAvatar(item.avatar);
+      const score1 = Number.isInteger(item.score1) && item.score1 >= 0 && item.score1 <= 99 ? item.score1 : def.score1;
+      const score2 = Number.isInteger(item.score2) && item.score2 >= 0 && item.score2 <= 99 ? item.score2 : def.score2;
+      const enabled = typeof item.enabled === 'boolean' ? item.enabled : def.enabled;
+      return { name, handle, avatar, score1, score2, enabled };
+    });
+  }
+  function safeAvatar(value){
+    if(typeof value !== 'string' || value.length > 70000) return '';
+    const s = value.trim();
+    if(/^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(s)) return s;
+    if(/^https:\/\/[^\s<>"']+$/.test(s)) return s;
+    if(/^(?:\.\/)?[\p{L}\p{N}_ .\/-]+\.(?:png|jpe?g|webp)$/iu.test(s) && !s.startsWith('/') && !s.includes('..')) return s;
+    return '';
+  }
+  function sourceConfig(value){
+    if(!value || typeof value !== 'object')return {kind:'webrtc',url:'',revision:0};
+    const revision=Number.isFinite(value.revision)?value.revision:0;
+    const {kind}=value,url=typeof value.url==='string'?value.url.trim():'';
+    // 明确选了“选手投屏”就是投屏（采集上台依赖它），不再因输入框里残留的链接被误判成别的类型。
+    if(kind==='webrtc')return {kind:'webrtc',url:'',revision};
+    if(!url || url.length>4000)return {kind:'webrtc',url:'',revision:0};
+    if(/^https?:\/\//i.test(url)){
+      if(/[<>\s]/.test(url))return {kind:'webrtc',url:'',revision:0};
+      let host='';try{host=new URL(url).hostname||'';}catch(_){return {kind:'webrtc',url:'',revision:0};}
+      if(/(^|\.)(douyin|iesdouyin|kuaishou|huya|douyu)\.com$/i.test(host)) return {kind:'douyin',url,revision};
+      if(/(^|\.)live\.bilibili\.com$/i.test(host)) return {kind:'room',url,revision};
+      if(/\.(mp4|webm|m3u8|flv)(\?|$)/i.test(url)) return {kind:'media',url,revision};
+      return {kind:'webrtc',url:'',revision:0};
+    }
+    if(/^(?:\.\/)?[\p{L}\p{N}_ .\/-]+\.(?:mp4|webm|m3u8|flv)$/iu.test(url)&&!url.startsWith('/')&&!url.includes('..')) return {kind:'media',url,revision};
+    return {kind:'webrtc',url:'',revision:0};
+  }
+  // 提前预填的直播间链接：独立保存，不随“来源类型”变化（采集上台后来源会切成选手投屏，链接仍在）。
+  function roomUrl(v){const t=typeof v==='string'?v.trim():'';return t.length<=4000&&/^https?:\/\/[^\s<>"']+$/i.test(t)?t:'';}
+  function teamNumber(value){return [1,2,3].includes(value)?value:1;}
+  function validScore(value){return Number.isFinite(value)&&value>=0?value:null;}
+  function formatScore(value){
+    if(validScore(value)===null)return '—';
+    const text=String(value);if(/[eE]/.test(text))return text;
+    const [integer,fraction]=text.split('.');
+    return integer.replace(/\B(?=(\d{3})+(?!\d))/g,',')+(fraction===undefined?'':'.'+fraction);
+  }
+  function remaining(value,limit){return Number.isFinite(value)?Math.max(0,Math.min(limit,Math.trunc(value))):limit;}
+  function normalizeTeams(value,legacyScore,selected){
+    return [0,1,2].map(i=>{
+      const t=Array.isArray(value)&&value[i]&&typeof value[i]==='object'?value[i]:{};
+      return {score:validScore(Array.isArray(value)?t.score:(i===selected-1?legacyScore:null)),
+        restartsRemaining:remaining(t.restartsRemaining,5),scoreAttemptsRemaining:remaining(t.scoreAttemptsRemaining,2)};
+    });
+  }
+  function waitingClock(value){
+    const c=value&&typeof value==='object'?value:{};
+    const duration=Number.isFinite(c.duration)?Math.max(0,Math.min(7200,Math.floor(c.duration))):300;
+    const left=Number.isFinite(c.remaining)?Math.max(0,Math.min(duration,Math.ceil(c.remaining))):duration;
+    return {duration,remaining:left,startedAt:Number.isSafeInteger(c.startedAt)&&c.startedAt>0?c.startedAt:null};
+  }
+  function waitingRemaining(value,now=Date.now()){
+    const c=waitingClock(value);return c.startedAt===null?c.remaining:Math.max(0,Math.ceil(c.remaining-Math.max(0,now-c.startedAt)/1000));
+  }
+  function waitingAction(value,action,now=Date.now(),seconds){
+    const c=waitingClock(value);
+    if(action==='configure')return waitingClock({duration:seconds});
+    if(action==='reset')return {...c,remaining:c.duration,startedAt:null};
+    if(action==='pause')return {...c,remaining:waitingRemaining(c,now),startedAt:null};
+    if(action==='start'){if(c.startedAt!==null&&waitingRemaining(c,now)>0)return c;const remaining=waitingRemaining(c,now)||c.duration;return {...c,remaining,startedAt:remaining>0?now:null};}
+    return c;
+  }
+  function cleanText(v, maxLen=40){return typeof v==='string'?v.trim().slice(0,maxLen):'';}
+  function normalizeCasters(value){
+    const arr=Array.isArray(value)?value:[];
+    return [0,1,2].map(i=>{
+      const item=arr[i]&&typeof arr[i]==='object'?arr[i]:{};
+      return {
+        enabled:item.enabled===true,
+        name:cleanText(item.name,24),
+        handle:cleanText(item.handle,40),
+        avatar:safeAvatar(item.avatar)
+      };
+    });
+  }
+  function normalizePlatforms(v){
+    const u=v&&typeof v==='object'?v:{};
+    return {douyin:roomUrl(u.douyin),kuaishou:roomUrl(u.kuaishou),bilibili:roomUrl(u.bilibili)};
+  }
+  const ACTIVE_PLATFORMS=['1:douyin','1:kuaishou','1:bilibili','2:douyin','2:kuaishou','2:bilibili'];
+  function normalizeActivePlatform(v){return ACTIVE_PLATFORMS.includes(v)?v:'1:douyin';}
+  const DEFAULT_TODAY_MATCHES=[{time:'19:00',round:'第 1 场',p1:'选手待定',p2:'选手待定',caster:'待定',bo:'BO3'}];
+  const DEFAULT_FUTURE_MATCHES=[{time:'日期时间',round:'第 1 场',p1:'选手待定',p2:'选手待定',caster:'待定',bo:'BO3'},{time:'日期时间',round:'第 2 场',p1:'选手待定',p2:'选手待定',caster:'待定',bo:'BO3'}];
+  function normMatchList(arr, fallback){
+    if(!Array.isArray(arr))return fallback.map(m=>({...m}));
+    return arr.slice(0,8).map((m,i)=>{
+      const o=m&&typeof m==='object'?m:{};
+      return {time:cleanText(o.time,24),round:cleanText(o.round,24)||('第 '+(i+1)+' 场'),p1:cleanText(o.p1,24),p2:cleanText(o.p2,24),caster:cleanText(o.caster,40),bo:cleanText(o.bo,12)||'BO3'};
+    });
+  }
+  function normalizeSchedule(v){
+    const d=v&&typeof v==='object'?v:{};
+    return {
+      todayMatches:normMatchList(d.todayMatches, DEFAULT_TODAY_MATCHES),
+      futureMatches:normMatchList(d.futureMatches, DEFAULT_FUTURE_MATCHES)
+    };
+  }
+  const DEFAULT_PROMOTION_SLOTS=Array.from({length:4},(_,i)=>({group:'第 '+(i+1)+' 组晋级',player:'选手待定',scoreText:'2:0',status:'已晋级',avatar:''}));
+  function normalizePromotion(v){
+    const d=v&&typeof v==='object'?v:{};
+    const slots=Array.isArray(d.slots)?d.slots.slice(0,8).map((s,i)=>{
+      const o=s&&typeof s==='object'?s:{};
+      return {group:cleanText(o.group,24)||('第 '+(i+1)+' 组晋级'),player:cleanText(o.player,24),scoreText:cleanText(o.scoreText,24),status:cleanText(o.status,16)||'已晋级',avatar:safeAvatar(o.avatar)};
+    }):DEFAULT_PROMOTION_SLOTS.map(s=>({...s}));
+    return {stageTitle:cleanText(d.stageTitle,40)||'选手晋级榜',slots};
+  }
+  function normalize(value){
+    const s = value && typeof value === 'object' && !Array.isArray(value) ? value : {};
+    const squad1=teamNumber(s.squad1),squad2=teamNumber(s.squad2);
+    const teamStats1=normalizeTeams(s.teamStats1,s.liveScore1,squad1),teamStats2=normalizeTeams(s.teamStats2,s.liveScore2,squad2);
+    return {scene:scenes.includes(s.scene) ? s.scene : 'bp', p1avatar:safeAvatar(s.p1avatar), p2avatar:safeAvatar(s.p2avatar),
+      volume:Number.isFinite(s.volume) ? Math.max(0,Math.min(0.7,s.volume)) : 0.3,
+      activeSource:s.activeSource===2?2:1,source1:sourceConfig(s.source1),source2:sourceConfig(s.source2),roomUrl1:roomUrl(s.roomUrl1),roomUrl2:roomUrl(s.roomUrl2),muteLiveAudio:s.muteLiveAudio===true,sourceAudio:s.muteLiveAudio!==true,
+      warmupCutout:s.warmupCutout===true,predictions:normalizePredictions(s.predictions),
+      liveScore1:teamStats1[squad1-1].score,liveScore2:teamStats2[squad2-1].score,
+      squad1,squad2,teamStats1,teamStats2,waitingClock:waitingClock(s.waitingClock),
+      casters:normalizeCasters(s.casters),
+      platformUrls1:normalizePlatforms(s.platformUrls1),
+      platformUrls2:normalizePlatforms(s.platformUrls2),
+      activePlatform:normalizeActivePlatform(s.activePlatform),
+      matchScore1:Number.isInteger(s.matchScore1)&&s.matchScore1>=0&&s.matchScore1<=99?s.matchScore1:0,
+      matchScore2:Number.isInteger(s.matchScore2)&&s.matchScore2>=0&&s.matchScore2<=99?s.matchScore2:0,
+      matchScoreTouched:s.matchScoreTouched===true,
+      matchScoreAt:Number.isSafeInteger(s.matchScoreAt)&&s.matchScoreAt>=0?s.matchScoreAt:0,
+      resultWinner:s.resultWinner===1||s.resultWinner===2?s.resultWinner:0,
+      scheduleData:normalizeSchedule(s.scheduleData),
+      promotionData:normalizePromotion(s.promotionData),
+      revision:Number.isFinite(s.revision) && s.revision >= 0 ? s.revision : 0};
+  }
+  function update(current,patch,now){
+    const base=normalize(current),next={...base,...patch};
+    for(const p of [1,2]){
+      if(Object.prototype.hasOwnProperty.call(patch,'liveScore'+p)&&!Object.prototype.hasOwnProperty.call(patch,'teamStats'+p)){
+        const selected=teamNumber(next['squad'+p]);
+        next['teamStats'+p]=base['teamStats'+p].map((t,i)=>i===selected-1?{...t,score:patch['liveScore'+p]}:t);
+      }
+    }
+    return normalize({...next,revision:Math.max(now,base.revision+1)});
+  }
+  function teamCounterPatch(current,player,team,kind,action){
+    if(![1,2].includes(player)||![1,2,3].includes(team)||!['restarts','scoreAttempts'].includes(kind)||!['consume','restore','reset'].includes(action))return {};
+    const s=normalize(current),field=kind+'Remaining',limit=kind==='restarts'?5:2;
+    const val=action==='reset'?limit:action==='restore'?Math.min(limit,s['teamStats'+player][team-1][field]+1):Math.max(0,s['teamStats'+player][team-1][field]-1);
+    return {['teamStats'+player]:s['teamStats'+player].map((t,i)=>i===team-1?{...t,[field]:val}:t)};
+  }
+  // Merge independent edits per field. Counter use accumulates per actor in a
+  // reset generation, so concurrent consumes count once and replays are safe.
+  const fields=['scene','p1avatar','p2avatar','volume','activeSource','source1','source2','roomUrl1','roomUrl2','muteLiveAudio','warmupCutout','predictions','squad1','squad2','waitingClock','casters','platformUrls1','platformUrls2','activePlatform','matchScore1','matchScore2','matchScoreTouched','matchScoreAt','resultWinner','scheduleData','promotionData'];
+  for(const p of [1,2])for(const t of [0,1,2])for(const f of ['score','restartsRemaining','scoreAttemptsRemaining'])fields.push('teamStats'+p+'.'+t+'.'+f);
+  const at=(s,path)=>path.split('.').reduce((v,k)=>v[k],s);
+  function put(s,path,value){const parts=path.split('.'),last=parts.pop();parts.reduce((v,k)=>v[k],s)[last]=value;}
+  const limitOf=path=>path.endsWith('restartsRemaining')?5:path.endsWith('scoreAttemptsRemaining')?2:0;
+  const actorOK=s=>typeof s==='string'&&/^[a-zA-Z0-9_-]{0,80}$/.test(s);
+  const stamp=(v,fallback=[0,''])=>Array.isArray(v)&&Number.isSafeInteger(v[0])&&v[0]>=0&&actorOK(v[1])?[v[0],v[1]]:fallback;
+  const compare=(a,b)=>a[0]-b[0]||(a[1]<b[1]?-1:a[1]>b[1]?1:0);
+  function counterValue(c){return Math.max(0,c.base-Object.values(c.used).reduce((sum,n)=>sum+n,0));}
+  function decode(data){
+    const state=normalize(data),meta=data?._sync,schema=meta?.schema===2;
+    const legacy=[Number.isSafeInteger(state.revision)?state.revision:0,'legacy'],versions={},counters={};
+    for(const path of fields){
+      versions[path]=stamp(schema?meta.versions?.[path]:null,schema?[0,'']:legacy);
+      const limit=limitOf(path);if(!limit)continue;
+      const c=schema?meta.counters?.[path]:null,used={};
+      for(const [actor,n] of Object.entries(c?.used||{}).sort())if(actorOK(actor)&&actor&&Number.isInteger(n)&&n>=0&&n<=limit)used[actor]=n;
+      counters[path]={reset:stamp(c?.reset,versions[path]),base:c?remaining(c.base,limit):at(state,path),used};
+      put(state,path,counterValue(counters[path]));
+    }
+    state.revision=Math.max(state.revision,...Object.values(versions).map(v=>v[0]),...Object.values(counters).map(c=>c.reset[0]));
+    return {state,versions,counters,pending:schema?meta.pending===true:true};
+  }
+  function encode(env,local=false){
+    const counters={};for(const [path,c] of Object.entries(env.counters))counters[path]={reset:c.reset,base:c.base,used:Object.fromEntries(Object.entries(c.used).sort())};
+    return {...env.state,_sync:{schema:2,versions:env.versions,counters,...(local?{pending:env.pending}: {})}};
+  }
+  const fingerprint=env=>JSON.stringify(encode(env));
+  function merge(a,b){
+    const state=normalize(a.state),versions={},counters={};
+    for(const path of fields){
+      const av=a.versions[path],bv=b.versions[path],cmp=compare(av,bv);versions[path]=cmp>=0?av:bv;
+      const limit=limitOf(path);
+      if(limit){
+        const ac=a.counters[path],bc=b.counters[path],resetCmp=compare(ac.reset,bc.reset);
+        if(resetCmp!==0)counters[path]=resetCmp>0?ac:bc;
+        else{
+          const used={};for(const actor of [...new Set([...Object.keys(ac.used),...Object.keys(bc.used)])].sort())used[actor]=Math.max(ac.used[actor]||0,bc.used[actor]||0);
+          counters[path]={reset:ac.reset,base:Math.min(ac.base,bc.base),used};
+        }
+        put(state,path,counterValue(counters[path]));
+      }else{
+        const va=at(a.state,path),vb=at(b.state,path);put(state,path,cmp>0?va:cmp<0?vb:JSON.stringify(va)>=JSON.stringify(vb)?va:vb);
+      }
+    }
+    state.revision=Math.max(a.state.revision,b.state.revision);
+    return {state:normalize(state),versions,counters,pending:a.pending||b.pending};
+  }
+  function edit(base,patch,actor,now){
+    const clock=Math.max(Math.floor(now),base.state.revision+1),next=decode(encode(base,true));
+    const desired=update(base.state,patch,clock);let changed=false;
+    for(const path of fields)if(JSON.stringify(at(base.state,path))!==JSON.stringify(at(desired,path))){
+      changed=true;next.versions[path]=[clock,actor];put(next.state,path,at(desired,path));
+      if(limitOf(path))next.counters[path]={reset:[clock,actor],base:at(desired,path),used:{}};
+    }
+    if(!changed)return base;
+    next.state=normalize({...next.state,revision:clock});next.pending=true;return next;
+  }
+  function consume(base,kind,action,actor,now,player=base.state.activeSource,squad=base.state['squad'+player]){
+    if(!['restarts','scoreAttempts'].includes(kind)||!['consume','restore','reset'].includes(action))return base;
+    if(![1,2].includes(player)||![1,2,3].includes(squad))return base;
+    const path='teamStats'+player+'.'+(squad-1)+'.'+kind+'Remaining';
+    const curVal=at(base.state,path),lim=limitOf(path);
+    if(action==='consume'&&curVal===0)return base;
+    if(action==='restore'&&curVal>=lim)return base;
+    const next=decode(encode(base,true)),clock=Math.max(Math.floor(now),base.state.revision+1),c=next.counters[path];
+    if(action==='reset'){c.reset=[clock,actor];c.base=lim;c.used={};}
+    else if(action==='restore'){c.reset=[clock,actor];c.base=Math.min(lim,curVal+1);c.used={};}
+    else c.used[actor]=(c.used[actor]||0)+1;
+    next.versions[path]=[clock,actor];put(next.state,path,counterValue(c));next.state.revision=clock;next.pending=true;return next;
+  }
+  const api = {waitingClock,waitingRemaining,waitingAction,scenes,safeAvatar,sourceConfig,normalize,update,teamCounterPatch,formatScore,sync:{decode,encode,merge,edit,consume,fingerprint}};
+  if(typeof module !== 'undefined' && module.exports) module.exports = api;
+  else root.BroadcastModel = api;
+})(typeof window !== 'undefined' ? window : globalThis);

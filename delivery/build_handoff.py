@@ -3,12 +3,21 @@ from pathlib import Path
 import argparse
 import hashlib
 import html
+from io import BytesIO
 import json
 import re
 import secrets
 import shutil
 import subprocess
+from tempfile import TemporaryDirectory
+from urllib.request import urlopen
+from zipfile import ZipFile
 from datetime import datetime
+
+if __name__ == '__main__':
+    from make_build_info import write_build_info
+else:
+    from delivery.make_build_info import write_build_info
 
 ROOT = Path(__file__).resolve().parents[1]
 DAY = '20261106'
@@ -25,6 +34,35 @@ OBS = ['broadcast.html','obs.html','broadcast.css','theme-wuwa-deep.css','obs-cl
 PLAYER = ['player.html','stream.html','characters-data.js','bp-rules.js','mqtt.min.js','sync-security.js','bp-authority.js','sync-config.js','theme-wuwa-deep.css','stream-signaling.js','live_server.py']
 DRAW = ['draw_A.html','draw_B.html','draw_A_obs.html','draw_B_obs.html','draw-sync.js']
 EXCLUDE = {'.runtime-live','__pycache__','.DS_Store','.impeccable','.git','.pytest_cache'}
+WINDOWS_RUNTIME_ARCHIVES = (
+    (
+        'https://www.python.org/ftp/python/3.13.17/python-3.13.17-embed-amd64.zip',
+        '9e35319bffedab8b36ad44d8f377cb4f1733bcec257a0b6d04d94f01486ddb38',
+        '.',
+    ),
+    (
+        'https://files.pythonhosted.org/packages/b7/75/ae700ddc7e0b1095fd06cf7e251627dcf4cafcaff460cce92cdc08023b13/yt_dlp-2026.10.21-py3-none-any.whl',
+        '94a3a3e2c423129d0bbd2f1be000c4171fa1226c29e251c84aff868f2851c247',
+        'Lib/site-packages',
+    ),
+)
+
+
+def download_windows_runtime(runtime):
+    for url, expected_sha256, target in WINDOWS_RUNTIME_ARCHIVES:
+        with urlopen(url, timeout=60) as response:
+            archive = response.read(20 * 1024 * 1024)
+        if hashlib.sha256(archive).hexdigest() != expected_sha256:
+            raise ValueError('Windows 运行组件 SHA-256 不匹配：' + url.rsplit('/', 1)[-1])
+        with ZipFile(BytesIO(archive)) as bundle:
+            bundle.extractall(runtime / target)
+
+
+def validate_windows_runtime(runtime):
+    required = ('python.exe', 'python313.zip', 'Lib/site-packages/yt_dlp/__main__.py')
+    for relative in required:
+        if not (runtime / relative).is_file():
+            raise FileNotFoundError('Windows 运行库缺少文件：' + str(runtime / relative))
 
 def inline(text):
     text=html.escape(text)
@@ -172,7 +210,7 @@ def manifest(folder):
     write(target,json.dumps({'version':VERSION,'files':files},ensure_ascii=False,indent=2)+'\n')
     return len(files),sum((folder/name).stat().st_size for name in files)
 
-def build(dest,channel,overwrite=False):
+def build(dest,channel,overwrite=False,windows_runtime=None):
     dest=dest.expanduser().resolve()
     if dest.is_relative_to(ROOT.resolve()):raise ValueError('输出目录必须在工程源码之外，避免递归复制')
     if dest.exists() and not overwrite:raise FileExistsError('输出目录已存在；请指定新目录，避免覆盖已分发文件：'+str(dest))
@@ -181,6 +219,18 @@ def build(dest,channel,overwrite=False):
     for name in required:
         if not (handbook/name).is_file():raise FileNotFoundError(handbook/name)
     if not (ROOT/'delivery/handoff_launcher.py').is_file():raise FileNotFoundError('缺少分角色启动器')
+    runtime = ROOT/'delivery/windows-runtime' if windows_runtime is None else windows_runtime.expanduser().resolve()
+    if windows_runtime is not None or runtime.exists():
+        validate_windows_runtime(runtime)
+        return build_with_runtime(dest,channel,overwrite,handbook,runtime)
+    with TemporaryDirectory(prefix='jiuyu-windows-runtime-') as temp:
+        runtime = Path(temp)
+        download_windows_runtime(runtime)
+        validate_windows_runtime(runtime)
+        return build_with_runtime(dest,channel,overwrite,handbook,runtime)
+
+
+def build_with_runtime(dest,channel,overwrite,handbook,runtime):
     keyset=generate_keyset()  # Once per release; keep private keys only in their own role configs.
     dest.mkdir(parents=True,exist_ok=True)
     summary=[]
@@ -196,7 +246,7 @@ def build(dest,channel,overwrite=False):
         else:names=PLAYER+['玩家一启动.html' if role=='a' else '玩家二启动.html','LICENSE']
         for name in set(names+root_images):copy_file(ROOT/name,app/name)
         copy_tree(ROOT/'images',app/'images')
-        copy_tree(ROOT/'delivery/windows-runtime',app/'runtime')
+        copy_tree(runtime,app/'runtime')
         write(app/'runtime/python313._pth','python313.zip\n.\nLib/site-packages\n..\n../..\n')
         if role in ('director','obs'):
             copy_tree(ROOT/'media',app/'media');copy_tree(ROOT/'vendor',app/'vendor')
@@ -212,6 +262,7 @@ def build(dest,channel,overwrite=False):
         write(base/'启动-Mac.command',mac);(base/'启动-Mac.command').chmod(0o755)
         (base/'启动-Windows.bat').write_bytes(bat.encode('utf-8'))
         write(app/'交付资料/不要拆散文件.txt','把本文件夹整份发给对应人员。先读“先看这里.html”，再双击自己系统的启动文件。\n不要单独发送程序文件里的网页或脚本。比赛期间保持启动窗口运行。\n')
+        write_build_info(app, datetime.now().strftime('%Y%m%d'), VERSION)
         count,size=manifest(base);summary.append({'folder':dirname,'files':count,'bytes':size})
     retained=dest/'05-源码与验收_千狐留存';source=retained/'工程源码'
     if ROOT.resolve()!=source.resolve():copy_tree(ROOT,source)
@@ -231,6 +282,8 @@ def build(dest,channel,overwrite=False):
     return summary
 
 if __name__=='__main__':
-    parser=argparse.ArgumentParser();parser.add_argument('--output',type=Path,default=Path.home()/'Desktop'/('旧雨杯第二季S2-千狐交付-'+DAY));parser.add_argument('--channel',default='jiuyu_'+DAY+'_'+secrets.token_hex(6));parser.add_argument('--overwrite',action='store_true',help='覆盖已存在的输出目录');args=parser.parse_args()
+    parser=argparse.ArgumentParser();parser.add_argument('--output',type=Path,default=Path.home()/'Desktop'/('旧雨杯第二季S2-千狐交付-'+DAY));parser.add_argument('--channel',default='jiuyu_'+DAY+'_'+secrets.token_hex(6));parser.add_argument('--overwrite',action='store_true',help='覆盖已存在的输出目录')
+    parser.add_argument('--windows-runtime',type=Path,help='使用已准备好的 Windows x64 运行库目录，不联网下载')
+    args=parser.parse_args()
     if not re.fullmatch(r'[A-Za-z0-9_-]{3,100}',args.channel):parser.error('频道仅能使用3至100位英文、数字、下划线、连字符')
-    print(json.dumps(build(args.output,args.channel,overwrite=args.overwrite),ensure_ascii=False,indent=2))
+    print(json.dumps(build(args.output,args.channel,overwrite=args.overwrite,windows_runtime=args.windows_runtime),ensure_ascii=False,indent=2))

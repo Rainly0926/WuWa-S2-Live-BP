@@ -106,5 +106,5 @@ window.getCharInfo = function(query) {
 window.getBPPortrait = function(query) {
   const character = window.getCharInfo(query);
   if (!character || window.CHAR_BY_ID[character.id] !== character) return '';
-  return './images/bp-portraits/' + character.id + '.webp';
+  return `./images/bp-portraits/${character.id}.webp`;
 };

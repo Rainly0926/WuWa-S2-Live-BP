@@ -94,6 +94,9 @@ def check(root,ports=None):
             refs.extend(css_refs(content))
             if p.name in ('characters-data.js','character-media.js'):
                 refs.extend(re.findall(r'''['"]((?:\./)?(?:images|media)/[^'"\n]+)['"]''',content))
+            if p.name == 'characters-data.js' and 'getBPPortrait' in content:
+                ids = re.findall(r"\bid:\s*'([\w-]+)'", content)
+                refs.extend(f'images/bp-portraits/{character_id}.webp' for character_id in ids)
             for ref in refs:
                 u=urlsplit(ref)
                 if u.scheme or u.netloc or not u.path or '${' in ref:continue

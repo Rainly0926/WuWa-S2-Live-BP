@@ -145,7 +145,7 @@ test('解说头像圈配置、大比分与当前选手游戏内分数联动生�
  assert.equal(b.session.get().casters[0].enabled,true);
  assert.equal(b.session.get().casters[0].name,'HHH');
  assert.equal(b.session.get().casters[0].handle,'抖音：hhh888');
- b.el('match-score-1').value='2';b.el('match-score-2').value='1';
+ enterMatchScore(b,1,'2');enterMatchScore(b,2,'1');
  b.el('apply-match-score').onclick();
  assert.equal(b.session.get().matchScore1,2);assert.equal(b.session.get().matchScore2,1);assert.equal(b.session.get().matchScoreTouched,true);
  b.session.set({promotionData:{stageTitle:'晋级榜',slots:[{group:'A组',player:'粉白',scoreText:'2:0',status:'已晋级',avatar:'./aw.jpg'}]}});
@@ -161,13 +161,50 @@ test('解说头像圈配置、大比分与当前选手游戏内分数联动生�
  assert.ok(b.host.innerHTML.includes('data-float-scene="result"'));
  assert.ok(!b.host.innerHTML.includes('data-scene="draw"'));
 });
+function enterMatchScore(b, player, value){
+ const input=b.el('match-score-'+player);
+ b.document.activeElement=input;
+ input.value=value;
+ input.oninput?.();
+}
+test('大比分换栏后经过定时刷新与状态推送仍可应用 2:1',()=>{
+ let poll;
+ const b=boot({setInterval(fn,ms){if(ms===500)poll=fn;}});
+ enterMatchScore(b,1,'2');
+ enterMatchScore(b,2,'1');
+ assert.equal(typeof poll,'function');
+ poll();b.session.set({scene:'versus'});poll();
+ assert.equal(b.el('match-score-1').value,'2');
+ assert.equal(b.el('match-score-2').value,'1');
+ assert.equal(b.session.get().matchScore1,0);
+ b.document.activeElement=b.el('apply-match-score');
+ b.el('apply-match-score').onclick();
+ assert.deepEqual([b.session.get().matchScore1,b.session.get().matchScore2],[2,1]);
+});
+test('大比分保存失败后保留草稿，重试时合并另一栏的最新比分',()=>{
+ const b=boot();
+ b.session.set({matchScore1:3,matchScore2:1,matchScoreTouched:true});
+ enterMatchScore(b,1,'2');
+ b.document.activeElement=b.el('apply-match-score');
+ const restore=failSavesWithNotification(b);
+ b.el('apply-match-score').onclick();
+ assert.equal(b.el('match-score-1').value,'2');
+ assert.match(b.el('show-message').textContent,/保存失败/);
+ assert.deepEqual([b.session.get().matchScore1,b.session.get().matchScore2],[3,1]);
+ restore();
+ b.session.set({matchScore2:4});
+ b.el('apply-match-score').onclick();
+ assert.deepEqual([b.session.get().matchScore1,b.session.get().matchScore2],[2,4]);
+ b.session.set({matchScore1:5});
+ assert.equal(b.el('match-score-1').value,'5');
+});
 test('工作台应用大比分仅写播出状态，绝不改写BP权威存储或广播jiuyu_bp_bus',()=>{
  const bpWrites=[];let busPosts=0;
  const b=boot({
   localStorage:{getItem:()=>JSON.stringify({step:1,scoreP1:0,scoreP2:0,_revision:1}),setItem:(k)=>{bpWrites.push(k);}},
   BroadcastChannel:class{constructor(){this.name='jiuyu_bp_bus';}postMessage(){busPosts++;}close(){}}
  });
- b.el('match-score-1').value='2';b.el('match-score-2').value='1';
+ enterMatchScore(b,1,'2');enterMatchScore(b,2,'1');
  b.el('apply-match-score').onclick();
  assert.equal(b.session.get().matchScore1,2);
  assert.equal(b.session.get().matchScore2,1);
@@ -193,7 +230,7 @@ test('工作台拒绝不支持的直播间网址，不弹窗也不报假成功�
  await b.host.querySelector('[data-save-source="1"]').onclick({currentTarget:{disabled:false}});
  assert.match(b.el('source-feedback-1').textContent,/不受支持|未应用/);
 
- b.el('match-score-1').value='2';b.el('match-score-2').value='1';
+ enterMatchScore(b,1,'2');enterMatchScore(b,2,'1');
  b.el('apply-match-score').onclick();
  assert.ok(b.session.get().matchScoreAt>9000000000000,'re-applying score advances matchScoreAt above BP scoreUpdatedAt');
 });

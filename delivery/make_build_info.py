@@ -59,24 +59,29 @@ def code_of(base: Path):
     return h.hexdigest()[:6].upper(), n
 
 
+def write_build_info(base: Path, stamp: str, version: str):
+    day = f'{stamp[:4]}-{stamp[4:6]}-{stamp[6:]}'
+    code, n = code_of(base)
+    data = {'id': f'{stamp}-{code}', 'code': code, 'date': day, 'version': version, 'files': n}
+    (base / 'build-info.js').write_text(SCRIPT % {'data': json.dumps(data, ensure_ascii=False)}, encoding='utf-8')
+    vt = base / '交付资料' / '版本.txt'
+    if vt.is_file():
+        lines = [line for line in vt.read_text(encoding='utf-8').splitlines() if not line.startswith('构建标记：')]
+        lines.append(f'构建标记：{data["id"]}（页面右下角小字显示；内容不同的包构建码不同）')
+        vt.write_text('\n'.join(lines) + '\n', encoding='utf-8')
+    return data
+
+
 def main(root: Path, stamp: str):
     info = json.loads((root / '05-源码与验收_千狐留存/交付资料/交付版本.json').read_text(encoding='utf-8'))
     version = info.get('version', '')
-    day = f'{stamp[:4]}-{stamp[4:6]}-{stamp[6:]}'
     for folder, sub in PACKAGES:
         base = root / folder / sub
         if not base.is_dir():
             print('跳过（不存在）', base)
             continue
-        code, n = code_of(base)
-        data = {'id': f'{stamp}-{code}', 'code': code, 'date': day, 'version': version, 'files': n}
-        (base / 'build-info.js').write_text(SCRIPT % {'data': json.dumps(data, ensure_ascii=False)}, encoding='utf-8')
-        vt = base / '交付资料' / '版本.txt'
-        if vt.is_file():
-            lines = [l for l in vt.read_text(encoding='utf-8').splitlines() if not l.startswith('构建标记：')]
-            lines.append(f'构建标记：{data["id"]}（页面右下角小字显示；内容不同的包构建码不同）')
-            vt.write_text('\n'.join(lines) + '\n', encoding='utf-8')
-        print(f'{folder}: 构建 {data["id"]}（{n} 个程序文件）')
+        data = write_build_info(base, stamp, version)
+        print(f'{folder}: 构建 {data["id"]}（{data["files"]} 个程序文件）')
 
 
 if __name__ == '__main__':

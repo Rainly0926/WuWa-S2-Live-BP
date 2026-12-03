@@ -851,13 +851,38 @@
     if(touched)return [Number(s?.matchScore1)||0,Number(s?.matchScore2)||0];
     return [Number(bp?.scoreP1)||0,Number(bp?.scoreP2)||0];
   }
+  const matchScoreInputs=[1,2].map(p=>document.getElementById('match-score-'+p));
+  const matchScoreDirty=new Set();
+  matchScoreInputs.forEach((input,index)=>{
+    if(input)input.oninput=()=>matchScoreDirty.add(index);
+  });
+  function renderMatchScoreInputs(state,bp){
+    const scores=effectiveMatchScores(state,bp);
+    matchScoreInputs.forEach((input,index)=>{
+      if(input&&!matchScoreDirty.has(index)&&document.activeElement!==input)input.value=String(scores[index]);
+    });
+  }
   const applyMatchBtn=document.getElementById('apply-match-score');
   if(applyMatchBtn)applyMatchBtn.onclick=()=>{
-    const s1=Math.max(0,Math.min(99,Math.trunc(Number(document.getElementById('match-score-1')?.value)||0)));
-    const s2=Math.max(0,Math.min(99,Math.trunc(Number(document.getElementById('match-score-2')?.value)||0)));
-    const bpTs=Number(readBpStateObj()?.scoreUpdatedAt)||0;
-    window.BroadcastSession.set({matchScore1:s1,matchScore2:s2,matchScoreTouched:true,matchScoreAt:Math.max(Date.now(),bpTs+1)});
-    msg('当前比分已更新为 '+s1+' : '+s2);
+    const draft=new Map();
+    for(const index of matchScoreDirty){
+      const input=matchScoreInputs[index],raw=input.value.trim(),score=Number(raw);
+      if(!raw||input.validity?.badInput||!Number.isInteger(score)||score<0||score>99){
+        msg((index===0?'A':'B')+' 方大比分请输入 0–99 的整数。');return;
+      }
+      draft.set(index,score);
+    }
+    let applied;
+    if(window.BroadcastSession.set(state=>{
+      const bp=readBpStateObj(),scores=effectiveMatchScores(state,bp);
+      applied=scores.map((score,index)=>draft.has(index)?draft.get(index):score);
+      const [matchScore1,matchScore2]=applied;
+      const matchScoreAt=Math.max(Date.now(),(state.matchScoreAt||0)+1,(Number(bp.scoreUpdatedAt)||0)+1);
+      return {matchScore1,matchScore2,matchScoreTouched:true,matchScoreAt};
+    })===false){msg('大比分保存失败，草稿已保留，请重试。');return;}
+    matchScoreDirty.clear();
+    renderMatchScoreInputs(window.BroadcastSession.get(),readBpStateObj());
+    msg('当前比分已更新为 '+applied.join(' : '));
   };
   const applyTeamScoreBtn=document.getElementById('apply-cur-team-score');
   if(applyTeamScoreBtn)applyTeamScoreBtn.onclick=()=>{
@@ -909,10 +934,7 @@
     const sqTag=document.getElementById('stu-squad-target');if(sqTag)sqTag.textContent='当前 '+(s.activeSource===2?'B':'A')+' 方 · 第'+actSq+'队';
     (host.querySelectorAll?.('[data-quick-squad]')||[]).forEach(b=>b.classList?.toggle?.('is-active',Number(b.dataset.quickSquad)===actSq));
     (host.querySelectorAll?.('[data-res-win]')||[]).forEach(b=>b.classList?.toggle?.('is-active',Number(b.dataset.resWin)===(s.resultWinner||0)));
-    const ms1In=document.getElementById('match-score-1'),ms2In=document.getElementById('match-score-2');
-    const [effS1,effS2]=effectiveMatchScores(s,readBpStateObj());
-    if(ms1In&&document.activeElement!==ms1In)ms1In.value=String(effS1);
-    if(ms2In&&document.activeElement!==ms2In)ms2In.value=String(effS2);
+    renderMatchScoreInputs(s,readBpStateObj());
     for(const i of [0,1,2]){
       const c=(s.casters||[])[i]||{};
       const en=document.getElementById('caster-enabled-'+i),nm=document.getElementById('caster-name-'+i),hd=document.getElementById('caster-handle-'+i);
@@ -975,7 +997,7 @@
     document.getElementById('show-volume').value=s.volume;
     document.getElementById('show-sync').textContent=status+' · 当前：'+({bp:'BP 选角',versus:'BP结束 PK页面',warmup:'选手热身',predict:'比分预测',ready:'比赛实况',result:'本场赛果',schedule_today:'今日赛程',schedule_future:'未来赛程',promotion:'选手晋级'}[s.scene]||s.scene);
   });
-  function updateSourceNames(){try{const s=readBpStateObj(),bs=window.BroadcastSession.get();const [effS1,effS2]=effectiveMatchScores(bs,s);const ms1In=document.getElementById('match-score-1'),ms2In=document.getElementById('match-score-2');if(ms1In&&document.activeElement!==ms1In)ms1In.value=String(effS1);if(ms2In&&document.activeElement!==ms2In)ms2In.value=String(effS2);for(const p of [1,2]){const name=s['p'+p+'name']||'玩家'+(p===1?'一':'二');const b=host.querySelector('[data-source="'+p+'"]');b.textContent=(p===1?'A':'B')+' · '+name+' · '+(bs.activeSource===p?'当前直播':'切换直播');document.getElementById('team-player-'+p).textContent=(p===1?'A':'B')+' · '+name;document.getElementById('score-player-'+p).textContent=(p===1?'A':'B')+' · '+name;const at=document.getElementById('stu-avatar-title-'+p);if(at)at.textContent='选手 '+(p===1?'A':'B')+' · '+name;const ai=document.getElementById('avatar-preview-init-'+p);if(ai)ai.textContent=Array.from(name).slice(0,1).join('');(host.querySelectorAll?.('[data-plat-owner="'+p+'"]')||[]).forEach(el=>{el.textContent=name;});}}catch(e){}}
+  function updateSourceNames(){try{const s=readBpStateObj(),bs=window.BroadcastSession.get();renderMatchScoreInputs(bs,s);for(const p of [1,2]){const name=s['p'+p+'name']||'玩家'+(p===1?'一':'二');const b=host.querySelector('[data-source="'+p+'"]');b.textContent=(p===1?'A':'B')+' · '+name+' · '+(bs.activeSource===p?'当前直播':'切换直播');document.getElementById('team-player-'+p).textContent=(p===1?'A':'B')+' · '+name;document.getElementById('score-player-'+p).textContent=(p===1?'A':'B')+' · '+name;const at=document.getElementById('stu-avatar-title-'+p);if(at)at.textContent='选手 '+(p===1?'A':'B')+' · '+name;const ai=document.getElementById('avatar-preview-init-'+p);if(ai)ai.textContent=Array.from(name).slice(0,1).join('');(host.querySelectorAll?.('[data-plat-owner="'+p+'"]')||[]).forEach(el=>{el.textContent=name;});}}catch(e){}}
   function updateNamesAndContext(){updateSourceNames();renderAttemptContext(window.BroadcastSession.get());}
   window.BroadcastSession.subscribe(updateNamesAndContext);addEventListener('storage',updateNamesAndContext);setInterval(updateNamesAndContext,500);
 })();

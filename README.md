@@ -25,15 +25,15 @@
 
 ### 方式一：本地一键启动（推荐导播 / 主播使用）
 
-在项目根目录启动内置同步与静态资源服务：
+在项目根目录启动本机网页与直播来源服务：
 
 ```bash
-python3 local_sync_server.py
+python3 live_server.py
 ```
 
-或者在 Windows 下直接双击运行：
-- `启动主办方控台与OBS源.bat`
-- `启动A方选手端.bat` / `启动B方选手端.bat`
+打开 `http://127.0.0.1:8765/studio.html` 进入导播工作台。端口被占用时可用 `--port` 指定端口，并在地址中使用相同端口。
+
+Windows 参赛人员使用各自角色包里的 `启动-Windows.bat`。维护者可按 [分角色打包说明](delivery/README.md) 从源码生成完整交付包。
 
 ### 方式二：OBS 浏览器源接入参数
 
@@ -57,7 +57,7 @@ python3 local_sync_server.py
 ├── countdown.html             # 直播开赛倒计时页
 ├── result.html / stats.html   # 赛果公布与角色 BP 数据统计页
 ├── stream.html / vote.html    # 多直播流同屏工作台与观众互动投票
-├── local_sync_server.py       # 零依赖 Python 本地 HTTP + WebSocket 实时同步服务
+├── live_server.py             # 本机网页服务和直播来源解析
 ├── sync-config.js             # 多端实时同步通信核心模块
 ├── theme-wuwa-deep.css        # 鸣潮深海暗金赛事视觉主题样式
 ├── images/                    # 鸣潮全角色立绘头像、属性图标与赛事 UI 素材

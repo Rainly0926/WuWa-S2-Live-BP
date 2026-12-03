@@ -10,6 +10,8 @@
 python3 delivery/build_handoff.py --output /path/to/旧雨杯第二季S2-修复交付-20261106
 ```
 
+干净 clone 首次打包会从 Python.org 和 PyPI 下载固定版本的 Windows x64 Python 3.13.17 和 `yt-dlp` 2026.10.21，校验 SHA-256 后随每个角色分发。如果已有兼容的运行库目录，可用 `--windows-runtime /path/to/runtime` 离线打包。
+
 每次默认生成新频道。`--channel` 仅供维护者指定本场唯一频道。输出必须在源工程之外，默认拒绝覆盖已有目录。运行时各角色的比赛频道.txt仍可统一更换频道，但不更换签名身份；跨场换工作人员时建议重新生成整套包。
 
 ## 核验与运行

@@ -88,21 +88,24 @@
     renderRosterGroup(bans.id,'live-ban-count-'+player,hasBans?bpState['p'+player+'bans']:[],4,'等待禁用');
     renderRosterGroup('roster-'+player,'live-pick-count-'+player,bpState['p'+player+'picks'],9,'等待选角');
   }
-  function setRosterPortrait(image,character,alt=''){
+  const vsPortraitIds=new Set(["SG","ak","kkl","lh","ly","mandd","mandl","manym","manys","mn"]);
+  function setRosterPortrait(image,character,alt='',versus=false){
     const source=window.getBPPortrait?.(character);
     image.alt=alt;
     image.hidden=!source;
     image.onerror=()=>{image.hidden=true;};
-    if(source)image.src=source;
+    if(source&&versus&&vsPortraitIds.has(character.id)){
+      image.onerror=()=>setRosterPortrait(image,character,alt);
+      image.src='./images/vs-portraits/'+character.id+'.webp';
+    }else if(source)image.src=source;
     else image.removeAttribute('src');
-    return source;
   }
-  function pkSlot(raw,number,player){
+  function pkSlot(raw,number,player,versus=false){
     const slot=document.createElement('div');slot.className='pk-slot '+(player===1?'blue':'red');
     const known=raw&&window.getCharInfo?.(raw);
     if(known){
       const image=document.createElement('img');
-      setRosterPortrait(image,known,known.name);
+      setRosterPortrait(image,known,known.name,versus);
       slot.append(image);
     }else slot.classList.add('is-empty');
     const num=document.createElement('small');num.textContent=String(number);
@@ -111,7 +114,7 @@
   function renderMatchup(bpState){
      for(const player of [1,2]){
        const root=document.getElementById('pk-row-'+player);if(!root)continue;root.replaceChildren();
-       for(let index=0;index<9;index++)root.append(pkSlot(bpState['p'+player+'picks']?.[index],index+1,player));
+       for(let index=0;index<9;index++)root.append(pkSlot(bpState['p'+player+'picks']?.[index],index+1,player,true));
      }
    }
   // 选手热身页：两路画面下方等权展示双方全部 9 名已选角色（选手自由编队，不硬按前 3 人分队）。

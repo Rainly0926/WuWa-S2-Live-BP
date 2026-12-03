@@ -4,6 +4,29 @@
   document.body.classList.add('output-mode');
   function scale(){const s=Math.min(innerWidth/1920,innerHeight/1080);stage.style.transform=`scale(${s})`;viewport.style.height=(1080*s)+'px';stage.style.left=Math.max(0,(innerWidth-1920*s)/2)+'px';}
   addEventListener('resize',scale);scale();
+  const versus=document.getElementById('versus-view');
+  const sponsorSlots=[...versus.querySelectorAll('[data-sponsor]')];
+  const previewSponsors=params.get('sponsorPreview')==='1';
+  function positionSponsors(){
+    versus.classList.toggle('has-sponsors',sponsorSlots.some(slot=>!slot.hidden));
+  }
+  for(const slot of sponsorSlots){
+    slot.hidden=!previewSponsors;
+    slot.classList.toggle('is-preview',previewSponsors);
+    const legacy=slot.dataset.sponsor==='Center'?params.get('sponsorTop'):null;
+    const source=params.get('sponsor'+slot.dataset.sponsor)??legacy??'';
+    if(!/^images\/sponsors\/[-\p{L}\p{N}_ ]+\.(?:png|jpe?g|webp)$/iu.test(source))continue;
+    const image=new Image();
+    image.alt='';
+    image.addEventListener('load',()=>{
+      slot.classList.remove('is-preview');
+      slot.replaceChildren(image);
+      slot.hidden=false;
+      positionSponsors();
+    },{once:true});
+    image.src=source;
+  }
+  positionSponsors();
   const bp=document.getElementById('bp-view'),url=new URL('obs.html',location.href);
   const TARGET=(location.protocol!=='file:'&&location.origin&&location.origin!=='null'&&location.origin!=='file://')?location.origin:'*';
   const originOK=o=>!o||o===location.origin||location.origin==='null'||location.origin==='file://'||o==='null'||o==='file://';
@@ -46,21 +69,42 @@
     if(!picks.length){const e=document.createElement('span');e.className='roster-empty';e.textContent='等待锁定阵容';root.append(e);return;}
     for(const pick of picks){
       const known=window.getCharInfo?.(pick);if(!known)continue;
-      const item=document.createElement('span');item.className='roster-item';const img=document.createElement('img');img.src=known.img;img.alt='';img.onerror=()=>img.hidden=true;
+      const item=document.createElement('span');item.className='roster-item';const img=document.createElement('img');setRosterPortrait(img,known);
       const name=document.createElement('span');name.textContent=known.name;item.append(img,name);root.append(item);
     }
   }
-  function pkSlot(raw,number,player){
+  function setRosterPortrait(image,character,alt=''){
+    const source=window.getBPPortrait?.(character);
+    image.alt=alt;
+    image.hidden=!source;
+    image.onerror=()=>{image.hidden=true;};
+    if(source)image.src=source;
+    else image.removeAttribute('src');
+    return source;
+  }
+  function pkSlot(raw,number,player,withBackdrop=false){
     const slot=document.createElement('div');slot.className='pk-slot '+(player===1?'blue':'red');
     const known=raw&&window.getCharInfo?.(raw);
-    if(known){const image=document.createElement('img');image.src=known.img;image.alt=known.name;image.style.objectPosition=known.facePos||'center 22%';slot.append(image);}else slot.classList.add('is-empty');
+    if(known){
+      const image=document.createElement('img');
+      const source=setRosterPortrait(image,known,known.name);
+      if(withBackdrop&&source){
+        const backdrop=document.createElement('span');backdrop.className='pk-portrait-backdrop';
+        backdrop.setAttribute('aria-hidden','true');
+        backdrop.style.setProperty('--pk-portrait',`url("${source}")`);
+        slot.classList.add('has-portrait');
+        slot.append(backdrop);
+        image.onerror=()=>{image.hidden=true;backdrop.remove();slot.classList.remove('has-portrait');};
+      }
+      slot.append(image);
+    }else slot.classList.add('is-empty');
     const num=document.createElement('small');num.textContent=String(number);
     const name=document.createElement('strong');name.textContent=known?.name||'待定';slot.append(num,name);return slot;
   }
   function renderMatchup(bpState){
      for(const player of [1,2]){
        const root=document.getElementById('pk-row-'+player);if(!root)continue;root.replaceChildren();
-       for(let index=0;index<9;index++)root.append(pkSlot(bpState['p'+player+'picks']?.[index],index+1,player));
+       for(let index=0;index<9;index++)root.append(pkSlot(bpState['p'+player+'picks']?.[index],index+1,player,true));
      }
    }
   // 选手热身页：两路画面下方等权展示双方全部 9 名已选角色（选手自由编队，不硬按前 3 人分队）。
@@ -223,7 +267,7 @@
   let toastTimer=null, bpConflictActive=false;
   function showLockToast(known,kind){
     const toast=document.getElementById('bp-lock-toast');if(!toast||!known)return;
-    toast.querySelector('img').src=known.img;
+    setRosterPortrait(toast.querySelector('img'),known,known.name);
     toast.querySelector('span').textContent=known.name+' · '+(kind==='ban'?'已禁用':'已锁定');
     toast.hidden=false;clearTimeout(toastTimer);toastTimer=setTimeout(()=>toast.hidden=true,3200);
   }
@@ -281,8 +325,7 @@
             const known=picks[i]&&window.getCharInfo?.(picks[i]);
             const tile=document.createElement('div');tile.className='res-char-tile'+(known?'':' is-empty');
             if(known){
-              const img=document.createElement('img');img.src=known.img;img.alt=known.name;
-              if(known.facePos)img.style.objectPosition=known.facePos;
+              const img=document.createElement('img');setRosterPortrait(img,known,known.name);
               const nm=document.createElement('span');nm.textContent=known.name;tile.append(img,nm);
             }else{
               const nm=document.createElement('span');nm.textContent='空';tile.append(nm);
@@ -301,7 +344,7 @@
             const known=bans[i]&&window.getCharInfo?.(bans[i]);
             const tile=document.createElement('div');tile.className='res-ban-tile';
             if(known){
-              const img=document.createElement('img');img.src=known.img;img.alt=known.name;
+              const img=document.createElement('img');setRosterPortrait(img,known,known.name);
               const nm=document.createElement('strong');nm.textContent=known.name;
               const tag=document.createElement('em');tag.textContent='禁';
               tile.append(img,nm,tag);

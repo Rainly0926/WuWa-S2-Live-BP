@@ -51,7 +51,9 @@ function bootControlOrPlayer(page, { initial = {}, characters, channel = 'bp_res
     Date, JSON, Math, console,
     confirm: () => true
   };
-  vm.createContext(context);
+  context.window.JiuyuBPRules = require('../bp-rules.js');
+ context.window.getBPPortrait = query => query ? 'images/test.jpg' : '';
+ vm.createContext(context);
   const src = [...fs.readFileSync(require.resolve('../' + page), 'utf8').matchAll(/<script(?:\s[^>]*)?>([\s\S]*?)<\/script>/g)]
     .map(m => m[1]).find(s => s.includes('const SEQ_BAN_PICK'));
   vm.runInContext(src, context);

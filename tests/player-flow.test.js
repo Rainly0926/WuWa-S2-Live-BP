@@ -6,7 +6,9 @@ function boot(initial={}){
  const data=new Map([['player_test_state',JSON.stringify(initial)]]),els=new Map();
  const el=id=>{if(!els.has(id))els.set(id,{value:'',textContent:'',style:{},classList:{add(){},remove(){},toggle(){}},dataset:{}});return els.get(id);};
  const context={window:{SYNC_CHANNEL:'',BP_STATE_KEY:'player_test_state',ALL_CHARACTERS:[],getCharInfo:name=>({name,id:name,img:'images/test.jpg'})},document:{getElementById:el,querySelectorAll:()=>[]},localStorage:{getItem:k=>data.get(k)||null,setItem:(k,v)=>data.set(k,v),removeItem:k=>data.delete(k)},setTimeout(){},setInterval(){},Date,JSON,Math,console};
- context.window.addEventListener=()=>{};vm.createContext(context);vm.runInContext(code,context);
+ context.window.addEventListener=()=>{};context.window.JiuyuBPRules = require('../bp-rules.js');
+ context.window.getBPPortrait = query => query ? 'images/test.jpg' : '';
+ vm.createContext(context);vm.runInContext(code,context);
  const run=s=>vm.runInContext(s,context),state=()=>JSON.parse(data.get('player_test_state'));
  const lock=(player,name)=>{run(`choosePlayer(${player});selectHero(${JSON.stringify(name)});confirmLock();`);return state();};
  return {run,state,lock,el};
@@ -38,7 +40,7 @@ test('选手页拒绝错误回合和完成后的确认，不添加角色或事�
  const done=boot({mode:'pick_only',done:true,step:18});done.run('choosePlayer(2);selectHero("今汐");confirmLock();');assert.deepEqual(done.state(),{mode:'pick_only',done:true,step:18});
 });
 test('选手页保留26步禁选和18步仅选，每边9选4禁规则',()=>{
- const b=boot();const counts=b.run('JSON.stringify([SEQ_BAN_PICK,SEQ_PICK_ONLY].map(seq=>({length:seq.length,picks:[1,2].map(p=>seq.filter(x=>x.phase==="pick"&&x.player===p).length),bans:[1,2].map(p=>seq.filter(x=>x.phase==="ban"&&x.player===p).length)})))');
+ const b=boot();const counts=b.run('JSON.stringify([seqFor("ban_pick"),seqFor("pick_only")].map(seq=>({length:seq.length,picks:[1,2].map(p=>seq.filter(x=>x.phase==="pick"&&x.player===p).length),bans:[1,2].map(p=>seq.filter(x=>x.phase==="ban"&&x.player===p).length)})))');
  assert.deepEqual(JSON.parse(counts),[{length:26,picks:[9,9],bans:[4,4]},{length:18,picks:[9,9],bans:[0,0]}]);
 });
 

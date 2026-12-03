@@ -16,6 +16,8 @@ function boot(page,{pending=false,initial={},characters=[],channel='bp_test_safe
  const window={SYNC_CHANNEL:channel,BP_STATE_KEY:key,ALL_CHARACTERS:characters,getCharInfo:name=>({name,img:'images/test.jpg'}),addEventListener(n,f){windowEvents[n]=f;}};
  const intervals=[];
  const context={window,document,localStorage:{getItem:k=>data.get(k)||null,setItem:(k,v)=>data.set(k,String(v)),removeItem:k=>data.delete(k)},mqtt:{connect(){return client;}},setTimeout(){},clearTimeout(){},setInterval(fn){intervals.push(fn);},Date,JSON,Math,console,confirm:()=>true};
+ context.window.JiuyuBPRules = require('../bp-rules.js');
+ context.window.getBPPortrait = query => query ? 'images/test.jpg' : '';
  vm.createContext(context);vm.runInContext(inline(page),context);
  return {context,data,events,windowEvents,published,client,element,channel,key,intervals,connect(){client.connected=true;events.connect();},message(topic,value){events.message(topic,Buffer.from(typeof value==='string'?value:JSON.stringify(value)));},run(s){return vm.runInContext(s,context);}};
 }

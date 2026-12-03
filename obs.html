@@ -869,6 +869,7 @@ html, body {
 
 </style>
 <script src="./characters-data.js"></script>
+<script src="bp-rules.js"></script>
 <script src="./mqtt.min.js"></script><script src="sync-security.js"></script>
 <script src="./sync-config.js?v=20261024audit"></script>
 <script>
@@ -1221,7 +1222,7 @@ html,body{background:var(--rain-ink)}
 .ban-cards-grid{height:64px;gap:9px;flex:1;justify-content:space-between}
 .es-ban-slot{width:100px;flex-basis:100px;height:64px;transform:none;border:1px solid #8daba066;background:#172e2c}
 .es-ban-slot.empty{background:#132624;border-color:#708a7e44}.es-ban-slot.active{background:#345245;border-color:#d5e6ca}
-.es-ban-slot.empty span{color:#a8bdb0;font-size:12px}.es-ban-artwork{object-position:center 24%;filter:grayscale(1) brightness(.72)}
+.es-ban-slot.empty span{color:#a8bdb0;font-size:12px}.es-ban-artwork{object-position:center 42%;filter:grayscale(1) brightness(.72)}
 .rain-round-rails{position:absolute;inset:0;pointer-events:none}.rain-round-rails span{position:absolute;left:0;right:0;top:-19px;font:600 10px var(--font-body);letter-spacing:2px;color:#a4beb0;line-height:14px;display:flex;justify-content:space-between}.rain-round-rails span:nth-child(2){top:197px}.rain-round-rails span:nth-child(3){top:412px}.rain-round-rails i{font-style:normal;opacity:.6;font-family:var(--font-title);letter-spacing:1px}
 /* 中央舞台：上方是当前回合与大计时，下方是动态角色展示。 */
 #bottom{left:665px;top:169px;width:590px;height:220px;background:none;border:0;z-index:15}
@@ -1254,7 +1255,7 @@ body[data-bp-mode="pick_only"] .ban-section-tray,body[data-bp-mode="pick_only"] 
 .player-column{top:240px;width:240px;height:720px}#p1-panel{left:40px}#p2-panel{right:40px}
 .pick-cards-container{height:720px;grid-template-columns:1fr;grid-template-rows:repeat(9,minmax(0,1fr));gap:7px}
 .es-pick-card,.es-pick-card:nth-child(6){grid-column:auto}
-.es-pick-portrait-box{width:74px;right:auto}.es-pick-portrait-img{object-position:center 20%!important}
+.es-pick-portrait-box{width:74px;right:auto}.es-pick-portrait-img{object-position:center 42%!important}
 .es-pick-meta,#p2-pick-cards .es-pick-meta{background:linear-gradient(90deg,transparent 55px,#102322 85px)}
 .es-pick-slot-tag{left:auto;right:8px;top:5px;font-size:9px;background:none;opacity:.7}
 .es-pick-name-zh{left:84px;right:7px;bottom:25px;text-align:left;font-size:17px;letter-spacing:0}
@@ -1273,7 +1274,7 @@ body[data-bp-mode="pick_only"] .ban-section-tray,body[data-bp-mode="pick_only"] 
 /* 平行四边形阵容：只斜切头像外框，人物与文字不倾斜。 */
 #p1-panel .es-pick-card,#p2-panel .es-pick-card{border:0!important;background:transparent!important;overflow:visible;box-shadow:none!important}
 #p1-panel .es-pick-portrait-box,#p2-panel .es-pick-portrait-box{left:8px;top:5px;bottom:auto;right:auto;width:70px;height:62px;clip-path:polygon(22% 0,100% 0,78% 100%,0 100%);background:#24453a;overflow:hidden}
-#p1-panel .es-pick-portrait-img,#p2-panel .es-pick-portrait-img{height:100%;width:100%;object-fit:cover;animation:diamond-portrait-drift 6s ease-in-out infinite alternate!important;transform-origin:50% 35%}
+#p1-panel .es-pick-portrait-img,#p2-panel .es-pick-portrait-img{height:100%;width:100%;object-fit:cover;animation:none!important}
 #p1-panel .es-pick-card::after,#p2-panel .es-pick-card::after{content:'';display:block!important;position:absolute;left:16px;top:5px;width:54px;height:62px;border:1px solid #9dbca46b;transform:skewX(-14deg);pointer-events:none;background:none}
 #p1-panel .es-pick-card::before,#p2-panel .es-pick-card::before{content:'';display:block!important;position:absolute;left:91px;right:0;top:auto;bottom:0;height:1px;width:auto;transform:none;background:#a5bfa01a;pointer-events:none}
 #p1-panel .es-pick-meta,#p2-panel .es-pick-meta{background:none}
@@ -1448,7 +1449,7 @@ html.is-embedded #bp-character-reveal{display:none!important}
 </style>
 <script>if(new URLSearchParams(location.search).get('embedded'))document.documentElement.classList.add('is-embedded');</script>
 <script src="broadcast-model.js?v=20261024diamond"></script>
-<script src="bp-arena.js?v=20261026audit"></script>
+<script src="bp-arena.js?v=20261203"></script>
 <script src="broadcast-sfx.js?v=20261022d"></script>
 <script src="character-media.js"></script>
 <script src="character-reveal.js"></script>
@@ -1718,45 +1719,10 @@ html.is-embedded #bp-character-reveal{display:none!important}
 // ══════════════════════════════════════════════════════════════
 // 2. 赛事规则序列定义 (BP Sequence Definitions)
 // ══════════════════════════════════════════════════════════════
-const SEQ_BAN_PICK = [
-  // 第1轮 BAN：各禁2个
-  { phase: 'ban', player: 1 }, { phase: 'ban', player: 2 },
-  { phase: 'ban', player: 1 }, { phase: 'ban', player: 2 },
-  // 第1组 PICK：2号先手 (2-1-2-2-1-1)
-  { phase: 'pick', player: 2 }, { phase: 'pick', player: 1 },
-  { phase: 'pick', player: 2 }, { phase: 'pick', player: 2 },
-  { phase: 'pick', player: 1 }, { phase: 'pick', player: 1 },
-  // 第2轮 BAN：2号先手 各禁2个
-  { phase: 'ban', player: 2 }, { phase: 'ban', player: 1 },
-  { phase: 'ban', player: 2 }, { phase: 'ban', player: 1 },
-  // 第2组 PICK：1号先手
-  { phase: 'pick', player: 1 }, { phase: 'pick', player: 2 },
-  { phase: 'pick', player: 2 }, { phase: 'pick', player: 1 },
-  { phase: 'pick', player: 1 }, { phase: 'pick', player: 2 },
-  // 第3组 PICK：2号先手
-  { phase: 'pick', player: 2 }, { phase: 'pick', player: 1 },
-  { phase: 'pick', player: 1 }, { phase: 'pick', player: 2 },
-  { phase: 'pick', player: 2 }, { phase: 'pick', player: 1 }
-];
-
-const SEQ_PICK_ONLY = [
-  { phase: 'pick', player: 2 }, { phase: 'pick', player: 1 },
-  { phase: 'pick', player: 2 }, { phase: 'pick', player: 2 },
-  { phase: 'pick', player: 1 }, { phase: 'pick', player: 1 },
-  { phase: 'pick', player: 1 }, { phase: 'pick', player: 2 },
-  { phase: 'pick', player: 2 }, { phase: 'pick', player: 1 },
-  { phase: 'pick', player: 1 }, { phase: 'pick', player: 2 },
-  { phase: 'pick', player: 2 }, { phase: 'pick', player: 1 },
-  { phase: 'pick', player: 1 }, { phase: 'pick', player: 2 },
-  { phase: 'pick', player: 2 }, { phase: 'pick', player: 1 }
-];
-
-let SEQ = SEQ_BAN_PICK;
-// 决胜局 BP：3 轮，每轮先办方选 3 人、后办方选 3 人；每方共 9 名，全程为选角（无禁用），双方共用角色池。
-const SEQ_DECIDER_P1FIRST = [1,1,1,2,2,2,1,1,1,2,2,2,1,1,1,2,2,2].map(p => ({ phase: 'pick', player: p }));
-const SEQ_DECIDER_P2FIRST = [2,2,2,1,1,1,2,2,2,1,1,1,2,2,2,1,1,1].map(p => ({ phase: 'pick', player: p }));
+const SEQ_BAN_PICK = window.JiuyuBPRules.sequenceFor('ban_pick');
 function isDeciderMode(mode){ return typeof mode === 'string' && mode.startsWith('decider_'); }
-function seqFor(mode){ return mode === 'decider_p1first' ? SEQ_DECIDER_P1FIRST : mode === 'decider_p2first' ? SEQ_DECIDER_P2FIRST : mode === 'pick_only' ? SEQ_PICK_ONLY : SEQ_BAN_PICK; }
+function seqFor(mode){ return window.JiuyuBPRules.sequenceFor(mode); }
+let SEQ = SEQ_BAN_PICK;
 
 let BANS_EACH = 4;
 const PICKS_EACH = 9;
@@ -1796,7 +1762,7 @@ function renderPickCards(id, slots, player, activeInfo){
 
     if(char){
       const elMeta = window.WUWA_ELEMENTS && window.WUWA_ELEMENTS[char.el] ? window.WUWA_ELEMENTS[char.el] : { name: char.el, color: '#00d2ff' };
-      const fPos = char.facePos || 'center 22%';
+      const portrait = window.getBPPortrait(char);
       if(isBlue){
         h += `
         <div class="es-pick-card locked blue">
@@ -1811,14 +1777,14 @@ function renderPickCards(id, slots, player, activeInfo){
             </div>
           </div>
           <div class="es-pick-portrait-box">
-            <img class="es-pick-portrait-img" src="${char.img}" style="object-position:${fPos};" onerror="this.style.display='none'" alt="${char.name}">
+            <img class="es-pick-portrait-img" src="${portrait}" onerror="this.style.display='none'" alt="${char.name}">
           </div>
         </div>`;
       } else {
         h += `
         <div class="es-pick-card locked red">
           <div class="es-pick-portrait-box">
-            <img class="es-pick-portrait-img" src="${char.img}" style="object-position:${fPos};" onerror="this.style.display='none'" alt="${char.name}">
+            <img class="es-pick-portrait-img" src="${portrait}" onerror="this.style.display='none'" alt="${char.name}">
           </div>
           <div class="es-pick-meta">
             <div class="es-pick-slot-tag">0${i+1}</div>
@@ -1861,7 +1827,7 @@ function renderBanCards(id, slots, player, activeInfo){
     if(char){
       h += `
       <div class="es-ban-slot filled">
-        <img class="es-ban-artwork" src="${char.img}" onerror="this.style.display='none'" alt="${char.name}">
+        <img class="es-ban-artwork" src="${window.getBPPortrait(char)}" onerror="this.style.display='none'" alt="${char.name}">
         <div class="es-ban-slash"></div>
         <div class="es-ban-badge-x">✕</div>
         <div class="es-ban-name-overlay">${char.name}</div>
@@ -1882,7 +1848,7 @@ function renderBanCards(id, slots, player, activeInfo){
 }
 
 function renderSeqBar(step, done){
-  const seps = isDeciderMode(_obsMode) ? [3, 6, 9, 12, 15] : _obsMode === 'pick_only' ? [6, 12] : [4, 10, 14, 20];
+  const seps = window.JiuyuBPRules.stageBoundaries(_obsMode);
   let h = '';
   SEQ.forEach((s, i) => {
     if(seps.includes(i)){
@@ -2243,15 +2209,13 @@ function renderStatus(S){
   } else {
     const cur = SEQ[step];
     if(cur.phase === 'ban'){
-      const r = step < 4 ? 1 : 2;
-      tag.textContent = `BAN PHASE ${r}`;
+      tag.textContent = `BAN PHASE ${cur.round}`;
       wo.textContent = `玩家${cur.player}`;
       wo.style.color = cur.player === 1 ? 'var(--blue-team)' : 'var(--red-team)';
       ph.textContent = '▸ 禁用阶段';
       hint.textContent = `PLAYER ${cur.player} IS BANNING...`;
     } else {
-      const g = (_obsMode === 'pick_only' || isDeciderMode(_obsMode)) ? (step < 6 ? 1 : step < 12 ? 2 : 3) : (step < 10 ? 1 : step < 20 ? 2 : 3);
-      tag.textContent = `PICK PHASE ${g}`;
+      tag.textContent = `PICK PHASE ${cur.round}`;
       wo.textContent = `玩家${cur.player}`;
       wo.style.color = cur.player === 1 ? 'var(--blue-team)' : 'var(--red-team)';
       ph.textContent = '▸ 选择阶段';

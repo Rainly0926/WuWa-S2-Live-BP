@@ -21,8 +21,8 @@ ROLES = [
     ('03-给B方选手', 'B 方选手 · P2', '03-B方选手须知.md', 'b'),
     ('04-可选-OBS单独电脑', 'OBS 单独电脑（可选）', '04-OBS人员须知.md', 'obs'),
 ]
-OBS = ['broadcast.html','obs.html','broadcast.css','theme-wuwa-deep.css','obs-clean.css','obs-arena.css','obs-raincourt.css','characters-data.js','mqtt.min.js','sync-security.js','bp-authority.js','sync-config.js','bp-live-layout.js','character-media.js','character-reveal.js','broadcast-runtime.js','broadcast-model.js','bp-arena.js','broadcast-sfx.js','live_server.py','requirements-live.txt']
-PLAYER = ['player.html','stream.html','characters-data.js','mqtt.min.js','sync-security.js','bp-authority.js','sync-config.js','theme-wuwa-deep.css','stream-signaling.js','live_server.py']
+OBS = ['broadcast.html','obs.html','broadcast.css','theme-wuwa-deep.css','obs-clean.css','obs-arena.css','obs-raincourt.css','characters-data.js','mqtt.min.js','sync-security.js','bp-authority.js','sync-config.js','bp-live-layout.js','character-media.js','character-reveal.js','broadcast-runtime.js','broadcast-model.js','bp-arena.js','bp-rules.js','broadcast-sfx.js','live_server.py','requirements-live.txt']
+PLAYER = ['player.html','stream.html','characters-data.js','bp-rules.js','mqtt.min.js','sync-security.js','bp-authority.js','sync-config.js','theme-wuwa-deep.css','stream-signaling.js','live_server.py']
 DRAW = ['draw_A.html','draw_B.html','draw_A_obs.html','draw_B_obs.html','draw-sync.js']
 EXCLUDE = {'.runtime-live','__pycache__','.DS_Store','.impeccable','.git','.pytest_cache'}
 

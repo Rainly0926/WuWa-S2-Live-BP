@@ -235,7 +235,7 @@ body::before {
 .c-card.selected { border: 2px solid var(--gold-hex); box-shadow: 0 0 16px var(--gold-glow); }
 .c-card.disabled { filter: grayscale(1); opacity: 0.25; cursor: not-allowed; }
 
-.c-card img { width: 100%; height: 100%; object-fit: cover; object-position: center 15%; }
+.c-card img { width: 100%; height: 100%; object-fit: cover; object-position: center 42%; }
 .c-card-name {
   position: absolute; bottom: 0; left: 0; right: 0; padding: 3px 4px;
   background: linear-gradient(0deg, rgba(2, 6, 18, 0.98), transparent);
@@ -264,6 +264,7 @@ body::before {
 
 </style>
 <script src="./characters-data.js"></script>
+<script src="bp-rules.js"></script>
 <script src="./character-media.js"></script>
 <script src="./mqtt.min.js"></script>
 <script src="sync-security.js"></script><script src="./bp-authority.js"></script>
@@ -345,12 +346,12 @@ body::before {
           </div>
           <span id="bp-timer-readout" style="margin-left:auto;font-family:'Oswald',sans-serif;font-size:16px;font-weight:700;color:var(--blue-team);min-width:44px;text-align:right;">—</span>
         </div>
-        <p style="font-size:12px;line-height:1.5;color:var(--text-muted);margin:8px 0 0">请只保留一个后台 BP 操作标签页。禁用计时归零后等待约 2 秒，再自动随机禁用。比赛期间请让本页保持打开；Chrome 的“节能模式／内存节省程序”会让不用的标签页休眠，请在 Chrome 设置 → 性能 里关掉，或把本站加入“始终保持这些网站处于活动状态”。</p>
+        <p style="font-size:12px;line-height:1.5;color:var(--text-muted);margin:8px 0 0">请只保留一个后台 BP 操作标签页。重置后，点选计时档位开始倒计时。每次禁用计时归零后只自动禁用当前一手。比赛期间请让本页保持打开；Chrome 的“节能模式／内存节省程序”会让不用的标签页休眠，请在 Chrome 设置 → 性能 里关掉，或把本站加入“始终保持这些网站处于活动状态”。</p>
         <p id="ban-timeout-status" role="status" aria-live="polite" style="font-size:12px;line-height:1.5;color:#ffd28a;margin:5px 0"></p>
 
         <div class="btn-ctrl-grid">
           <button class="btn-action confirm" id="confirm-btn" onclick="confirmAction()" disabled>确认当前角色 · Enter</button>
-          <button class="btn-action random" onclick="randomPick()">随机选择</button>
+          <button class="btn-action random" onclick="randomPick()">随机候选</button>
           <button class="btn-action skip" onclick="skipAction()">跳过本回合</button>
           <button class="btn-action undo" id="undo-btn" onclick="undoStep()" disabled>↩ 撤销上一步</button>
           <button class="btn-action reset" onclick="resetBP()">重置整场 BP</button>
@@ -422,39 +423,9 @@ body::before {
 <div id="toast" role="status"></div>
 
 <script>
-const SEQ_BAN_PICK = [
-  { phase: 'ban', player: 1 }, { phase: 'ban', player: 2 },
-  { phase: 'ban', player: 1 }, { phase: 'ban', player: 2 },
-  { phase: 'pick', player: 2 }, { phase: 'pick', player: 1 },
-  { phase: 'pick', player: 2 }, { phase: 'pick', player: 2 },
-  { phase: 'pick', player: 1 }, { phase: 'pick', player: 1 },
-  { phase: 'ban', player: 2 }, { phase: 'ban', player: 1 },
-  { phase: 'ban', player: 2 }, { phase: 'ban', player: 1 },
-  { phase: 'pick', player: 1 }, { phase: 'pick', player: 2 },
-  { phase: 'pick', player: 2 }, { phase: 'pick', player: 1 },
-  { phase: 'pick', player: 1 }, { phase: 'pick', player: 2 },
-  { phase: 'pick', player: 2 }, { phase: 'pick', player: 1 },
-  { phase: 'pick', player: 1 }, { phase: 'pick', player: 2 },
-  { phase: 'pick', player: 2 }, { phase: 'pick', player: 1 }
-];
-
-const SEQ_PICK_ONLY = [
-  { phase: 'pick', player: 2 }, { phase: 'pick', player: 1 },
-  { phase: 'pick', player: 2 }, { phase: 'pick', player: 2 },
-  { phase: 'pick', player: 1 }, { phase: 'pick', player: 1 },
-  { phase: 'pick', player: 1 }, { phase: 'pick', player: 2 },
-  { phase: 'pick', player: 2 }, { phase: 'pick', player: 1 },
-  { phase: 'pick', player: 1 }, { phase: 'pick', player: 2 },
-  { phase: 'pick', player: 2 }, { phase: 'pick', player: 1 },
-  { phase: 'pick', player: 1 }, { phase: 'pick', player: 2 },
-  { phase: 'pick', player: 2 }, { phase: 'pick', player: 1 }
-];
-
-// 决胜局 BP：3 轮，每轮先办方选 3 人、后办方选 3 人；每方共 9 名，全程为选角（无禁用），双方共用角色池。
-const SEQ_DECIDER_P1FIRST = [1,1,1,2,2,2,1,1,1,2,2,2,1,1,1,2,2,2].map(p => ({ phase: 'pick', player: p }));
-const SEQ_DECIDER_P2FIRST = [2,2,2,1,1,1,2,2,2,1,1,1,2,2,2,1,1,1].map(p => ({ phase: 'pick', player: p }));
+const SEQ_BAN_PICK = window.JiuyuBPRules.sequenceFor('ban_pick');
 function isDeciderMode(mode){ return typeof mode === 'string' && mode.startsWith('decider_'); }
-function seqFor(mode){ return mode === 'decider_p1first' ? SEQ_DECIDER_P1FIRST : mode === 'decider_p2first' ? SEQ_DECIDER_P2FIRST : mode === 'pick_only' ? SEQ_PICK_ONLY : SEQ_BAN_PICK; }
+function seqFor(mode){ return window.JiuyuBPRules.sequenceFor(mode); }
 
 let SEQ = SEQ_BAN_PICK;
 
@@ -925,7 +896,7 @@ function bpTakeControl(){
   bpAuthoritySession.takeControl();
 }
 function resetCandidate(mode=S.mode){
-  const next=JSON.parse(JSON.stringify(S));Object.assign(next,{mode,step:0,p1bans:[],p2bans:[],p1picks:[],p2picks:[],selected:null,done:false,bpTimeline:[],arbitrations:{},conflict:false,timerStart:Date.now()});delete next._bpResolution;delete next.preview;return next;
+  const next=JSON.parse(JSON.stringify(S));Object.assign(next,{mode,step:0,p1bans:[],p2bans:[],p1picks:[],p2picks:[],selected:null,done:false,bpTimeline:[],arbitrations:{},conflict:false,timerStart:null});delete next._bpResolution;delete next.preview;return next;
 }
 
 function syncNames(){
@@ -990,12 +961,12 @@ function confirmAction(automatic=false){
 }
 
 function randomPick(){
-  if(!requireEditable())return;
+  if(S.done || !SEQ[S.step] || banTimeExpired() || !requireEditable())return;
   const avail = (window.ALL_CHARACTERS || []).filter(c => !isCharUsed(c.name));
   if(avail.length === 0) return;
   const rand = avail[Math.floor(Math.random() * avail.length)];
-  selectChar(rand.name);
-  confirmAction(true);
+  selectCharUI(rand.name);
+  showToast('已选中候选角色，确认后才会锁定');
 }
 
 // 唯一的后台操作员执行自动随机禁选
@@ -1163,7 +1134,7 @@ function renderGrid(){
     const disabled = isCharUsed(c.name);
     const selected = S.selected && S.selected.name === c.name;
     h += `<div class="c-card ${disabled ? 'disabled' : ''} ${selected ? 'selected' : ''}" onclick="selectCharUI('${c.name}')">
-      <img src="${c.img}" alt="${c.name}">
+      <img src="${window.getBPPortrait(c)}" alt="${c.name}">
       <div class="c-card-name">${c.name}</div>
     </div>`;
   });
@@ -1177,7 +1148,7 @@ function renderSeqList(){
     const isCur = i === S.step && !S.done;
     const isDone = i < S.step;
     h += `<div class="seq-row-item ${isCur ? 'cur' : ''} ${isDone ? 'done' : ''}">
-      <span>#${i+1} 玩家${s.player} · ${s.phase === 'ban' ? '禁用' : '选择'}</span>
+      <span>#${i+1} 第 ${s.round} 轮 · ${s.player===1?'A 方':'B 方'} · ${s.phase === 'ban' ? '禁用' : '选择'}</span>
       <span style="color:${s.player === 1 ? 'var(--blue-team)' : 'var(--red-team)'}">${s.player === 1 ? 'BLUE' : 'RED'}</span>
     </div>`;
   });
@@ -1250,7 +1221,7 @@ function renderAll(){
 
   if(!S.done && S.step < SEQ.length){
     const cur = SEQ[S.step];
-    document.getElementById('action-label').textContent = `玩家${cur.player} · ${cur.phase === 'ban' ? '禁用阶段' : '选择阶段'}`;
+    document.getElementById('action-label').textContent = `第 ${cur.round} 轮 · ${cur.player===1?'A 方':'B 方'} · ${cur.phase === 'ban' ? '禁用阶段' : '选择阶段'}`;
     document.getElementById('action-label').style.color = cur.player === 1 ? 'var(--blue-team)' : 'var(--red-team)';
   } else {
     document.getElementById('action-label').textContent = 'BP 已全部完成';

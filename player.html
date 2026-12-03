@@ -150,7 +150,7 @@ body::before {
   width: 32px; height: 32px; border-radius: 3px; overflow: hidden; position: relative;
   background: rgba(4, 10, 24, 0.8); border: 1px solid rgba(56, 189, 248, 0.25);
 }
-.roster-mini-avatar img { width: 100%; height: 100%; object-fit: cover; object-position: center 15%; }
+.roster-mini-avatar img { width: 100%; height: 100%; object-fit: cover; object-position: center 42%; }
 .roster-mini-avatar.ban-x::after {
   content: '✕'; position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
   background: rgba(200, 20, 20, 0.65); color: #fff; font-size: 14px; font-weight: 900;
@@ -189,7 +189,7 @@ body::before {
 .cs-hero-card.selected { border: 2px solid var(--gold-hex); box-shadow: 0 0 20px var(--gold-glow); }
 .cs-hero-card.disabled { filter: grayscale(1); opacity: 0.22; cursor: not-allowed; pointer-events: none; }
 
-.cs-hero-card img { width: 100%; height: 100%; object-fit: cover; object-position: center 15%; }
+.cs-hero-card img { width: 100%; height: 100%; object-fit: cover; object-position: center 42%; }
 .cs-hero-name {
   position: absolute; bottom: 0; left: 0; right: 0; padding: 3px 4px;
   background: linear-gradient(0deg, rgba(2, 6, 18, 0.98), transparent);
@@ -206,6 +206,7 @@ body::before {
 #toast.show { opacity: 1; }
 </style>
 <script src="./characters-data.js"></script>
+<script src="bp-rules.js"></script>
 <script src="./mqtt.min.js"></script>
 <script src="sync-security.js"></script><script src="./bp-authority.js"></script>
 <script src="./sync-config.js"></script>
@@ -297,38 +298,9 @@ let selectedHero = null;
 let currentFilter = 'all';
 let currentGen = null;
 
-const SEQ_BAN_PICK = [
-  { phase: 'ban', player: 1 }, { phase: 'ban', player: 2 },
-  { phase: 'ban', player: 1 }, { phase: 'ban', player: 2 },
-  { phase: 'pick', player: 2 }, { phase: 'pick', player: 1 },
-  { phase: 'pick', player: 2 }, { phase: 'pick', player: 2 },
-  { phase: 'pick', player: 1 }, { phase: 'pick', player: 1 },
-  { phase: 'ban', player: 2 }, { phase: 'ban', player: 1 },
-  { phase: 'ban', player: 2 }, { phase: 'ban', player: 1 },
-  { phase: 'pick', player: 1 }, { phase: 'pick', player: 2 },
-  { phase: 'pick', player: 2 }, { phase: 'pick', player: 1 },
-  { phase: 'pick', player: 1 }, { phase: 'pick', player: 2 },
-  { phase: 'pick', player: 2 }, { phase: 'pick', player: 1 },
-  { phase: 'pick', player: 1 }, { phase: 'pick', player: 2 },
-  { phase: 'pick', player: 2 }, { phase: 'pick', player: 1 }
-];
-
-const SEQ_PICK_ONLY = [
-  { phase: 'pick', player: 2 }, { phase: 'pick', player: 1 },
-  { phase: 'pick', player: 2 }, { phase: 'pick', player: 2 },
-  { phase: 'pick', player: 1 }, { phase: 'pick', player: 1 },
-  { phase: 'pick', player: 1 }, { phase: 'pick', player: 2 },
-  { phase: 'pick', player: 2 }, { phase: 'pick', player: 1 },
-  { phase: 'pick', player: 1 }, { phase: 'pick', player: 2 },
-  { phase: 'pick', player: 2 }, { phase: 'pick', player: 1 },
-  { phase: 'pick', player: 1 }, { phase: 'pick', player: 2 },
-  { phase: 'pick', player: 2 }, { phase: 'pick', player: 1 }
-];
-// 决胜局 BP：3 轮，每轮先办方选 3 人、后办方选 3 人；每方共 9 名，全程为选角（无禁用），双方共用角色池。
-const SEQ_DECIDER_P1FIRST = [1,1,1,2,2,2,1,1,1,2,2,2,1,1,1,2,2,2].map(p => ({ phase: 'pick', player: p }));
-const SEQ_DECIDER_P2FIRST = [2,2,2,1,1,1,2,2,2,1,1,1,2,2,2,1,1,1].map(p => ({ phase: 'pick', player: p }));
+const SEQ_BAN_PICK = window.JiuyuBPRules.sequenceFor('ban_pick');
 function isDeciderMode(mode){ return typeof mode === 'string' && mode.startsWith('decider_'); }
-function seqFor(mode){ return mode === 'decider_p1first' ? SEQ_DECIDER_P1FIRST : mode === 'decider_p2first' ? SEQ_DECIDER_P2FIRST : mode === 'pick_only' ? SEQ_PICK_ONLY : SEQ_BAN_PICK; }
+function seqFor(mode){ return window.JiuyuBPRules.sequenceFor(mode); }
 
 
 let S = {
@@ -623,7 +595,8 @@ function syncSelectedThumb(){
   try{// 头像只是即时反馈，任何异常都不能影响选角和锁定
     const img=document.getElementById('pab-selected-img');if(!img)return;
     const h=typeof selectedHero!=='undefined'?selectedHero:null;
-    if(h&&h.img){if(img._src!==h.img){img.src=h.img;img._src=h.img;}img.style.objectPosition=h.facePos||'center 22%';img.alt=h.name||'';img.hidden=false;}
+    const portrait=window.getBPPortrait?.(h);
+    if(portrait){if(img._src!==portrait){img.src=portrait;img._src=portrait;}img.style.objectPosition='center 42%';img.alt=h.name||'';img.hidden=false;}
     else{
       img.hidden=true;
       // 重置 BP、换回合等情况会清掉已选角色，这时名字标签也要一起恢复，避免残留上一个角色的名字。
@@ -715,7 +688,7 @@ function renderGrid(){
     const disabled = isCharUsed(c.name);
     const selected = selectedHero && selectedHero.name === c.name;
     h += `<div class="cs-hero-card ${disabled ? 'disabled' : ''} ${selected ? 'selected' : ''}" onclick="selectHero('${c.name}')">
-      <img src="${c.img}" alt="${c.name}">
+      <img src="${window.getBPPortrait(c)}" alt="${c.name}">
       <div class="cs-hero-name">${c.name}</div>
     </div>`;
   });
@@ -736,19 +709,19 @@ function renderRosters(){
   let p1b = '', p1p = '', p2b = '', p2p = '';
   (S.p1bans || []).forEach(raw => {
     const c = resolveRosterChar(raw);
-    if(c && c.img) p1b += `<div class="roster-mini-avatar ban-x"><img src="${c.img}" alt="${c.name||''}"></div>`;
+    if(window.getBPPortrait(c)) p1b += `<div class="roster-mini-avatar ban-x"><img src="${window.getBPPortrait(c)}" alt="${c.name||''}"></div>`;
   });
   (S.p1picks || []).forEach(raw => {
     const c = resolveRosterChar(raw);
-    if(c && c.img) p1p += `<div class="roster-mini-avatar"><img src="${c.img}" alt="${c.name||''}"></div>`;
+    if(window.getBPPortrait(c)) p1p += `<div class="roster-mini-avatar"><img src="${window.getBPPortrait(c)}" alt="${c.name||''}"></div>`;
   });
   (S.p2bans || []).forEach(raw => {
     const c = resolveRosterChar(raw);
-    if(c && c.img) p2b += `<div class="roster-mini-avatar ban-x"><img src="${c.img}" alt="${c.name||''}"></div>`;
+    if(window.getBPPortrait(c)) p2b += `<div class="roster-mini-avatar ban-x"><img src="${window.getBPPortrait(c)}" alt="${c.name||''}"></div>`;
   });
   (S.p2picks || []).forEach(raw => {
     const c = resolveRosterChar(raw);
-    if(c && c.img) p2p += `<div class="roster-mini-avatar"><img src="${c.img}" alt="${c.name||''}"></div>`;
+    if(window.getBPPortrait(c)) p2p += `<div class="roster-mini-avatar"><img src="${window.getBPPortrait(c)}" alt="${c.name||''}"></div>`;
   });
 
   const v1b = p1b || '<span style="font-size:10px;color:rgba(255,255,255,0.2);">无</span>';

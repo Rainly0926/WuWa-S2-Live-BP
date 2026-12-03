@@ -11,7 +11,9 @@ function boot(page,{initial=base(),channel='',role=page==='player.html'?'a':'dir
  const window={SYNC_CHANNEL:channel,SYNC_AUTH:{role},BP_STATE_KEY:key,ALL_CHARACTERS:[{name:'今汐',en:'Jinhsi'},{name:'长离',en:'Changli'},...Array.from({length:30},(_,i)=>({name:'角色'+i,en:'Hero'+i}))],getCharInfo:name=>typeof name==='string'?{name,en:name,img:'test.jpg'}:name,addEventListener:(n,f)=>events[n]=f,dispatchEvent:e=>events[e.type]?.(e)};
  const mqtt={connect(url,options){const handlers={},client={options,handlers,connected:false,on(n,f){handlers[n]=f;return this;},subscribe(t,o,cb){client.topics=Array.isArray(t)?t:[t];cb?.(null);},publish(topic,raw,opts,cb){published.push({client,topic,raw,opts,cb});if(autoAck)cb?.(null);},end(){client.connected=false;}};clients.push(client);return client;}};
  const context={window,mqtt,document:{getElementById:element,querySelectorAll:()=>[],addEventListener(){}},localStorage:{getItem:k=>data.get(k)||null,setItem(k,v){if(failKey==='*'||failKey===k)throw Error('test quota');data.set(k,String(v));},removeItem(k){if(failKey==='*'||failKey===k)throw Error('test quota');data.delete(k);}},setTimeout(){},clearTimeout(){},setInterval(){},Date,JSON,Math,console,confirm,StorageEvent:class{constructor(type,args){this.type=type;Object.assign(this,args);}}};
- context.addEventListener=window.addEventListener;vm.createContext(context);
+ context.addEventListener=window.addEventListener;context.window.JiuyuBPRules = require('../bp-rules.js');
+ context.window.getBPPortrait = query => query ? 'images/test.jpg' : '';
+ vm.createContext(context);
  if(fs.existsSync(path.join(root,'bp-authority.js')))vm.runInContext(fs.readFileSync(path.join(root,'bp-authority.js'),'utf8'),context);
  const html=fs.readFileSync(path.join(root,page),'utf8');
  const code=[...html.matchAll(/<script(?:\s[^>]*)?>([\s\S]*?)<\/script>/g)].map(m=>m[1]).find(s=>s.includes('const SEQ_BAN_PICK')||s.includes('let currentTargetSlot'));
@@ -132,8 +134,9 @@ test('player freezes instead of applying a late state older than newer shared ca
 test('player refuses a lock when another tab has a newer cached state even without a new message',()=>{
  const c=boot('control.html',{channel:'cache_idle'});c.handshake();c.claim();const s=c.wire();
  const p=boot('player.html',{channel:'cache_idle',initial:s});p.handshake(s);
+ p.run('choosePlayer(1);selectHero("今汐");');
  const newer={...s,step:2,_revision:s._revision+2,_bpVersion:s._bpVersion+2};p.data.set(p.key,JSON.stringify(newer));
- p.run('choosePlayer(1);selectHero("今汐");confirmLock()');
+ p.run('confirmLock()');
  assert.equal(p.published.filter(x=>x.topic.endsWith('_bp_cmd_p1')&&JSON.parse(x.raw)._bpCommand).length,0);
  assert.equal(p.run('bpCanEdit()'),false);assert.equal(JSON.parse(p.data.get(p.key)).step,2);
 });

@@ -5,6 +5,8 @@ function boot(){
  const data=new Map(),events={},els=new Map();const el=id=>{if(!els.has(id))els.set(id,{value:'',textContent:'',style:{},classList:{toggle(){},add(){},remove(){}},dataset:{}});return els.get(id);};
  const document={getElementById:el,querySelectorAll:()=>[],addEventListener:(n,fn)=>events[n]=fn};
  const context={window:{SYNC_CHANNEL:'',BP_STATE_KEY:'test_bp_state',getCharInfo:name=>({name})},document,localStorage:{getItem:k=>data.get(k)||null,setItem:(k,v)=>data.set(k,v),removeItem:k=>data.delete(k)},setTimeout(){},setInterval(){},Date,JSON,Math,console};context.window.addEventListener=(n,fn)=>events[n]=fn;context.addEventListener=context.window.addEventListener;
+ context.window.JiuyuBPRules = require('../bp-rules.js');
+ context.window.getBPPortrait = query => query ? 'images/test.jpg' : '';
  vm.createContext(context);vm.runInContext(code,context);return {context,data,events,el};
 }
 test('本机选手端提交后控制台接收 storage 更新，防止下一次操作覆盖选手进度',()=>{

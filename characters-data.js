@@ -101,3 +101,10 @@ window.getCharInfo = function(query) {
   }
   return window.CHAR_BY_NAME[query] || window.CHAR_BY_ID[query] || null;
 };
+
+// BP 的阵容和选角列表使用同一批人像；出场动画仍从角色媒体读取立绘。
+window.getBPPortrait = function(query) {
+  const character = window.getCharInfo(query);
+  if (!character || window.CHAR_BY_ID[character.id] !== character) return '';
+  return './images/bp-portraits/' + character.id + '.webp';
+};

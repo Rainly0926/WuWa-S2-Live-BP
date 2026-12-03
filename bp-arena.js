@@ -1,30 +1,12 @@
 (function(root){
   'use strict';
-  // Read-only presentation. The controller remains the owner of BP rules/state.
-  const SEQ_BAN_PICK=[
-    {phase:'ban',player:1},{phase:'ban',player:2},{phase:'ban',player:1},{phase:'ban',player:2},
-    {phase:'pick',player:2},{phase:'pick',player:1},{phase:'pick',player:2},{phase:'pick',player:2},{phase:'pick',player:1},{phase:'pick',player:1},
-    {phase:'ban',player:2},{phase:'ban',player:1},{phase:'ban',player:2},{phase:'ban',player:1},
-    {phase:'pick',player:1},{phase:'pick',player:2},{phase:'pick',player:2},{phase:'pick',player:1},{phase:'pick',player:1},{phase:'pick',player:2},
-    {phase:'pick',player:2},{phase:'pick',player:1},{phase:'pick',player:1},{phase:'pick',player:2},{phase:'pick',player:2},{phase:'pick',player:1}
-  ];
-  const SEQ_PICK_ONLY=[
-    {phase:'pick',player:2},{phase:'pick',player:1},{phase:'pick',player:2},{phase:'pick',player:2},{phase:'pick',player:1},{phase:'pick',player:1},
-    {phase:'pick',player:1},{phase:'pick',player:2},{phase:'pick',player:2},{phase:'pick',player:1},{phase:'pick',player:1},{phase:'pick',player:2},
-    {phase:'pick',player:2},{phase:'pick',player:1},{phase:'pick',player:1},{phase:'pick',player:2},{phase:'pick',player:2},{phase:'pick',player:1}
-  ];
-  const SEQ_DECIDER_P1=[1,1,1,2,2,2,1,1,1,2,2,2,1,1,1,2,2,2].map(player=>({phase:'pick',player}));
-  const SEQ_DECIDER_P2=[2,2,2,1,1,1,2,2,2,1,1,1,2,2,2,1,1,1].map(player=>({phase:'pick',player}));
-  function defaultSequenceFor(mode){
-    return mode==='decider_p1first'?SEQ_DECIDER_P1:mode==='decider_p2first'?SEQ_DECIDER_P2:mode==='pick_only'?SEQ_PICK_ONLY:SEQ_BAN_PICK;
-  }
+  const rules = typeof module === 'object' && module.exports ? require('./bp-rules.js') : root.JiuyuBPRules;
   function describe(state,sequence){
-    const s=state||{},seq=Array.isArray(sequence)?sequence:defaultSequenceFor(s.mode);
+    const s=state||{},seq=Array.isArray(sequence)?sequence:rules.sequenceFor(s.mode);
     const step=Math.max(0,Number.isInteger(s.step)?s.step:0);
     if(s.done||step>=seq.length)return {done:true,player:null,phase:null,round:null,name:'',label:'双方阵容已锁定'};
     const current=seq[step],phase=current.phase,player=current.player;
-    const previous=seq.slice(0,step).filter(x=>x.phase===phase).length;
-    const round=Math.floor(previous/(phase==='ban'?4:6))+1;
+    const round=current.round ?? rules.sequenceFor(s.mode)[step]?.round ?? 1;
     const name=String(s['p'+player+'name']||'玩家'+(player===1?'一':'二'));
     const phaseText=phase==='ban'?'禁用阶段':'选择阶段';
     return {done:false,player,phase,round,name,label:'第'+round+'轮 · '+name+' '+phaseText};

@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>旧雨杯第二季S2 · 鸣潮竞速赛播出</title>
-<link rel="stylesheet" href="broadcast.css?v=20261203portraits">
+<link rel="stylesheet" href="broadcast.css?v=20261203livebp">
 <script src="mqtt.min.js"></script><script src="sync-security.js"></script><script src="sync-config.js?v=20261024audit"></script>
 
 </head>
@@ -72,12 +72,32 @@
         </div>
       </header>
       <div class="live-match">
-        <aside class="live-roster blue"><div class="roster-heading"><span>A 方阵容</span><strong data-name="1">玩家一</strong></div><div class="roster" id="roster-1"></div></aside>
+        <aside class="live-roster blue" aria-label="A 方禁选">
+          <div class="roster-heading"><span>A 方阵容</span><strong data-name="1">玩家一</strong></div>
+          <section class="roster-ban-group" aria-labelledby="live-ban-title-1">
+            <h2 class="roster-group-label" id="live-ban-title-1">禁用 <span id="live-ban-count-1">0/4</span></h2>
+            <ol class="roster" id="live-bans-1"></ol>
+          </section>
+          <section class="roster-pick-group" aria-labelledby="live-pick-title-1">
+            <h2 class="roster-group-label" id="live-pick-title-1">已选 <span id="live-pick-count-1">0/9</span></h2>
+            <ol class="roster" id="roster-1"></ol>
+          </section>
+        </aside>
         <div class="feed-stack" aria-label="当前比赛直播画面">
           <article class="feed blue" id="feed-1"><div class="feed-title"><strong data-name="1">玩家一</strong><span id="feed-status-1">等待直播来源</span></div><div class="feed-screen"><video id="feed-video-1" autoplay playsinline muted></video><iframe id="feed-iframe-1" class="feed-iframe" style="display:none;position:absolute;inset:0;width:100%;height:100%;border:0;z-index:2;" allow="autoplay; fullscreen"></iframe><div class="feed-empty" id="feed-placeholder-1"><strong>A 方画面待接入</strong><span>配置直播间链接、视频直链或选手投屏</span></div></div></article>
           <article class="feed red" id="feed-2"><div class="feed-title"><strong data-name="2">玩家二</strong><span id="feed-status-2">等待直播来源</span></div><div class="feed-screen"><video id="feed-video-2" autoplay playsinline muted></video><iframe id="feed-iframe-2" class="feed-iframe" style="display:none;position:absolute;inset:0;width:100%;height:100%;border:0;z-index:2;" allow="autoplay; fullscreen"></iframe><div class="feed-empty" id="feed-placeholder-2"><strong>B 方画面待接入</strong><span>配置直播间链接、视频直链或选手投屏</span></div></div></article>
         </div>
-        <aside class="live-roster red"><div class="roster-heading"><span>B 方阵容</span><strong data-name="2">玩家二</strong></div><div class="roster" id="roster-2"></div></aside>
+        <aside class="live-roster red" aria-label="B 方禁选">
+          <div class="roster-heading"><span>B 方阵容</span><strong data-name="2">玩家二</strong></div>
+          <section class="roster-ban-group" aria-labelledby="live-ban-title-2">
+            <h2 class="roster-group-label" id="live-ban-title-2">禁用 <span id="live-ban-count-2">0/4</span></h2>
+            <ol class="roster" id="live-bans-2"></ol>
+          </section>
+          <section class="roster-pick-group" aria-labelledby="live-pick-title-2">
+            <h2 class="roster-group-label" id="live-pick-title-2">已选 <span id="live-pick-count-2">0/9</span></h2>
+            <ol class="roster" id="roster-2"></ol>
+          </section>
+        </aside>
       </div>
       <footer class="live-footer"><div class="live-footer-side"><div class="live-footer-identity"><span data-name="1">玩家一</span><small id="squad-label-1">第 1 队</small></div><div id="live-team-scores-1" class="live-team-scores"></div></div><p id="current-live-caption">当前播出：A 方</p><div class="live-footer-side"><div class="live-footer-identity"><span data-name="2">玩家二</span><small id="squad-label-2">第 1 队</small></div><div id="live-team-scores-2" class="live-team-scores"></div></div></footer>
     </section>
@@ -161,6 +181,6 @@
 <script src="character-media.js?v=20261025unified"></script>
 <script src="character-reveal.js?v=20261027hold"></script>
 <script src="bp-live-layout.js?v=20261027hold"></script>
-<script src="broadcast-runtime.js?v=20261203portraits"></script>
+<script src="broadcast-runtime.js?v=20261203livebp"></script>
 <script src="build-info.js"></script>
 </body></html>

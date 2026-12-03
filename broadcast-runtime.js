@@ -1069,15 +1069,30 @@
       if(value)img.src=value;else img.removeAttribute('src');
     });
   }
-  function roster(p,bpState){
-    const root=document.getElementById('roster-'+p);root.replaceChildren();
-    const picks=Array.isArray(bpState['p'+p+'picks'])?bpState['p'+p+'picks'].filter(Boolean):[];
-    if(!picks.length){const e=document.createElement('span');e.className='roster-empty';e.textContent='等待锁定阵容';root.append(e);return;}
-    for(const pick of picks){
-      const known=window.getCharInfo?.(pick);if(!known)continue;
-      const item=document.createElement('span');item.className='roster-item';const img=document.createElement('img');setRosterPortrait(img,known);
-      const name=document.createElement('span');name.textContent=known.name;item.append(img,name);root.append(item);
+  function renderRosterGroup(listId,countId,entries,limit,emptyText){
+    const list=document.getElementById(listId);
+    const characters=(Array.isArray(entries)?entries:[])
+      .map(value=>window.getCharInfo(value)).filter(character=>character?.name).slice(0,limit);
+    document.getElementById(countId).textContent=characters.length+'/'+limit;
+    list.replaceChildren();
+    if(!characters.length){
+      const empty=document.createElement('li');
+      empty.className='roster-empty';empty.textContent=emptyText;list.append(empty);return;
     }
+    for(const character of characters){
+      const row=document.createElement('li');row.className='roster-item';
+      const portrait=document.createElement('span');portrait.className='roster-portrait';
+      const img=document.createElement('img');setRosterPortrait(img,character);portrait.append(img);
+      const name=document.createElement('span');name.className='roster-name';name.textContent=character.name;
+      row.append(portrait,name);list.append(row);
+    }
+  }
+  function roster(player,bpState){
+    const bans=document.getElementById('live-bans-'+player);
+    const hasBans=window.JiuyuBPRules.sequenceFor(bpState.mode).some(turn=>turn.phase==='ban');
+    bans.closest('.roster-ban-group').hidden=!hasBans;
+    renderRosterGroup(bans.id,'live-ban-count-'+player,hasBans?bpState['p'+player+'bans']:[],4,'等待禁用');
+    renderRosterGroup('roster-'+player,'live-pick-count-'+player,bpState['p'+player+'picks'],9,'等待选角');
   }
   function setRosterPortrait(image,character,alt=''){
     const source=window.getBPPortrait?.(character);
@@ -1088,20 +1103,12 @@
     else image.removeAttribute('src');
     return source;
   }
-  function pkSlot(raw,number,player,withBackdrop=false){
+  function pkSlot(raw,number,player){
     const slot=document.createElement('div');slot.className='pk-slot '+(player===1?'blue':'red');
     const known=raw&&window.getCharInfo?.(raw);
     if(known){
       const image=document.createElement('img');
-      const source=setRosterPortrait(image,known,known.name);
-      if(withBackdrop&&source){
-        const backdrop=document.createElement('span');backdrop.className='pk-portrait-backdrop';
-        backdrop.setAttribute('aria-hidden','true');
-        backdrop.style.setProperty('--pk-portrait',`url("${source}")`);
-        slot.classList.add('has-portrait');
-        slot.append(backdrop);
-        image.onerror=()=>{image.hidden=true;backdrop.remove();slot.classList.remove('has-portrait');};
-      }
+      setRosterPortrait(image,known,known.name);
       slot.append(image);
     }else slot.classList.add('is-empty');
     const num=document.createElement('small');num.textContent=String(number);
@@ -1110,7 +1117,7 @@
   function renderMatchup(bpState){
      for(const player of [1,2]){
        const root=document.getElementById('pk-row-'+player);if(!root)continue;root.replaceChildren();
-       for(let index=0;index<9;index++)root.append(pkSlot(bpState['p'+player+'picks']?.[index],index+1,player,true));
+       for(let index=0;index<9;index++)root.append(pkSlot(bpState['p'+player+'picks']?.[index],index+1,player));
      }
    }
   // 选手热身页：两路画面下方等权展示双方全部 9 名已选角色（选手自由编队，不硬按前 3 人分队）。

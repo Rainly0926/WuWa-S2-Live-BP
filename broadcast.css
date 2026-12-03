@@ -221,20 +221,18 @@
 .has-sponsors .pk-player p{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 
 
-/* 同一份头肩像用于上下两排。完整显示方形人像，竖卡余下区域用同图做暗底。 */
-#versus-view .pk-slot.has-portrait img {
-  inset:10% 0 auto;
+/* 候场头像以等宽方图清晰展示，卡片底部使用纯色渐变承接姓名。 */
+#versus-view .pk-slot {height:288px;align-self:center}
+#versus-view .pk-slot:not(.is-empty) {
+  background:linear-gradient(180deg,#17212f,#101722 64%,#080b11 91%);
+}
+#versus-view .pk-slot::before {display:none}
+#versus-view .pk-slot:not(.is-empty) img {
+  inset:8% 0 auto;
   height:auto;
   aspect-ratio:1;
   object-fit:contain;
-  mask-image:linear-gradient(to bottom,transparent,#000 7%,#000 80%,transparent);
-}
-.pk-portrait-backdrop {
-  position:absolute;
-  inset:-18px;
-  background:var(--pk-portrait) center/cover no-repeat;
-  filter:blur(18px) brightness(.46) saturate(.72);
-  pointer-events:none;
+  mask-image:linear-gradient(to bottom,#000 calc(100% - 18px),transparent);
 }
 #versus-view .pk-slot small {padding:0 5px;background:#080b11b8;border-radius:4px}
 
@@ -852,6 +850,75 @@ body.studio-mode .stu-workspace{padding-right:164px}
 .roster-heading>strong{color:var(--ww-ink)}
 .live-roster .roster-item{border-bottom:1px solid rgba(255,255,255,.06);color:var(--ww-ink)}
 .live-roster .roster-empty{color:var(--ww-muted)}
+/* 正式实况：左右两栏同时显示禁用和已选，中间信号的边界保持原坐标。 */
+.live-roster .roster-heading {
+  min-height:62px;
+  padding:9px 11px;
+  gap:4px;
+  background:#141c2a;
+}
+.live-roster .roster-heading>span {font-size:13px;font-weight:750;letter-spacing:.08em}
+.live-roster .roster-heading>strong {font-size:20px;line-height:1.2}
+.live-roster .roster-group-label {
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  min-height:28px;
+  margin:0;
+  padding:5px 11px;
+  background:#111825;
+  border-bottom:1px solid var(--ww-line-soft);
+  color:#e6edf8;
+  font-size:14px;
+  font-weight:750;
+}
+.live-roster .roster-group-label span {
+  color:#aeb9ca;
+  font-size:13px;
+  font-variant-numeric:tabular-nums;
+}
+.live-roster .roster-ban-group .roster-group-label {color:#ff9daa;background:#211926}
+.live-roster .roster-ban-group .roster-group-label span {color:#efadb7}
+.live-roster .roster-pick-group {margin-top:10px}
+.live-roster .roster-ban-group[hidden]+.roster-pick-group {margin-top:0}
+.live-roster .roster {padding:0;list-style:none}
+.live-roster .roster-item {
+  gap:9px;
+  min-height:53px;
+  padding:4px 9px;
+  font-size:16px;
+  line-height:1.2;
+}
+.live-roster .roster-item:nth-child(even) {background:rgba(255,255,255,.026)}
+.live-roster .roster-item .roster-name {
+  white-space:normal;
+  overflow-wrap:anywhere;
+}
+.live-roster .roster-portrait {
+  position:relative;
+  flex:0 0 44px;
+  width:44px;
+  height:44px;
+  background:#1d2637;
+}
+.live-roster .roster-item img {
+  display:block;
+  width:100%;
+  height:100%;
+  object-fit:contain;
+  object-position:center;
+}
+.live-roster .roster-ban-group .roster-item {min-height:47px}
+.live-roster .roster-ban-group .roster-portrait {flex-basis:38px;width:38px;height:38px}
+.live-roster .roster-ban-group .roster-portrait img {filter:grayscale(.75) brightness(.78)}
+.live-roster .roster-ban-group .roster-portrait::after {
+  content:"";
+  position:absolute;
+  inset:0;
+  background:linear-gradient(135deg,transparent 47%,#ee8191 48%,#ee8191 52%,transparent 53%);
+}
+.live-roster .roster-empty {padding:10px 11px;font-size:15px}
+
 .live-match .feed-stack{
   border-radius:4px!important;border:1px solid var(--ww-line)!important;
   box-shadow:0 16px 44px rgba(0,0,0,.62)!important;background:#070a10!important;

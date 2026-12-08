@@ -228,29 +228,27 @@ function recordFromCurrentBP(manual=false){
     if(statsData.lastSig===sig) return;
     statsData.totalGames=(statsData.totalGames||0)+1;
     statsData.chars=statsData.chars||{};
-    picks.forEach(c=>{
-      const n=typeof c==='string'?c:(c&&c.name);
-      if(!n)return;
+    const uniquePicks=new Set(picks.map(c=>typeof c==='string'?c:(c&&c.name)).filter(Boolean));
+    uniquePicks.forEach(n=>{
       if(!statsData.chars[n])statsData.chars[n]={picks:0,bans:0};
       statsData.chars[n].picks=(statsData.chars[n].picks||0)+1;
     });
-    bans.forEach(c=>{
-      const n=typeof c==='string'?c:(c&&c.name);
-      if(!n)return;
+    const uniqueBans=new Set(bans.map(c=>typeof c==='string'?c:(c&&c.name)).filter(Boolean));
+    uniqueBans.forEach(n=>{
       if(!statsData.chars[n])statsData.chars[n]={picks:0,bans:0};
       statsData.chars[n].bans=(statsData.chars[n].bans||0)+1;
     });
     statsData.lastUpdate=Date.now();
     statsData.lastSig=sig;
     localStorage.setItem(STATS_STATE_KEY,JSON.stringify(statsData));
-    localStorage.setItem('wuwa_tour_stats',JSON.stringify(statsData));
+    if(!window.SYNC_STORAGE_SCOPE)localStorage.setItem('wuwa_tour_stats',JSON.stringify(statsData));
     renderStats();
   }catch(e){}
 }
 
 function loadStats(){
   try{
-    const raw=localStorage.getItem(STATS_STATE_KEY)||localStorage.getItem('wuwa_tour_stats');
+    const raw=window.SYNC_STORAGE_SCOPE?localStorage.getItem(STATS_STATE_KEY):(localStorage.getItem(STATS_STATE_KEY)||localStorage.getItem('wuwa_tour_stats'));
     statsData=raw?JSON.parse(raw):{totalGames:0,chars:{},lastUpdate:null,lastSig:''};
   }catch(e){statsData={totalGames:0,chars:{},lastUpdate:null,lastSig:''};}
   recordFromCurrentBP(false);
@@ -260,7 +258,7 @@ function loadStats(){
 function clearStats(){
   if(!confirm('确定清空所有赛事统计数据？此操作不可撤销。'))return;
   localStorage.removeItem(STATS_STATE_KEY);
-  localStorage.removeItem('wuwa_tour_stats');
+  if(!window.SYNC_STORAGE_SCOPE)localStorage.removeItem('wuwa_tour_stats');
   statsData={totalGames:0,chars:{},lastUpdate:null,lastSig:''};
   renderStats();
 }

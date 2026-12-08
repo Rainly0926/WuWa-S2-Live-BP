@@ -751,8 +751,12 @@
     });
   }
 
+  let drawGeneration = 0;
+
   function saveNames() {
+    if (isDrawing) { alert('正在抽签动画中，请稍候完成后再修改名单。'); return; }
     if(drawTransport&&!drawTransport.canPublish()){alert("同步已断开，请暂停并重新核对抽签状态。");return;}
+    drawGeneration++;
     players = players.map((_, i) => {
       const val = document.getElementById('ei-' + i).value.trim();
       return val || DEFAULT_NAMES[i] || `选手${String(i+1).padStart(2,'0')}`;
@@ -784,6 +788,7 @@
     if(drawTransport&&!drawTransport.canPublish()){alert("同步已断开，请暂停并重新核对抽签状态。");return;}
     if (isDrawing || remaining.length === 0 || drawn.length >= DRAW_COUNT) return;
     isDrawing = true;
+    const myGen = ++drawGeneration;
     document.getElementById('drawBtn').disabled = true;
 
     const idx    = Math.floor(Math.random() * remaining.length);
@@ -807,6 +812,7 @@
       }, 80);
       await new Promise(r => setTimeout(r, 1400));
       clearInterval(ticker); ticker = null;
+      if (myGen !== drawGeneration) return;
       if(drawTransport&&!drawTransport.canPublish()){remaining.push(picked);document.getElementById("drawBtn").disabled=false;alert("抽签过程中连接断开，请核对同步状态后重试。");return;}
       resultArea.classList.remove('drawing');
       spawnBursts(resultArea);
@@ -837,8 +843,9 @@
       console.error('抽签出错:', e);
       document.getElementById('drawBtn').disabled = false;
     } finally {
-      if (ticker) { clearInterval(ticker); resultArea.classList.remove('drawing'); }
-      isDrawing = false;
+      if (ticker) { clearInterval(ticker); ticker = null; }
+      resultArea.classList.remove('drawing');
+      if (myGen === drawGeneration) isDrawing = false;
     }
   }
 
@@ -852,7 +859,7 @@
     document.getElementById('historyList').appendChild(item);
   }
 
-  function resetAll() { if(drawTransport&&!drawTransport.canPublish()){alert("同步已断开，请暂停并重新核对抽签状态。");return;} isDrawing = false; init(); pushState(); }
+  function resetAll() { if(drawTransport&&!drawTransport.canPublish()){alert("同步已断开，请暂停并重新核对抽签状态。");return;} drawGeneration++; isDrawing = false; document.getElementById('resultArea').classList.remove('drawing'); init(); pushState(); }
 
   // ══════════════════════════════════════
   //  MQTT 直播同步（与 draw_B_obs.html 配对）

@@ -14,7 +14,7 @@
 #viewer-fullscreen:hover{background:#fff0b8}
 #viewer-message{font-size:12px;background:rgba(10,24,42,0.75);color:#ffbdc8;padding:2px 8px;border-radius:4px}
 .player-total-badge{margin-top:10px;font-size:16px;font-weight:800;color:#00d2ff;background:rgba(0,210,255,0.1);padding:6px 12px;border-radius:4px;border:1px solid rgba(0,210,255,0.25);display:inline-block}
-.team-selectors,.attempt-tools{display:none!important}
+.team-selectors{display:none!important}
 /* 三队比分与计次：常用操作常驻，直播地址收在配置区。 */
 .team-selectors{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:14px}.team-panel{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 14px;background:#102039;border-left:3px solid var(--side)}.team-panel>strong{font-size:14px;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.team-buttons{display:flex;gap:6px;flex-shrink:0}.team-buttons button{padding:8px 12px;font-size:13px}.attempt-tools{margin-top:12px;padding:12px 14px;background:#101d2d;border:1px solid #293d55}.broadcast-tools #current-attempt-target{margin:0 0 10px;font-size:14px;font-weight:700;color:#eaf4ff}.attempt-grid{display:grid;grid-template-columns:1fr 1fr;gap:26px}.attempt-grid>div{display:flex;align-items:center;gap:10px;flex-wrap:wrap}.attempt-grid>div>span{font-size:13px;color:#b2c1d4;margin-right:auto}.attempt-grid strong{display:flex;align-items:baseline;gap:4px;font-size:26px;font-variant-numeric:tabular-nums}.attempt-grid strong small{font-size:13px;font-weight:400;color:#91a6be}.attempt-grid button{font-size:13px;padding:8px 12px;background:#204d77;border-color:#43729b}.attempt-grid button.secondary-action{background:#152237;border-color:#465970;color:#c1cfe0}.broadcast-tools button:disabled{opacity:.4;cursor:not-allowed}.broadcast-tools .attempt-hint{font-size:12px;margin:10px 0 0;color:#9eb1c8}.team-score-tools{margin:14px 0;padding:0 0 14px;border-bottom:1px solid #293d55}.team-score-tools h3{font-size:15px;margin:0 0 12px}.team-score-sides{display:grid;grid-template-columns:1fr 1fr;gap:24px}.team-score-sides>div>strong{font-size:13px;color:#c6d6e9}.team-score-fields{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:9px}.team-score-fields label{font-size:12px;color:#acbed3}.team-score-fields input{display:block;width:100%;min-width:0;margin-top:6px;padding:10px;background:#070e19;border:1px solid #465970;border-radius:4px;color:#eaf4ff}.team-score-status{display:flex;align-items:center;justify-content:flex-end;gap:12px;margin-top:12px}.team-score-status>span{font-size:12px;color:#9eb1c8}.live-footer .live-footer-side{width:620px;display:flex;flex-direction:column;align-items:stretch;gap:8px}.live-footer-identity{display:flex;align-items:center;gap:16px;font-size:19px}.live-footer-side:last-child .live-footer-identity{justify-content:flex-end}.live-team-scores{display:flex;gap:12px}.live-footer-side:last-child .live-team-scores{justify-content:flex-end}.live-team-score{display:flex;align-items:center;gap:10px;color:#a9bbd0;padding:5px 12px;font-size:18px}.live-team-score small{font-size:16px}.live-team-score strong{font-size:23px;font-variant-numeric:tabular-nums}.live-team-score.is-current{background:#17334b;color:#eaf4ff}.live-footer>p{text-align:center;font-size:21px;white-space:nowrap}.onair-label #live-attempt-label{line-height:1.4;text-align:right;max-width:300px;font-size:16px}.onair-label{width:300px}.source-fields p{margin:8px 0;min-height:20px}
 @media(max-width:900px){.team-panel{align-items:flex-start;flex-direction:column}.team-buttons{width:100%}.team-buttons button{flex:1}.attempt-grid{gap:12px}.attempt-grid>div>span{width:100%}.team-score-status{align-items:flex-start;flex-direction:column}}
@@ -33,7 +33,7 @@
 #bp-live-host video{position:absolute;inset:0;width:100%;height:100%;object-fit:contain}
 #bp-live-host .feed-empty{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;background:radial-gradient(ellipse,#1a302b99,#070e11)}
 #bp-live-host .feed-empty[hidden]{display:none}#bp-live-host .feed-empty strong{font-size:30px;color:#ceded0;font-weight:600}#bp-live-host .feed-empty span{font-size:16px;color:#98b0a1}
-#bp-lock-toast{position:absolute;left:320px;top:975px;width:1280px;height:47px;display:flex;justify-content:center;align-items:center;gap:12px;color:#d9e6d6;font-size:16px;z-index:3;background:#132722e8}
+#bp-lock-toast{position:absolute;left:320px;top:912px;width:1280px;height:46px;display:flex;justify-content:center;align-items:center;gap:12px;color:#d9e6d6;font-size:16px;z-index:5;background:rgba(13,24,30,.92);border-top:1px solid rgba(180,210,220,.22)}
 #bp-lock-toast img{width:35px;height:39px;object-fit:cover;object-position:center 20%}
 #bp-live-host .feed-title{background:transparent;border:0;box-shadow:none;height:auto;color:#adc3b4}
 #bp-live-host .feed:has(.feed-empty[hidden]) .feed-title{display:none}
@@ -825,9 +825,13 @@ body.studio-mode .stu-workspace{padding-right:164px}
   color:#f5f8fc;
 }
 
-/* 顶部广播抬头栏：玄方杯式无框演播室通栏（保留左右主1广告留白） */
+/* 顶部广播抬头栏：三列自适应广播布局，开启 1~3 位解说时绝不与中央比分或选手名重叠 */
 .live-scorebar{
   position:relative;
+  display:grid !important;
+  grid-template-columns:minmax(180px, 1fr) auto minmax(180px, 1fr) !important;
+  align-items:center !important;
+  gap:16px !important;
   border-bottom:1px solid rgba(255,255,255,.10) !important;
   background:linear-gradient(180deg, rgba(6,10,20,.96) 0%, rgba(4,7,14,.92) 100%) !important;
   box-shadow:0 8px 28px rgba(0,0,0,.55);
@@ -841,8 +845,11 @@ body.studio-mode .stu-workspace{padding-right:164px}
 }
 .live-brand{
   position:relative;
+  width:auto !important;
+  min-width:0;
   padding-left:16px;
   gap:4px !important;
+  justify-self:start;
 }
 .live-brand::before{
   content:"";
@@ -867,21 +874,43 @@ body.studio-mode .stu-workspace{padding-right:164px}
   text-transform:uppercase;
 }
 
-/* 中央计分主区：摒弃多层套盒，干净大气广播排版 */
+/* 中央计分主区：摒弃多层套盒，保留流内居中排版避免与右侧解说条冲突 */
 .live-scoreboard-mid{
-  position:absolute !important;
-  left:50% !important;
-  top:50% !important;
-  transform:translate(-50%, -50%) !important;
+  position:static !important;
+  left:auto !important;
+  top:auto !important;
+  transform:none !important;
+  justify-self:center;
+  display:flex;
+  align-items:center;
   flex:none !important;
-  padding:0 16px;
+  padding:0 10px;
   border-radius:0;
   background:transparent;
   border:0;
   box-shadow:none;
-  gap:28px !important;
+  gap:22px !important;
   z-index:2;
 }
+.live-right-cluster{
+  justify-self:end;
+  min-width:0;
+  max-width:100%;
+  display:flex;
+  align-items:center;
+  justify-content:flex-end;
+  gap:10px;
+  overflow:hidden;
+}
+#live-casters-bar{
+  min-width:0;
+  max-width:340px;
+  overflow:hidden;
+  padding:4px 8px !important;
+  gap:8px !important;
+}
+#live-casters-bar .caster-meta strong{max-width:68px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#live-casters-bar .caster-meta small{display:none}
 .live-player-avatar{
   width:48px !important;height:48px !important;
   border-radius:50% !important;
@@ -972,8 +1001,9 @@ body.studio-mode .stu-workspace{padding-right:164px}
 .caster-meta strong{color:#ffffff}.caster-meta small{color:#8da2bf}
 .onair-label{
   width:auto !important;
-  min-width:250px;
-  padding:0 4px 0 18px;
+  min-width:190px;
+  flex-shrink:0;
+  padding:0 4px 0 14px;
   border-radius:0;
   background:transparent;
   border:0;

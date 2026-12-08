@@ -326,12 +326,18 @@ let bpConflictStep=bpConflict && readConflictValue(CONFLICT_STEP_KEY)!==null?Num
 if(!Number.isInteger(bpConflictStep))bpConflictStep=null;
 if(!bpConflict){try{localStorage.removeItem(CONFLICT_ID_KEY);localStorage.removeItem(CONFLICT_STEP_KEY);}catch(e){}}
 // 锁定后一直等不到主导播确认：每秒提示已等待多久，方便立刻判断是导播页没响应，而不是自己点错。
-let bpWaitSince=0,bpWaitTimer=null;
+let bpWaitSince=0,bpWaitTimer=null,bpLastTurnKey=null;
+function syncSelectedForState(){
+  const key=`${S.mode||'ban_pick'}|${S.step}|${!!S.done}`;
+  if(bpLastTurnKey!==null&&bpLastTurnKey!==key){selectedHero=null;}
+  else if(selectedHero&&isCharUsed(selectedHero.name)){selectedHero=null;}
+  bpLastTurnKey=key;
+}
 function bpWaitWatch(pending){
   if(pending){
     if(!bpWaitSince){bpWaitSince=Date.now();bpWaitTimer=setInterval(()=>{
       const sec=Math.floor((Date.now()-bpWaitSince)/1000),node=document.getElementById('sync-dot');
-      if(sec>=5&&node)node.textContent='● 已等待主导播确认 '+sec+' 秒仍无响应：请联系导播检查“导播页”是否在前台运行';
+      if(sec>=5&&node&&!String(node.textContent||'').includes('回合已变化'))node.textContent='● 已等待主导播确认 '+sec+' 秒仍无响应：请联系导播检查“导播页”是否在前台运行';
     },1000);}
   }else{bpWaitSince=0;if(bpWaitTimer){clearInterval(bpWaitTimer);bpWaitTimer=null;}}
 }
@@ -379,10 +385,14 @@ function bpAdoptRemote(){
     const old=localStorage.getItem(key+'__conflict_snapshot')||localStorage.getItem(key);if(old)localStorage.setItem(key+'__conflict_backup',old);
     if(bpAuthoritySession){
       const candidate=JSON.parse(bpRemote);
-      if(!bpAuthoritySession.adoptRemote(candidate))return;
+      const prevConflict=bpConflict;
+      bpConflict=false;
+      if(!bpAuthoritySession.adoptRemote(candidate)){bpConflict=prevConflict;return;}
       localStorage.removeItem(PENDING_SYNC_KEY);localStorage.removeItem(key+'__conflict_snapshot');
       localStorage.removeItem(CONFLICT_ID_KEY);localStorage.removeItem(CONFLICT_STEP_KEY);bpConflictId=null;bpConflictStep=null;
-      bpConflict=false;loadState();renderAll();return;
+      loadState();renderAll();
+      bpStatus(bpReady&&mqttClient?.connected?'● 已连接主导播 · '+window.SYNC_CHANNEL:'● 同步已断开 · 正在重连');
+      return;
     }
     localStorage.setItem(key,bpRemote);localStorage.removeItem(PENDING_SYNC_KEY);localStorage.removeItem(key+'__conflict_snapshot');
     localStorage.removeItem(CONFLICT_ID_KEY);localStorage.removeItem(CONFLICT_STEP_KEY);bpConflictId=null;bpConflictStep=null;
@@ -434,7 +444,7 @@ function publishPendingState(done = () => {}){
       sequence:s=>seqFor(s.mode),
       character:name=>(window.ALL_CHARACTERS||[]).some(c=>c.name===name)?window.getCharInfo(name):null,
       onClient:client=>{mqttClient=client;},
-      onState:(next,meta)=>{updateClockOffset(next,meta);S={...next};delete S._bpLocalPending;bpAppliedRaw=JSON.stringify(next);bpRemote=JSON.stringify(next);renderAll();},
+      onState:(next,meta)=>{updateClockOffset(next,meta);S={...next};delete S._bpLocalPending;syncSelectedForState();bpAppliedRaw=JSON.stringify(next);bpRemote=JSON.stringify(next);renderAll();},
       onStatus:(message,flags)=>{bpReady=flags.ready;bpStatus(message);bpWaitWatch(!!flags.pendingCommand);const button=document.getElementById('bp-discard-command');if(button)button.hidden=!flags.pendingCommand;},
       onCommandResult:result=>{selectedHero=null;renderAll();showToast(result.accepted?'主导播已确认锁定':result.reason);},
       onResolved:()=>{try{const key=window.BP_STATE_KEY||'wuwa_bp_state';localStorage.removeItem(key+'__conflict_snapshot');localStorage.removeItem(CONFLICT_ID_KEY);localStorage.removeItem(CONFLICT_STEP_KEY);bpConflict=false;bpConflictId=null;bpConflictStep=null;}catch(e){bpStatus('● 裁决已收到，冲突标记清理失败，请刷新核对');}},
@@ -543,7 +553,7 @@ function publishPendingState(done = () => {}){
 function loadState(){
   try {
     const raw = (bpConflict && readConflictSnapshot()) || localStorage.getItem((window.BP_STATE_KEY||'wuwa_bp_state'));
-    if(raw){const incoming=JSON.parse(raw);if(!Object.prototype.hasOwnProperty.call(incoming,'_bpResolution'))delete S._bpResolution;if(!Object.prototype.hasOwnProperty.call(incoming,'arbitrations'))delete S.arbitrations;S = Object.assign(S,incoming);bpAppliedRaw=raw;}
+    if(raw){const incoming=JSON.parse(raw);if(!Object.prototype.hasOwnProperty.call(incoming,'_bpResolution'))delete S._bpResolution;if(!Object.prototype.hasOwnProperty.call(incoming,'arbitrations'))delete S.arbitrations;S = Object.assign(S,incoming);syncSelectedForState();bpAppliedRaw=raw;}
   } catch(e){}
 }
 
@@ -765,10 +775,13 @@ function renderTimer(){
       : '禁用时间已到（已等待 ' + overdue + ' 秒），请等待后台自动随机禁用；若超过 10 秒仍无变化，请立即联系导播。';
   }else if(isMyTurn && lockBtn){
     lockBtn.disabled = !selectedHero || !!bpAuthoritySession?.hasPendingCommand?.();
+  }else if(lockBtn){
+    lockBtn.disabled = true;
   }
 }
 
 function renderAll(){
+  syncSelectedForState();
   const seq = seqFor(S.mode);
   const isDone = S.done || S.step >= seq.length;
   const isMyTurn = !isDone && seq[S.step].player === myPlayer;

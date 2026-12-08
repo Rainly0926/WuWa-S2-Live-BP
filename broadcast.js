@@ -49,11 +49,16 @@
     if(scene==='bp'){lastBP='';renderBP();}
   }
   function switchScene(scene){
-    desired=scene;if(current===null){show(scene);return;}if(current===scene){clearTimeout(timer);clearTimeout(swapTimer);document.getElementById('scene-cover').classList.remove('active');return;}
-    clearTimeout(timer);clearTimeout(swapTimer);const cover=document.getElementById('scene-cover');const sub=document.getElementById('cover-sub');if(sub)sub.textContent=({bp:'BAN & PICK · 阵容禁用挑选',versus:'PK · 阵容对阵',warmup:'WARM UP · 选手热身',predict:'SCORE PREDICTION · 比分预测',ready:'LIVE · 比赛实况',result:'MATCH RESULT · 本场比赛结果',schedule_today:'TODAY SCHEDULE · 今日赛程预告',schedule_future:'UPCOMING · 未来赛程预告',promotion:'PROMOTION · 选手晋级'})[desired]||'旧雨杯 · 鸣潮竞速赛';cover.classList.remove('active');void cover.offsetWidth;cover.classList.add('active');
+    if(current===null){desired=scene;show(scene);return;}
+    // 正在向同一目标场景播放门闸转场期间，避免 PUBACK 或比分更新重播或半途硬切掉门闸。
+    if(scene===desired&&(timer||swapTimer))return;
+    desired=scene;
+    if(current===scene){clearTimeout(timer);clearTimeout(swapTimer);timer=null;swapTimer=null;document.getElementById('scene-cover').classList.remove('active');return;}
+    clearTimeout(timer);clearTimeout(swapTimer);timer=null;swapTimer=null;
+    const cover=document.getElementById('scene-cover');const sub=document.getElementById('cover-sub');if(sub)sub.textContent=({bp:'BAN & PICK · 阵容禁用挑选',versus:'PK · 阵容对阵',warmup:'WARM UP · 选手热身',predict:'SCORE PREDICTION · 比分预测',ready:'LIVE · 比赛实况',result:'MATCH RESULT · 本场比赛结果',schedule_today:'TODAY SCHEDULE · 今日赛程预告',schedule_future:'UPCOMING · 未来赛程预告',promotion:'PROMOTION · 选手晋级'})[desired]||'旧雨杯 · 鸣潮竞速赛';cover.classList.remove('active');void cover.offsetWidth;cover.classList.add('active');
     const reduced=matchMedia('(prefers-reduced-motion: reduce)').matches;
-    swapTimer=setTimeout(()=>{show(desired);window.JiuyuSFX?.play?.('transition');},reduced?0:750);
-    timer=setTimeout(()=>cover.classList.remove('active'),reduced?0:1650);
+    swapTimer=setTimeout(()=>{swapTimer=null;show(desired);window.JiuyuSFX?.play?.('transition');},reduced?0:750);
+    timer=setTimeout(()=>{timer=null;cover.classList.remove('active');},reduced?0:1650);
   }
   function avatar(p,s){
     const value=s['p'+p+'avatar'];
@@ -234,6 +239,10 @@
           const pvPhase=(pv.phase==='ban'||pv.phase==='pick')?pv.phase:(turnInfo.phase||'pick');
           if(pk){reveal.preview(pk,(pvPhase==='ban'?'ban-p':'pick-p')+pv.player,window.JiuyuCharacterMedia);return;}
         }
+        // 直连预览 2.5 秒保护：防止本机模式或导播回写前状态刷新清掉选手刚点出的角色预览。
+        if(directPreviewGuard&&directPreviewGuard.step===(s.step||0)&&Date.now()-directPreviewGuard.at<2500){
+          return;
+        }
         reveal.clearPreview?.();
         const latest=window.BPArena.latestPick(s);const known=latest&&window.getCharInfo?.(latest.char);
         reveal.restore(known||null,latest?.type,window.JiuyuCharacterMedia);
@@ -266,10 +275,26 @@
       const totalLabel=document.createElement('small');totalLabel.textContent='总分';const totalValue=document.createElement('strong');totalValue.textContent=window.BroadcastModel.formatScore(totalScore);totalItem.append(totalLabel,totalValue);strip.append(totalItem);
     }
   }
-  try{localStorage.setItem('jiuyu_broadcast_audio_unlocked','0');}catch(_){}
-  let bpBus=null;
+  let bpBus=null, directPreviewGuard=null;
+  function canWriteBpCache(incoming){
+    try{
+      const k=window.BP_STATE_KEY||'wuwa_bp_state';
+      const cur=JSON.parse(localStorage.getItem(k)||'null');
+      if(!cur||typeof cur!=='object')return true;
+      const a=cur._authority,b=incoming?._authority;
+      if(a&&b&&Number.isSafeInteger(a.term)&&Number.isSafeInteger(b.term)){
+        if(b.term<a.term)return false;
+        if(b.term===a.term&&b.owner===a.owner&&(incoming._revision||0)<(cur._revision||0))return false;
+        if(cur._bpLocalPending===true&&b.term===a.term&&(incoming._revision||0)<=(cur._revision||0))return false;
+      }else if(Number.isInteger(cur.epoch)&&Number.isInteger(incoming?.epoch)&&incoming.epoch<cur.epoch){
+        return false;
+      }
+      return true;
+    }catch(_){return true;}
+  }
   try{if(typeof BroadcastChannel==='function'){bpBus=new BroadcastChannel('jiuyu_bp_bus::'+(window.BP_STATE_KEY||'wuwa_bp_state'));bpBus.onmessage=ev=>{
     if(ev?.data?.type==='jiuyu-bp-state'&&ev.data.state&&typeof ev.data.state==='object'){
+      if(!canWriteBpCache(ev.data.state))return;
       try{const k=window.BP_STATE_KEY||'wuwa_bp_state',raw=JSON.stringify(ev.data.state);if(localStorage.getItem(k)!==raw)localStorage.setItem(k,raw);}catch(_){}
       renderBP();
     }
@@ -463,9 +488,27 @@
   }
   window.BroadcastSession.subscribe(s=>{state=s;reveal.syncVolume();renderPredict(s);renderWarmupLineups();renderCastersAndScenes(s,lastBPObj);document.body.classList.toggle('warmup-cutout',s.scene==='warmup'&&s.warmupCutout===true);switchScene(s.scene);for(const p of [1,2])avatar(p,s);renderSource(s);renderWaitingClock();});
   renderBP();addEventListener('storage',e=>{if(e.key===(window.BP_STATE_KEY||'wuwa_bp_state'))renderBP();});setInterval(renderBP,500);
-  function unlockBP(){try{localStorage.setItem('jiuyu_broadcast_audio_unlocked','1');}catch(_){}bp.contentWindow?.postMessage({type:'jiuyu-audio-unlock'},TARGET);}
-  addEventListener('jiuyu-audio-unlock',()=>{unlockBP();reveal.unlock().catch(()=>{});});
-  addEventListener('click',()=>reveal.unlock().catch(()=>{}),{once:true});addEventListener('click',unlockBP,{once:true});
+  function unlockBP(){bp.contentWindow?.postMessage({type:'jiuyu-audio-unlock'},TARGET);}
+  async function unlockAllAudio(){
+    unlockBP();
+    try{
+      const ok=await reveal.unlock();
+      if(ok){const tip=document.getElementById('voice-unlock-tip');if(tip)tip.hidden=true;}
+    }catch(_){}
+  }
+  addEventListener('jiuyu-audio-unlock',unlockAllAudio);
+  addEventListener('click',unlockAllAudio);
+  addEventListener('jiuyu-voice-blocked',()=>{
+    let tip=document.getElementById('voice-unlock-tip');
+    if(!tip&&document.body){
+      tip=document.createElement('button');tip.id='voice-unlock-tip';tip.type='button';
+      tip.textContent='🔊 点一下画面开启角色语音';
+      tip.style.cssText='position:fixed;left:50%;bottom:74px;transform:translateX(-50%);z-index:99998;padding:8px 20px;border-radius:999px;border:1px solid #fff0bc;background:#ffe08a;color:#142032;font-weight:800;font-size:14px;box-shadow:0 4px 18px #0007;cursor:pointer';
+      tip.onclick=unlockAllAudio;
+      document.body.appendChild(tip);
+    }
+    if(tip)tip.hidden=false;
+  });
   addEventListener('message',e=>{
     if(!originOK(e.origin)||e.source!==bp.contentWindow)return;
     if(e.data?.type==='jiuyu-bp-conflict'){
@@ -489,13 +532,16 @@
     }
     if(e.data?.type==='jiuyu-bp-preview'){
       if(current!=='bp'||bpConflictActive)return;
-      if(e.data.clear){reveal.clearPreview();return;}
+      if(e.data.clear){directPreviewGuard=null;reveal.clearPreview();return;}
       const pk=window.getCharInfo?.(e.data.name);if(!pk)return;
       const prefix=e.data.phase==='ban'?'ban-p':'pick-p';
+      const curStep=Number.isInteger(e.data.step)?e.data.step:(lastBPObj?.step||0);
+      directPreviewGuard={step:curStep,name:e.data.name,at:Date.now()};
       reveal.preview(pk,prefix+(e.data.player===1?1:2),window.JiuyuCharacterMedia);return;
     }
     if(e.data?.type!=='jiuyu-bp-lock'||current!=='bp'||bpConflictActive)return;
     if(!['ban','pick-p1','pick-p2'].includes(e.data.kind))return;
+    directPreviewGuard=null;
     const known=window.getCharInfo?.(e.data.name);if(!known)return;
     reveal.show(known,e.data.kind,window.JiuyuCharacterMedia);
     showLockToast(known,e.data.kind);

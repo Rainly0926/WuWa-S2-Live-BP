@@ -877,8 +877,27 @@ html, body {
 (function(){
   const ch = window.SYNC_CHANNEL;
   if(!ch || ch.includes('填入')) return;
+  function hasAuth(s){const a=s?._authority;return !!(a&&typeof a.owner==='string'&&Number.isSafeInteger(a.term)&&a.term>0&&Number.isSafeInteger(s._revision)&&s._revision>=0);}
+  function authAdvances(local,incoming){
+    if(!hasAuth(incoming)||incoming.conflict===true)return false;
+    if(!hasAuth(local))return true;
+    const a=local._authority,b=incoming._authority;
+    if(b.term>a.term)return true;
+    if(b.term===a.term&&b.owner===a.owner&&incoming._revision>local._revision)return true;
+    return false;
+  }
+  function authSplitBrain(local,incoming){
+    if(!hasAuth(local)||!hasAuth(incoming))return false;
+    const a=local._authority,b=incoming._authority;
+    return b.term===a.term&&b.owner!==a.owner;
+  }
+  function isCleanReset(incoming){
+    return !!(incoming&&incoming.conflict!==true&&incoming.step===0&&(!Array.isArray(incoming.bpTimeline)||incoming.bpTimeline.length===0)&&!(incoming.p1picks?.length||incoming.p2picks?.length||incoming.p1bans?.length||incoming.p2bans?.length));
+  }
   function conflictingStep(local, incoming){
     if(!local || !incoming || !Array.isArray(local.bpTimeline) || !Array.isArray(incoming.bpTimeline)) return null;
+    // 单一权威导播（同 owner/term 递增 _revision，或合法更高 term 接管）进行的跨局重置或撤销重选不是分歧冲突。
+    if(authAdvances(local, incoming)) return null;
     if(Number.isInteger(incoming.epoch) && Number.isInteger(local.epoch) && incoming.epoch < local.epoch) return null;
     const name=entry=>typeof entry?.char==='string'?entry.char:entry?.char?.name;
     const entry=local.bpTimeline.find(a=>{
@@ -986,8 +1005,12 @@ html, body {
       let current = null;
       try { current = JSON.parse(localStorage.getItem(key) || 'null'); } catch(_) {}
 
-      // 迟到的旧事件不能重新冻结已处理的状态。
-      if (current && Number.isInteger(current.epoch) && Number.isInteger(incoming.epoch) && incoming.epoch < current.epoch) {
+      // 迟到的旧事件不能重新冻结已处理的状态；权威任期更高时允许跨局或 broker 清空后从新 epoch 起步。
+      if (hasAuth(current) && hasAuth(incoming)) {
+        const a = current._authority, b = incoming._authority;
+        if (b.term < a.term) return;
+        if (b.term === a.term && b.owner === a.owner && incoming._revision < current._revision) return;
+      } else if (current && Number.isInteger(current.epoch) && Number.isInteger(incoming.epoch) && incoming.epoch < current.epoch) {
         return;
       }
 
@@ -995,8 +1018,13 @@ html, body {
         freeze(incoming._bpConflictId,incoming._bpConflictStep,Math.max(current?.epoch||0,incoming.epoch||0));
         return;
       }
+      if(authSplitBrain(current,incoming)){
+        freeze(null,conflictingStep(current,incoming),Math.max(current?.epoch||0,incoming.epoch||0));
+        return;
+      }
       if(activeConflict){
-        if(!resolvedBy(incoming))return;
+        const resetUnfreeze = isCleanReset(incoming) && authAdvances(current, incoming);
+        if(!resolvedBy(incoming) && !resetUnfreeze)return;
         activeConflict=null;
         try{localStorage.removeItem(conflictKey);}catch(_){}
         notifyConflict(false);
@@ -1006,12 +1034,12 @@ html, body {
       }
 
       // 3. 裁决锁定防护：已被裁决的历史回合禁止被任何迟到的未仲裁消息推翻
-      if (current && current.arbitrations && Array.isArray(incoming.bpTimeline)) {
+      if (current && current.arbitrations && Array.isArray(incoming.bpTimeline) && !authAdvances(current, incoming)) {
         const name=entry=>typeof entry?.char==='string'?entry.char:entry?.char?.name;
         const contradicts = Object.entries(current.arbitrations).some(([stepStr, arb]) => {
           const step = Number(stepStr);
           const entry = incoming.bpTimeline.find(x => x?.step === step);
-          return entry && name(entry.char) && name(entry.char) !== arb.settledChar;
+          return entry && name(entry) && name(entry) !== arb.settledChar;
         });
         if (contradicts && (!incoming.epoch || incoming.epoch <= current.epoch)) {
           return;
@@ -1250,8 +1278,8 @@ html,body{background:var(--rain-ink)}
 body[data-bp-mode="pick_only"] .ban-section-tray,body[data-bp-mode="pick_only"] #p2-panel .ban-section-tray{display:none!important}
 /* 直播优先：中央1280×720，阵容收成侧边窄列表。 */
 #app::before{inset:122px 305px 66px}#app::after{display:none}
-.team-header-box{top:139px;width:540px;height:56px;padding-bottom:8px!important}.team-header-box.blue{left:320px}.team-header-box.red{right:320px}
-.team-logo-wrap,.team-logo-wrap.red{width:42px;height:42px}.team-player-name{font-size:25px;max-width:440px}
+.team-header-box{top:139px;width:480px;height:56px;padding-bottom:8px!important}.team-header-box.blue{left:320px}.team-header-box.red{right:320px}
+.team-logo-wrap,.team-logo-wrap.red{width:42px;height:42px}.team-player-name{font-size:25px;max-width:390px}
 .player-column{top:240px;width:240px;height:720px}#p1-panel{left:40px}#p2-panel{right:40px}
 .pick-cards-container{height:720px;grid-template-columns:1fr;grid-template-rows:repeat(9,minmax(0,1fr));gap:7px}
 .es-pick-card,.es-pick-card:nth-child(6){grid-column:auto}
@@ -1563,7 +1591,7 @@ html.is-embedded #bp-character-reveal{display:none!important}
 
   <!-- ════════ 2. 赞助商跑马条 ════════ -->
   <div id="sponsor-bar">
-    <div class="sp-item"><img src="./鸣潮.gif" onerror="this.style.display='none'" alt="螃蟹账号"><span class="sp-brand-crab">螃蟹账号</span><span class="sp-sub">赞助支持</span></div>
+    <div class="sp-item"><img src="./images/crab-icon.webp" onerror="this.style.display='none'" alt="螃蟹账号"><span class="sp-brand-crab">螃蟹账号</span><span class="sp-sub">赞助支持</span></div>
     <div class="sp-sep"></div>
     <div class="sp-item"><img src="./guide.png" onerror="this.style.display='none'" alt="蓝桉互娱"><span class="sp-brand-lanan">蓝桉互娱</span><span class="sp-sub">赞助支持</span></div>
     <div class="sp-sep"></div>
@@ -1749,9 +1777,14 @@ function loadState(){
   catch { return null; }
 }
 
-function getActiveInfo(step, done){
+function getActiveInfo(step, done, S){
   if(done || step >= SEQ.length) return null;
   const cur = SEQ[step];
+  if(S){
+    const arrKey = 'p' + cur.player + (cur.phase === 'ban' ? 'bans' : 'picks');
+    const actual = Array.isArray(S[arrKey]) ? S[arrKey].length : 0;
+    return { player: cur.player, phase: cur.phase, idx: actual };
+  }
   let p1b = 0, p2b = 0, p1p = 0, p2p = 0;
   for(let i = 0; i < step; i++){
     if(SEQ[i].player === 1 && SEQ[i].phase === 'ban') p1b++;
@@ -1778,37 +1811,41 @@ function renderPickCards(id, slots, player, activeInfo){
 
     if(char){
       const elMeta = window.WUWA_ELEMENTS && window.WUWA_ELEMENTS[char.el] ? window.WUWA_ELEMENTS[char.el] : { name: char.el, color: '#00d2ff' };
-      const portrait = window.getBPPortrait(char);
+      const portrait = escapeHtml(window.getBPPortrait(char));
+      const safeName = escapeHtml(char.name || '');
+      const safeEn = escapeHtml(char.en || '');
+      const safeEl = escapeHtml(elMeta.name || char.el || '');
+      const safeColor = /^#[0-9a-fA-F]{3,8}$/.test(elMeta.color || '') ? elMeta.color : '#00d2ff';
       if(isBlue){
         h += `
         <div class="es-pick-card locked blue">
           <div class="es-pick-meta">
             <div class="es-pick-slot-tag">0${i+1}</div>
-            <div class="es-pick-name-zh">${char.name}</div>
+            <div class="es-pick-name-zh">${safeName}</div>
             <div class="es-pick-badge-row">
-              <span class="es-element-badge" style="border-color:${elMeta.color};color:${elMeta.color}">
-                ${elMeta.name || char.el}
+              <span class="es-element-badge" style="border-color:${safeColor};color:${safeColor}">
+                ${safeEl}
               </span>
-              <span style="font-size:9px;color:rgba(255,255,255,0.4);font-family:var(--font-esports);">${char.en || ''}</span>
+              <span style="font-size:9px;color:rgba(255,255,255,0.4);font-family:var(--font-esports);">${safeEn}</span>
             </div>
           </div>
           <div class="es-pick-portrait-box">
-            <img class="es-pick-portrait-img" src="${portrait}" onerror="this.style.display='none'" alt="${char.name}">
+            <img class="es-pick-portrait-img" src="${portrait}" onerror="this.style.display='none'" alt="${safeName}">
           </div>
         </div>`;
       } else {
         h += `
         <div class="es-pick-card locked red">
           <div class="es-pick-portrait-box">
-            <img class="es-pick-portrait-img" src="${portrait}" onerror="this.style.display='none'" alt="${char.name}">
+            <img class="es-pick-portrait-img" src="${portrait}" onerror="this.style.display='none'" alt="${safeName}">
           </div>
           <div class="es-pick-meta">
             <div class="es-pick-slot-tag">0${i+1}</div>
-            <div class="es-pick-name-zh">${char.name}</div>
+            <div class="es-pick-name-zh">${safeName}</div>
             <div class="es-pick-badge-row">
-              <span style="font-size:9px;color:rgba(255,255,255,0.4);font-family:var(--font-esports);">${char.en || ''}</span>
-              <span class="es-element-badge" style="border-color:${elMeta.color};color:${elMeta.color}">
-                ${elMeta.name || char.el}
+              <span style="font-size:9px;color:rgba(255,255,255,0.4);font-family:var(--font-esports);">${safeEn}</span>
+              <span class="es-element-badge" style="border-color:${safeColor};color:${safeColor}">
+                ${safeEl}
               </span>
             </div>
           </div>
@@ -1841,12 +1878,14 @@ function renderBanCards(id, slots, player, activeInfo){
     const isActive = !char && activeInfo && activeInfo.phase === 'ban' && activeInfo.player === player && activeInfo.idx === i;
 
     if(char){
+      const safeName = escapeHtml(char.name || '');
+      const portrait = escapeHtml(window.getBPPortrait(char));
       h += `
       <div class="es-ban-slot filled">
-        <img class="es-ban-artwork" src="${window.getBPPortrait(char)}" onerror="this.style.display='none'" alt="${char.name}">
+        <img class="es-ban-artwork" src="${portrait}" onerror="this.style.display='none'" alt="${safeName}">
         <div class="es-ban-slash"></div>
         <div class="es-ban-badge-x">✕</div>
-        <div class="es-ban-name-overlay">${char.name}</div>
+        <div class="es-ban-name-overlay">${safeName}</div>
       </div>`;
     } else if(isActive){
       h += `
@@ -2166,7 +2205,7 @@ function renderFromState(S){
     if(g2) g2.classList.toggle('active', i <= score2);
   }
 
-  const ai = getActiveInfo(S.step || 0, S.done || false);
+  const ai = getActiveInfo(S.step || 0, S.done || false, S);
   renderBanCards('p1-ban-cards', S.p1bans, 1, ai);
   renderBanCards('p2-ban-cards', S.p2bans, 2, ai);
   renderPickCards('p1-pick-cards', S.p1picks, 1, ai);
@@ -2250,14 +2289,17 @@ function playPickSFX(){ if(_broadcastSceneActive) window.JiuyuSFX.play('pick'); 
 (function(){
   const btn=document.getElementById('sfx-unlock');
   async function unlock(){
-    try{await window.JiuyuSFX.unlock();btn.classList.add('hidden');
-      try{localStorage.setItem('jiuyu_broadcast_audio_unlocked','1');}catch(_){}
-      if(parent!==window)parent.postMessage({type:'jiuyu-audio-enabled'},(location.protocol!=='file:'&&location.origin&&location.origin!=='null'&&location.origin!=='file://')?location.origin:'*');
+    try{const ctx=await window.JiuyuSFX.unlock();
+      if(!ctx||ctx.state==='running'){
+        btn.classList.add('hidden');
+        try{localStorage.setItem('jiuyu_broadcast_audio_unlocked','1');}catch(_){}
+        if(parent!==window)parent.postMessage({type:'jiuyu-audio-enabled'},(location.protocol!=='file:'&&location.origin&&location.origin!=='null'&&location.origin!=='file://')?location.origin:'*');
+      }
     }catch(e){btn.textContent='音效未能启用，请检查浏览器设置';}
   }
   btn.onclick=unlock;
-  // 纯净输出隐藏按钮；点击内嵌画面时仍需解锁音效并通知外层角色语音。
-  addEventListener('click',unlock,{once:true});
+  // 纯净输出隐藏按钮；点击内嵌画面时仍需解锁音效并通知外层角色语音（不加 once，挂起后可再次点击恢复）。
+  addEventListener('click',unlock);
   addEventListener('message',e=>{
     if((e.origin&&e.origin!==location.origin&&location.origin!=='null'&&e.origin!=='null'&&e.origin!=='file://') || e.source!==parent)return;
     if(e.data?.type==='jiuyu-audio-unlock')unlock();
@@ -2266,8 +2308,25 @@ function playPickSFX(){ if(_broadcastSceneActive) window.JiuyuSFX.play('pick'); 
 })();
 
 let _obsBus=null;
+function _obsCanWriteCache(incoming){
+  try{
+    const k=window.BP_STATE_KEY||'wuwa_bp_state';
+    const cur=JSON.parse(localStorage.getItem(k)||'null');
+    if(!cur||typeof cur!=='object')return true;
+    const a=cur._authority,b=incoming?._authority;
+    if(a&&b&&Number.isSafeInteger(a.term)&&Number.isSafeInteger(b.term)){
+      if(b.term<a.term)return false;
+      if(b.term===a.term&&b.owner===a.owner&&(incoming._revision||0)<(cur._revision||0))return false;
+      if(cur._bpLocalPending===true&&b.term===a.term&&(incoming._revision||0)<=(cur._revision||0))return false;
+    }else if(Number.isInteger(cur.epoch)&&Number.isInteger(incoming?.epoch)&&incoming.epoch<cur.epoch){
+      return false;
+    }
+    return true;
+  }catch(_){return true;}
+}
 try{if(typeof BroadcastChannel==='function'){_obsBus=new BroadcastChannel('jiuyu_bp_bus::'+(window.BP_STATE_KEY||'wuwa_bp_state'));_obsBus.onmessage=ev=>{
   if(ev?.data?.type==='jiuyu-bp-state'&&ev.data.state&&typeof ev.data.state==='object'){
+    if(!_obsCanWriteCache(ev.data.state))return;
     try{const k=window.BP_STATE_KEY||'wuwa_bp_state',raw=JSON.stringify(ev.data.state);if(localStorage.getItem(k)!==raw)localStorage.setItem(k,raw);}catch(_){}
     const S=ev.data.state;checkSpotlight(S);renderFromState(S);checkDeathFlash(S);
   }else if(ev?.data?.type==='jiuyu-bp-direct-preview'&&ev.data.name){
@@ -2276,12 +2335,19 @@ try{if(typeof BroadcastChannel==='function'){_obsBus=new BroadcastChannel('jiuyu
 };}}catch(_){}
 
 if(!new URLSearchParams(location.search).get('embedded')&&window.JiuyuCharacterReveal){
-  try{localStorage.setItem('jiuyu_broadcast_audio_unlocked','0');}catch(_){}
+  function _standaloneVolume(){
+    try{
+      const b=JSON.parse(localStorage.getItem(window.BROADCAST_STATE_KEY||'jiuyu_broadcast_v2')||'null');
+      if(b&&Number.isFinite(b.volume))return Math.max(0,Math.min(.7,b.volume));
+    }catch(_){}
+    return .4;
+  }
   window.__standaloneReveal=window.JiuyuCharacterReveal.mount(document.getElementById('bp-character-reveal'),{
-    volume:()=>.4,
+    volume:_standaloneVolume,
     onVoice:()=>{try{_obsBus?.postMessage?.({type:'jiuyu-voice-playing'});}catch(_){}}
   });
-  addEventListener('click',()=>window.__standaloneReveal.unlock().catch(()=>{}),{once:true});
+  addEventListener('storage',e=>{if(e.key===(window.BROADCAST_STATE_KEY||'jiuyu_broadcast_v2'))window.__standaloneReveal?.syncVolume?.();});
+  addEventListener('click',()=>window.__standaloneReveal.unlock().catch(()=>{}));
   document.getElementById('sfx-unlock').addEventListener('click',()=>window.__standaloneReveal.unlock().catch(()=>{}));
 }
 // 初始化并启动监听

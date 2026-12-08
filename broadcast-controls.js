@@ -160,7 +160,7 @@
       const kind=document.getElementById('source-kind-'+p).value,url=document.getElementById('source-url-'+p).value.trim(),feedback=document.getElementById('source-feedback-'+p);
       const config=window.BroadcastModel.sourceConfig({kind,url,revision:Date.now()});
       if(kind!=='webrtc'&&config.kind==='webrtc'){
-        const errText='链接不受支持或格式无效（仅支持抖音/快手/虎牙/斗鱼/B站直播间或 .m3u8/.mp4/.webm/.flv 直链），未应用。';
+        const errText='链接不受支持或格式无效（仅支持抖音/快手/虎牙/斗鱼/B站直播间或 .m3u8/.mp4/.webm 直链；暂不支持 .flv），未应用。';
         feedback.textContent=errText;showStageSourceError(p,errText);return;
       }
       e.currentTarget.disabled=true;const button=e.currentTarget;feedback.textContent=config.kind==='douyin'?'已识别直播间…':config.kind==='room'?'正在解析直播间…':'正在应用来源…';
@@ -197,7 +197,7 @@
     if(!/^https?:$/.test(u.protocol))return 'bad';
     if(/(^|\.)live\.bilibili\.com$/i.test(u.hostname)&&/^\/(?:blanc\/)?\d+\/?$/.test(u.pathname))return 'bilibili';
     if(/(^|\.)(douyin|iesdouyin|kuaishou|huya|douyu)\.com$/i.test(u.hostname))return 'douyin';
-    if(/\.(m3u8|mp4|webm|flv)$/i.test(u.pathname))return 'media';
+    if(/\.(m3u8|mp4|webm)$/i.test(u.pathname))return 'media';
     return 'unsupported';
   }
   function quickState(p,text,tone){const e=document.getElementById('quick-state-'+p);e.textContent=text;e.dataset.tone=tone||'';}
@@ -221,7 +221,7 @@
     if(kind==='bad'){quickSteps(p,false);quickState(p,'链接格式不对，请粘贴完整 http/https 链接','err');return;}
     if(kind==='unsupported'){
       quickSteps(p,false);
-      quickState(p,'不支持该网址（仅支持抖音/快手/虎牙/斗鱼/B站直播间，或 .m3u8/.mp4/.webm/.flv 直链）','err');
+      quickState(p,'不支持该网址（仅支持抖音/快手/虎牙/斗鱼/B站直播间，或 .m3u8/.mp4/.webm 直链）','err');
       msg('网址不受支持，未保存也未弹窗');
       return;
     }

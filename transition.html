@@ -321,15 +321,15 @@
   .team-right .team-cards { justify-content: flex-end; }
   .team-card {
     position: relative;
-    width: 166px;
-    height: 280px;
+    width: 176px;
+    height: 224px;
     overflow: hidden;
     flex: none;
     border: 1px solid var(--team-color);
     background: #061225;
     box-shadow: 0 0 18px var(--team-color);
   }
-  .team-card img { width: 100%; height: 100%; object-fit: cover; }
+  .team-card img { width: 100%; height: 100%; object-fit: cover; object-position: center 42%; }
   .team-card span {
     position: absolute;
     inset: auto 0 0;
@@ -382,6 +382,7 @@
 </main>
 <script src="./characters-data.js"></script>
 <script src="./mqtt.min.js"></script>
+<script src="./sync-security.js"></script>
 <script src="./sync-config.js"></script>
 <script>
 (() => {
@@ -402,7 +403,9 @@
   let syncConnected = false;
 
   const normalizePicks = values => (Array.isArray(values) ? values : [])
-    .map(value => characters.get(value?.id) || byName.get(value?.name))
+    .map(value => typeof value === 'string'
+      ? (characters.get(value) || byName.get(value))
+      : (characters.get(value?.id) || byName.get(value?.name)))
     .filter(Boolean).slice(0, 3);
 
   const renderTeam = (side, name, picks) => {
@@ -417,7 +420,7 @@
       const image = document.createElement('img');
       image.src = (window.getBPPortrait && window.getBPPortrait(character)) || character.img;
       image.alt = character.name;
-      image.style.objectPosition = character.facePos || 'center 22%';
+      image.style.objectPosition = 'center 42%';
       const label = document.createElement('span');
       label.textContent = character.name;
       card.append(image, label);
@@ -448,7 +451,7 @@
       });
       const channel = window.SYNC_CHANNEL;
       if (channel && window.mqtt) try {
-        const client = mqtt.connect('wss://broker.emqx.io:8084/mqtt', {
+        const client = mqtt.connect(window.MQTT_BROKER || 'wss://broker.emqx.io:8084/mqtt', {
           clientId: 'wuwa_transition_' + Math.random().toString(36).slice(2),
           reconnectPeriod: 3000, clean: true
         });
@@ -462,10 +465,10 @@
           if (message.length > 200000) return;
           let state;
           try { state = JSON.parse(message.toString()); } catch { return; }
-          if (!state || typeof state !== 'object') return;
+          if (!state || typeof state !== 'object' || !Number.isInteger(state.step)) return;
           latestState = state;
-          try { localStorage.setItem((window.BP_STATE_KEY||'wuwa_bp_state'), JSON.stringify(state)); } catch {}
-          if (Number(animations[0]?.currentTime || 0) < TOTAL * .25) renderPicks();
+          // 仅内存渲染，不反写共享 localStorage[BP_STATE_KEY]，避免干扰同源导播/OBS 状态。
+          if (!animations.length || Number(animations[0]?.currentTime || 0) < TOTAL * .25) renderPicks();
         });
       } catch (error) { console.warn('动态转场同步连接失败', error); }
     }

@@ -49,10 +49,10 @@
             if(peer.signalingState!=='have-local-offer')return;
             await peer.setRemoteDescription({type:'answer',sdp:data.sdp});
             if(peer!==pc||expected!==epoch)return;
-            for(const candidate of candidates){await peer.addIceCandidate(candidate);if(peer!==pc||expected!==epoch)return;}
+            for(const candidate of candidates){try{await peer.addIceCandidate(candidate);}catch(_){}if(peer!==pc||expected!==epoch)return;}
             candidates=[];options.onAnswer?.(peer);
           }else if(data.type==='ice'&&data.candidate){
-            if(peer.remoteDescription)await peer.addIceCandidate(data.candidate);
+            if(peer.remoteDescription){try{await peer.addIceCandidate(data.candidate);}catch(_){}}
             else if(candidates.length<256)candidates.push(data.candidate);
           }else if(data.type==='stop')options.onStop?.();
         });
@@ -82,7 +82,7 @@
             if(pc&&(!id||id===sessionId)){retire(sessionId);close();sessionId='';options.onStop?.();}return;
           }
           if(data.type==='ice'&&data.candidate){
-            if(pc&&id===sessionId&&pc.remoteDescription)await pc.addIceCandidate(data.candidate);
+            if(pc&&id===sessionId&&pc.remoteDescription){try{await pc.addIceCandidate(data.candidate);}catch(_){}}
             else queue(id,data.candidate);
             return;
           }
@@ -96,7 +96,7 @@
           options.onConnecting?.();
           try{
             await peer.setRemoteDescription({type:'offer',sdp:data.sdp});if(!current())return;
-            for(const candidate of pending.get(id)||[]){await peer.addIceCandidate(candidate);if(!current())return;}pending.delete(id);
+            for(const candidate of pending.get(id)||[]){try{await peer.addIceCandidate(candidate);}catch(_){}if(!current())return;}pending.delete(id);
             const answer=await peer.createAnswer();if(!current())return;
             await peer.setLocalDescription(answer);if(!current())return;
             send({type:'answer',sessionId:id,sdp:peer.localDescription.sdp});

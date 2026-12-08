@@ -10,7 +10,7 @@ ROOT=Path(__file__).resolve().parents[1]
 
 
 def build(downloads,staging,output):
-    sources=json.loads((downloads/'sources.json').read_text())
+    sources=json.loads((downloads/'sources.json').read_text(encoding='utf-8'))
     runtime_zip=downloads/'python-3.13.17-embed-amd64.zip'
     wheel=downloads/sources['yt_dlp']['filename']
     for archive,entry in [(runtime_zip,sources['python']),(wheel,sources['yt_dlp'])]:
@@ -20,8 +20,20 @@ def build(downloads,staging,output):
     internals=dest/'程序文件';app=internals/'app';runtime=internals/'runtime'
     app.mkdir(parents=True);runtime.mkdir()
     for p in ROOT.iterdir():
-        if p.is_file() and (p.suffix in ('.html','.css','.js','.jpg','.gif','.png') and p.name!='test_faces.html' or p.name in ('live_server.py','requirements-live.txt')):
+        if p.is_file() and (p.suffix in ('.html','.css','.js','.jpg','.gif','.png','.webp') and p.name!='test_faces.html' or p.name in ('live_server.py','requirements-live.txt')):
             shutil.copy2(p,app/p.name)
+    # Generate a standalone director SYNC_AUTH so encrypted MQTT works if user sets a channel.
+    if shutil.which('node') and (ROOT/'delivery/generate_sync_keys.cjs').is_file():
+        import subprocess as _sp
+        _res=_sp.run([shutil.which('node'),str(ROOT/'delivery/generate_sync_keys.cjs')],check=True,capture_output=True,text=True)
+        _keys=json.loads(_res.stdout)
+        _auth={'version':1,'role':'director','readKey':_keys['readKey'],
+               'publicKeys':{n:item['publicKey'] for n,item in _keys['roles'].items()},
+               'privateKey':_keys['roles']['director']['privateKey']}
+        _cfg_path=app/'sync-config.js'
+        _cfg_text=_cfg_path.read_text(encoding='utf-8')
+        _cfg_text+='\n// BEGIN ROLE AUTH\nwindow.SYNC_AUTH = '+json.dumps(_auth,ensure_ascii=False,separators=(',',':'))+';\n// END ROLE AUTH\n'
+        _cfg_path.write_text(_cfg_text,encoding='utf-8')
     for name in ('images','vendor','media'):
         if (ROOT/name).is_dir():shutil.copytree(ROOT/name,app/name)
     role_guides=ROOT/'docs'/'比赛使用指南'
@@ -42,6 +54,7 @@ def build(downloads,staging,output):
     cmd='''@echo off
 chcp 65001 >nul
 cd /d "%~dp0"
+set "PYTHONUTF8=1"
 if not exist "%~dp0程序文件\\runtime\\python.exe" goto missing
 if not exist "%~dp0程序文件\\app\\live_server.py" goto missing
 start "旧雨杯第二季S2后台 - 关闭此窗口结束播出" /min "%~dp0程序文件\\runtime\\python.exe" -X utf8 "%~dp0程序文件\\portable_launcher.py"
@@ -51,7 +64,7 @@ echo 请先把整个 ZIP 全部解压，再双击启动。不要只拖出启动�
 pause
 '''
     (dest/'双击启动.cmd').write_bytes(cmd.replace('\n','\r\n').encode('utf-8'))
-    guide='''旧雨杯第二季S2 · Windows 便携版（2026-10-26赛前预览）
+    guide='''旧雨杯第二季S2 · Windows 便携版（2026.12.08-wuwa63）
 
 本包含最新控制台、平行四边形阵容、角色立绘动效与中文语音，以及分角色使用说明。
 「分角色使用说明」内的HTML可直接双击阅读，也可分别发送给选手、导播和OBS操作员。

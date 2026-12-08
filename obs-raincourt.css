@@ -34,7 +34,7 @@ html,body{background:var(--rain-ink)}
 .ban-cards-grid{height:64px;gap:9px;flex:1;justify-content:space-between}
 .es-ban-slot{width:100px;flex-basis:100px;height:64px;transform:none;border:1px solid #8daba066;background:#172e2c}
 .es-ban-slot.empty{background:#132624;border-color:#708a7e44}.es-ban-slot.active{background:#345245;border-color:#d5e6ca}
-.es-ban-slot.empty span{color:#a8bdb0;font-size:12px}.es-ban-artwork{object-position:center 24%;filter:grayscale(1) brightness(.72)}
+.es-ban-slot.empty span{color:#a8bdb0;font-size:12px}.es-ban-artwork{object-position:center 42%;filter:grayscale(1) brightness(.72)}
 .rain-round-rails{position:absolute;inset:0;pointer-events:none}.rain-round-rails span{position:absolute;left:0;right:0;top:-19px;font:600 10px var(--font-body);letter-spacing:2px;color:#a4beb0;line-height:14px;display:flex;justify-content:space-between}.rain-round-rails span:nth-child(2){top:197px}.rain-round-rails span:nth-child(3){top:412px}.rain-round-rails i{font-style:normal;opacity:.6;font-family:var(--font-title);letter-spacing:1px}
 /* 中央舞台：上方是当前回合与大计时，下方是动态角色展示。 */
 #bottom{left:665px;top:169px;width:590px;height:220px;background:none;border:0;z-index:15}
@@ -62,12 +62,12 @@ html,body{background:var(--rain-ink)}
 body[data-bp-mode="pick_only"] .ban-section-tray,body[data-bp-mode="pick_only"] #p2-panel .ban-section-tray{display:none!important}
 /* 直播优先：中央1280×720，阵容收成侧边窄列表。 */
 #app::before{inset:122px 305px 66px}#app::after{display:none}
-.team-header-box{top:139px;width:540px;height:56px;padding-bottom:8px!important}.team-header-box.blue{left:320px}.team-header-box.red{right:320px}
-.team-logo-wrap,.team-logo-wrap.red{width:42px;height:42px}.team-player-name{font-size:25px;max-width:440px}
+.team-header-box{top:139px;width:480px;height:56px;padding-bottom:8px!important}.team-header-box.blue{left:320px}.team-header-box.red{right:320px}
+.team-logo-wrap,.team-logo-wrap.red{width:42px;height:42px}.team-player-name{font-size:25px;max-width:390px}
 .player-column{top:240px;width:240px;height:720px}#p1-panel{left:40px}#p2-panel{right:40px}
 .pick-cards-container{height:720px;grid-template-columns:1fr;grid-template-rows:repeat(9,minmax(0,1fr));gap:7px}
 .es-pick-card,.es-pick-card:nth-child(6){grid-column:auto}
-.es-pick-portrait-box{width:74px;right:auto}.es-pick-portrait-img{object-position:center 20%!important}
+.es-pick-portrait-box{width:74px;right:auto}.es-pick-portrait-img{object-position:center 42%!important}
 .es-pick-meta,#p2-pick-cards .es-pick-meta{background:linear-gradient(90deg,transparent 55px,#102322 85px)}
 .es-pick-slot-tag{left:auto;right:8px;top:5px;font-size:9px;background:none;opacity:.7}
 .es-pick-name-zh{left:84px;right:7px;bottom:25px;text-align:left;font-size:17px;letter-spacing:0}
@@ -86,7 +86,7 @@ body[data-bp-mode="pick_only"] .ban-section-tray,body[data-bp-mode="pick_only"] 
 /* 平行四边形阵容：只斜切头像外框，人物与文字不倾斜。 */
 #p1-panel .es-pick-card,#p2-panel .es-pick-card{border:0!important;background:transparent!important;overflow:visible;box-shadow:none!important}
 #p1-panel .es-pick-portrait-box,#p2-panel .es-pick-portrait-box{left:8px;top:5px;bottom:auto;right:auto;width:70px;height:62px;clip-path:polygon(22% 0,100% 0,78% 100%,0 100%);background:#24453a;overflow:hidden}
-#p1-panel .es-pick-portrait-img,#p2-panel .es-pick-portrait-img{height:100%;width:100%;object-fit:cover;animation:diamond-portrait-drift 6s ease-in-out infinite alternate!important;transform-origin:50% 35%}
+#p1-panel .es-pick-portrait-img,#p2-panel .es-pick-portrait-img{height:100%;width:100%;object-fit:cover;animation:none!important}
 #p1-panel .es-pick-card::after,#p2-panel .es-pick-card::after{content:'';display:block!important;position:absolute;left:16px;top:5px;width:54px;height:62px;border:1px solid #9dbca46b;transform:skewX(-14deg);pointer-events:none;background:none}
 #p1-panel .es-pick-card::before,#p2-panel .es-pick-card::before{content:'';display:block!important;position:absolute;left:91px;right:0;top:auto;bottom:0;height:1px;width:auto;transform:none;background:#a5bfa01a;pointer-events:none}
 #p1-panel .es-pick-meta,#p2-panel .es-pick-meta{background:none}
@@ -187,8 +187,26 @@ html,body{background:#080a0f!important}
 #bp-idle #idle-phase{color:#c9d3e2}
 #bp-idle::after{color:#7c8ba2}
 
-/* 底部赛制字标与赞助条 */
-#arena-rule{color:#8c9ab0}
-#sponsor-bar{opacity:.78}
-#sponsor-bar .sp-item span{color:#9aa8bd}
-#sponsor-bar .sp-sep{background:rgba(255,255,255,.16)}
+/* 底部赛制字标与赞助条（放大提亮，确保 1080p 与手机端观众一眼看清） */
+#arena-divider{top:972px!important;height:20px!important}
+#arena-rule{color:#98a8bf;font-size:12px!important;letter-spacing:3px!important}
+#sponsor-bar{
+  top:1002px!important;left:50px!important;right:50px!important;height:58px!important;
+  gap:38px!important;justify-content:center!important;align-items:center!important;
+  opacity:1!important;z-index:25!important;
+}
+#sponsor-bar .sp-item{
+  display:flex!important;align-items:center!important;gap:11px!important;
+  font-size:19px!important;font-weight:700!important;letter-spacing:.8px!important;white-space:nowrap!important;
+}
+#sponsor-bar .sp-item img{
+  height:36px!important;max-height:36px!important;width:auto!important;
+  border-radius:6px;object-fit:contain;box-shadow:0 2px 10px rgba(0,0,0,.45);
+}
+#sponsor-bar .sp-item span{color:inherit!important}
+#sponsor-bar .sp-item .sp-brand-crab{color:#ffae42!important;text-shadow:0 0 14px rgba(255,174,66,.28)}
+#sponsor-bar .sp-item .sp-brand-lanan{color:#62c8ff!important;text-shadow:0 0 14px rgba(98,200,255,.26)}
+#sponsor-bar .sp-item .sp-brand-cup{color:#f3cf7a!important;text-shadow:0 0 14px rgba(243,207,122,.26)}
+#sponsor-bar .sp-item .sp-brand-rainly{color:#3ae8be!important;text-shadow:0 0 14px rgba(58,232,190,.30)}
+#sponsor-bar .sp-item .sp-sub{color:#c2cfe2!important;font-size:15px!important;font-weight:500!important;letter-spacing:.6px!important}
+#sponsor-bar .sp-sep{width:1px!important;height:24px!important;background:rgba(255,255,255,.22)!important}

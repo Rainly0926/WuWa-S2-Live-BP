@@ -62,7 +62,7 @@
   demo.onclick = () => setMode('demo');
   live.onclick = () => setMode('live');
   document.getElementById('replay').onclick = () => frame.contentWindow?.TransitionController?.restart();
-  document.getElementById('freeze').onclick = () => frame.contentWindow?.TransitionController?.seek(1250);
+  document.getElementById('freeze').onclick = () => frame.contentWindow?.TransitionController?.seek(1750);
   addEventListener('resize', resize);
   frame.addEventListener('load', () => { resize(); updateStatus(); });
   setInterval(updateStatus, 500);

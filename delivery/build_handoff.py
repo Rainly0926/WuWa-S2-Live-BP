@@ -30,7 +30,7 @@ ROLES = [
     ('03-给B方选手', 'B 方选手 · P2', '03-B方选手须知.md', 'b'),
     ('04-可选-OBS单独电脑', 'OBS 单独电脑（可选）', '04-OBS人员须知.md', 'obs'),
 ]
-OBS = ['broadcast.html','obs.html','broadcast.css','theme-wuwa-deep.css','obs-clean.css','obs-arena.css','obs-raincourt.css','characters-data.js','mqtt.min.js','sync-security.js','bp-authority.js','sync-config.js','bp-live-layout.js','character-media.js','character-reveal.js','broadcast-runtime.js','broadcast-model.js','bp-arena.js','bp-rules.js','broadcast-sfx.js','live_server.py','requirements-live.txt']
+OBS = ['broadcast.html','obs.html','transition.html','转场.html','旧雨杯转场使用说明.md','broadcast.css','theme-wuwa-deep.css','obs-clean.css','obs-arena.css','obs-raincourt.css','characters-data.js','mqtt.min.js','sync-security.js','bp-authority.js','sync-config.js','bp-live-layout.js','character-media.js','character-reveal.js','broadcast-runtime.js','broadcast-model.js','bp-arena.js','bp-rules.js','broadcast-sfx.js','live_server.py','requirements-live.txt']
 PLAYER = ['player.html','stream.html','characters-data.js','bp-rules.js','mqtt.min.js','sync-security.js','bp-authority.js','sync-config.js','theme-wuwa-deep.css','stream-signaling.js','live_server.py']
 DRAW = ['draw_A.html','draw_B.html','draw_A_obs.html','draw_B_obs.html','draw-sync.js']
 EXCLUDE = {'.runtime-live','__pycache__','.DS_Store','.impeccable','.git','.pytest_cache'}
@@ -147,8 +147,29 @@ def entry(role,label):
     cards='<div class="actions">'+''.join('<a data-target="'+html.escape(target,quote=True)+'" href="'+html.escape(target,quote=True)+'"'+new_tab+'><strong>'+title+'</strong><span>'+desc+'</span></a>' for target,title,desc in links)+'</div>'
     output='<h2>复制给 OBS 的播出地址</h2><pre id="output-address"></pre><button id="copy-output" type="button">复制播出地址</button><p class="status" id="copy-status" role="status"></p><p class="notice" style="margin-top:12px">★ <strong>OBS 音频设置要点</strong>：分辨率设为 <strong>1920×1080</strong>；按现场混音方案选择【<strong>通过 OBS 控制音频</strong>】，核对推流音轨；需要本机监听时再启用监听，并录制回放检查声音和回声。</p>' if role in ('obs','director') else ''
     script='''<script src="sync-config.js"></script><script>
-(function(){const q=new URLSearchParams(location.search),local=q.get('local')==='1',channel=window.SYNC_CHANNEL;document.getElementById('channel').textContent=local?'本机彩排（不连接远程）':channel||'未设置';document.querySelectorAll('[data-target]').forEach(a=>{a.href=window.SyncConfig.url(a.dataset.target)});const out=document.getElementById('output-address');if(out){const u=new URL(window.SyncConfig.url('broadcast.html'));u.searchParams.set('output','1');out.textContent=u.href;document.getElementById('copy-output').addEventListener('click',async()=>{try{await navigator.clipboard.writeText(u.href);document.getElementById('copy-status').textContent='已复制，可粘贴到 OBS 浏览器源。'}catch(e){document.getElementById('copy-status').textContent='请手动选中上方完整地址并复制。'}})}})();</script>'''
+(function(){const q=new URLSearchParams(location.search),local=q.get('local')==='1',channel=window.SYNC_CHANNEL,isFile=location.protocol==='file:';document.getElementById('channel').textContent=local?'本机彩排（不连接远程）':channel||'未设置';document.querySelectorAll('[data-target]').forEach(a=>{a.href=window.SyncConfig.url(a.dataset.target)});const out=document.getElementById('output-address');if(out){const u=new URL(window.SyncConfig.url('broadcast.html'));u.searchParams.set('output','1');if(isFile){out.textContent='请先双击「启动-Windows.bat」或「启动-Mac.command」启动本机服务后，再复制 http://127.0.0.1 地址给 OBS（切勿粘贴 file:// 地址）。';const btn=document.getElementById('copy-output');if(btn)btn.disabled=true;return;}out.textContent=u.href;document.getElementById('copy-output').addEventListener('click',async()=>{try{await navigator.clipboard.writeText(u.href);document.getElementById('copy-status').textContent='已复制，可粘贴到 OBS 浏览器源。'}catch(e){document.getElementById('copy-status').textContent='请手动选中上方完整地址并复制。'}})}})();</script><script src="build-info.js"></script>'''
     return page(label,'<h1>'+label+'</h1><p>比赛频道：<strong class="mono" id="channel">正在读取</strong></p>'+cards+'<p class="notice">'+note+'</p>'+output+'<h2>本端使用说明</h2><p><a href="本端说明.html">查看操作步骤与常见问题</a></p><p>比赛期间保持启动终端运行。地址中的 127.0.0.1 指向当前电脑，其他人请启动自己收到的目录。</p>',script)
+
+def quick_start(label, role):
+    leads = {
+        'director': '后台导播与组织者入口：包含「选手与 BP」「导播工作台」「抽签控制」及同机 OBS 播出地址。',
+        'a': 'A 方选手（P1）入口：用于打开 BP 选角页和投屏页。',
+        'b': 'B 方选手（P2）入口：用于打开 BP 选角页和投屏页。',
+        'obs': 'OBS 单独电脑入口：用于预览播出画面、复制 OBS 浏览器源地址与抽签播出源。',
+    }
+    body = (
+        f'<h1>旧雨杯 · {html.escape(label)}</h1>'
+        f'<p>{html.escape(leads.get(role, ""))}</p>'
+        '<div class="actions">'
+        '<a href="程序文件/本端入口.html?local=1"><strong>离线预览 / 本机测试</strong>'
+        '<span>仅在本机离线看界面与彩排（已自动加 ?local=1，不会连入正式赛频道）</span></a>'
+        '<a href="先看这里.html"><strong>查看「先看这里」说明</strong>'
+        '<span>第一次使用必读：包含启动步骤、跨电脑同步说明与比赛常见故障处理</span></a>'
+        '</div>'
+        '<p class="notice"><strong>正式比赛说明：</strong>如需联机同步、OBS 播出或解析直播间画面，请双击同目录下的 '
+        '<code>启动-Windows.bat</code>（Windows）或 <code>启动-Mac.command</code>（Mac），并保持弹出的启动窗口开启。</p>'
+    )
+    return page(f'{label} · 快速开始', body)
 
 def scripts(needs_media):
     mac='''#!/bin/zsh
@@ -253,6 +274,7 @@ def build_with_runtime(dest,channel,overwrite,handbook,runtime):
         if role=='director':copy_tree(ROOT/'docs/比赛使用指南',app/'docs/比赛使用指南')
         configure(app,channel,role,keyset)
         write(app/'本端入口.html',entry(role,label))
+        write(base/'双击打开-开始.html',quick_start(label,role))
         guide=page(label+'使用说明',markdown((handbook/doc).read_text(encoding="utf-8")))
         write(base/'先看这里.html',guide);write(app/'本端说明.html',guide)
         write(base/'比赛频道.txt',channel+'\n')
@@ -266,6 +288,7 @@ def build_with_runtime(dest,channel,overwrite,handbook,runtime):
         count,size=manifest(base);summary.append({'folder':dirname,'files':count,'bytes':size})
     retained=dest/'05-源码与验收_千狐留存';source=retained/'工程源码'
     if ROOT.resolve()!=source.resolve():copy_tree(ROOT,source)
+    write_build_info(source, datetime.now().strftime('%Y%m%d'), VERSION)
     # Historical optional ProRes stinger is not part of the current browser workflow.
     old=source/'旧雨杯第二季S2转场-ProRes4444.mov'
     if old.exists():old.unlink()

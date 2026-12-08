@@ -34,7 +34,7 @@
 <body>
 <main class="shell">
   <header>
-    <div><h1>旧雨杯 · 转场预览</h1><p>2.5 秒遮挡式赛事转场，推荐切场点 1250ms</p></div>
+    <div><h1>旧雨杯 · 转场预览</h1><p>3.5 秒遮挡式赛事转场，推荐切场点 1750ms</p></div>
     <div class="status" id="status">PLAYING</div>
   </header>
   <section class="stage-wrap" id="stage">
@@ -45,14 +45,14 @@
     <button class="gold" id="replay">重新播放</button>
     <button id="toggle">暂停</button>
     <button data-time="0">0ms</button>
-    <button data-time="700">700ms</button>
-    <button class="gold" data-time="1250">切场点</button>
-    <button data-time="1700">1700ms</button>
-    <button data-time="2500">2500ms</button>
+    <button data-time="980">980ms</button>
+    <button class="gold" data-time="1750">切场点</button>
+    <button data-time="2380">2380ms</button>
+    <button data-time="3500">3500ms</button>
     <button id="background">切换底图</button>
-    <div class="timeline"><input id="timeline" type="range" min="0" max="2500" step="10" value="0"><span class="readout" id="readout">0ms</span></div>
+    <div class="timeline"><input id="timeline" type="range" min="0" max="3500" step="10" value="0"><span class="readout" id="readout">0ms</span></div>
   </div>
-  <p class="note">拖动时间轴可逐帧检查。700–1700ms 是完整遮挡窗口，OBS 切换点设为 <strong>1250ms</strong>。按 <kbd>Space</kbd> 可暂停或继续。</p>
+  <p class="note">拖动时间轴可逐帧检查。980–2380ms 是完整遮挡窗口，OBS 切换点设为 <strong>1750ms</strong>。按 <kbd>Space</kbd> 可暂停或继续。</p>
 </main>
 <script>
 (() => {

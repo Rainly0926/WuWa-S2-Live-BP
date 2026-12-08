@@ -100,6 +100,35 @@ def open_page(url):
             executable = shutil.which(name)
             if executable:
                 candidates.append([executable, url])
+    if os.name == 'nt':
+        # Break browser processes out of any parent Job Object (e.g. Windows SFX
+        # KILL_ON_JOB_CLOSE) so reusing a server or closing the terminal never kills Chrome.
+        breakaway_flags = (
+            getattr(subprocess, 'CREATE_BREAKAWAY_FROM_JOB', 0x01000000)
+            | getattr(subprocess, 'DETACHED_PROCESS', 0x00000008)
+            | getattr(subprocess, 'CREATE_NEW_PROCESS_GROUP', 0x00000200)
+        )
+        for command in candidates:
+            try:
+                subprocess.Popen(command, creationflags=breakaway_flags)
+                return True
+            except OSError:
+                # Inside a strict Job without JOB_OBJECT_LIMIT_BREAKAWAY_OK, Windows
+                # rejects CREATE_BREAKAWAY_FROM_JOB with ERROR_ACCESS_DENIED.
+                continue
+        # Hand off to the existing desktop explorer.exe shell (outside the Job Object).
+        try:
+            subprocess.Popen(['explorer.exe', url])
+            return True
+        except OSError:
+            pass
+        if hasattr(os, 'startfile'):
+            try:
+                os.startfile(url)
+                return True
+            except OSError:
+                pass
+        return webbrowser.open(url)
     for command in candidates:
         try:
             if sys.platform == 'darwin':
@@ -140,7 +169,8 @@ def run(base=None, no_open=False, port=None, ready_timeout=12):
     process = None
     try:
         if not reused:
-            process = subprocess.Popen([sys.executable, '-u', str(app / 'live_server.py'), '--port', str(selected)], cwd=str(app))
+            env = {**os.environ, 'PYTHONUTF8': '1'}
+            process = subprocess.Popen([sys.executable, '-u', str(app / 'live_server.py'), '--port', str(selected)], cwd=str(app), env=env)
             deadline = time.monotonic() + ready_timeout
             while True:
                 if process.poll() is not None:

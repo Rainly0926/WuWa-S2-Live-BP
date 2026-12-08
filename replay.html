@@ -493,12 +493,13 @@ function updateTimelineHighlight(){
   timeline.forEach((_,i)=>{
     const el=document.getElementById('tl-'+i);
     if(!el)return;
-    if(i<currentStep+1)el.className=el.className.replace(/\b(future|current|done)\b/g,'')+'done';
-    else if(i===currentStep+1) el.className=el.className.replace(/\b(future|current|done)\b/g,'')+'current';
-    else el.className=el.className.replace(/\b(future|current|done)\b/g,'')+'future';
+    el.classList.remove('future','current','done');
+    if(i<currentStep)el.classList.add('done');
+    else if(i===currentStep)el.classList.add('current');
+    else el.classList.add('future');
   });
   // Scroll current into view
-  const cur=document.getElementById('tl-'+(currentStep+1));
+  const cur=document.getElementById('tl-'+Math.max(0,currentStep));
   if(cur)cur.scrollIntoView({behavior:'smooth',block:'nearest',inline:'center'});
 }
 

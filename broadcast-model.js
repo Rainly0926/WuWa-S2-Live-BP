@@ -42,10 +42,10 @@
       let host='';try{host=new URL(url).hostname||'';}catch(_){return {kind:'webrtc',url:'',revision:0};}
       if(/(^|\.)(douyin|iesdouyin|kuaishou|huya|douyu)\.com$/i.test(host)) return {kind:'douyin',url,revision};
       if(/(^|\.)live\.bilibili\.com$/i.test(host)) return {kind:'room',url,revision};
-      if(/\.(mp4|webm|m3u8|flv)(\?|$)/i.test(url)) return {kind:'media',url,revision};
+      if(/\.(mp4|webm|m3u8)(\?|$)/i.test(url)) return {kind:'media',url,revision};
       return {kind:'webrtc',url:'',revision:0};
     }
-    if(/^(?:\.\/)?[\p{L}\p{N}_ .\/-]+\.(?:mp4|webm|m3u8|flv)$/iu.test(url)&&!url.startsWith('/')&&!url.includes('..')) return {kind:'media',url,revision};
+    if(/^(?:\.\/)?[\p{L}\p{N}_ .\/-]+\.(?:mp4|webm|m3u8)$/iu.test(url)&&!url.startsWith('/')&&!url.includes('..')) return {kind:'media',url,revision};
     return {kind:'webrtc',url:'',revision:0};
   }
   // 提前预填的直播间链接：独立保存，不随“来源类型”变化（采集上台后来源会切成选手投屏，链接仍在）。

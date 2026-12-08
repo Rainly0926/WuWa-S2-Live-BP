@@ -101,6 +101,9 @@ def check(root,ports=None):
                 u=urlsplit(ref)
                 if u.scheme or u.netloc or not u.path or '${' in ref:continue
                 target=(p.parent/unquote(u.path)).resolve()
+                # Dynamic directory prefixes like './images/bp-portraits/' are expanded separately.
+                if u.path.endswith('/') and target.is_dir():
+                    continue
                 # Skip protocol fragments, inline SVG and the CSS font definition syntax.
                 if not target.is_file():errors.append('缺少依赖 '+str(p.relative_to(base))+' → '+ref)
                 else:checked.add(str(target))

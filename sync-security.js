@@ -38,53 +38,10 @@
  }
  function randomBytes(n){
   if(cryptoAPI?.getRandomValues)return cryptoAPI.getRandomValues(new Uint8Array(n));
-  const out=new Uint8Array(n);for(let i=0;i<n;i++)out[i]=(Math.random()*256)|0;return out;
- }
- function fnv32(bytes,seed=0x811c9dc5){
-  let h=seed>>>0;for(let i=0;i<bytes.length;i++){h^=bytes[i];h=Math.imul(h,0x01000193)>>>0;}return h>>>0;
- }
- function fallbackKeyBytes(auth,role){
-  if(!auth||auth.version!==1||!roles.includes(role))throw Error('缺少安全同步身份，请使用同一修复版角色包');
-  const rk=unbase64(auth.readKey);if(rk.length!==32)throw Error('同步加密密钥无效');
-  const pub=auth.publicKeys?.[role];if(!pub||pub.d||typeof pub.x!=='string'||typeof pub.y!=='string')throw Error('同步验证身份无效');
-  return encoder.encode(auth.readKey+'|'+role+'|'+pub.x+'|'+pub.y);
- }
- function fallbackStream(keyBytes,ivBytes,len){
-  const out=new Uint8Array(len),block=new Uint8Array(keyBytes.length+ivBytes.length+4);
-  block.set(keyBytes,0);block.set(ivBytes,keyBytes.length);
-  for(let i=0;i<len;i+=4){
-   const ctr=(i>>2)>>>0;block[block.length-4]=(ctr>>>24)&255;block[block.length-3]=(ctr>>>16)&255;block[block.length-2]=(ctr>>>8)&255;block[block.length-1]=ctr&255;
-   const h1=fnv32(block,0x811c9dc5),h2=fnv32(block,h1^0x9e3779b9),w=(h1^h2)>>>0;
-   if(i<len)out[i]=(w>>>24)&255;if(i+1<len)out[i+1]=(w>>>16)&255;if(i+2<len)out[i+2]=(w>>>8)&255;if(i+3<len)out[i+3]=w&255;
-  }
-  return out;
- }
- function fallbackMac(keyBytes,metaBytes,cipherBytes){
-  const buf=new Uint8Array(keyBytes.length+metaBytes.length+cipherBytes.length);
-  buf.set(keyBytes,0);buf.set(metaBytes,keyBytes.length);buf.set(cipherBytes,keyBytes.length+metaBytes.length);
-  const out=new Uint8Array(32);let s1=0x811c9dc5,s2=0x9e3779b9;
-  for(let i=0;i<8;i++){s1=fnv32(buf,s1^(i*0x27d4eb2d));s2=fnv32(buf,s2^s1);const w=(s1^s2)>>>0;out[i*4]=(w>>>24)&255;out[i*4+1]=(w>>>16)&255;out[i*4+2]=(w>>>8)&255;out[i*4+3]=w&255;}
-  return out;
- }
- function fallbackSeal(e,text,auth){
-  const pub=auth?.publicKeys?.[auth?.role],priv=auth?.privateKey;
-  if(!priv||typeof priv.d!=='string'||priv.x!==pub?.x||priv.y!==pub?.y)throw Error('当前角色缺少签名身份');
-  const kb=fallbackKeyBytes(auth,auth.role),iv=unbase64(e.iv),plain=encoder.encode(text),stream=fallbackStream(kb,iv,plain.length);
-  const cipher=new Uint8Array(plain.length);for(let i=0;i<plain.length;i++)cipher[i]=plain[i]^stream[i];
-  const data=base64(cipher),meta=encoder.encode(JSON.stringify([2,e.room,e.topic,e.role,e.id,e.time,e.retained,e.iv,data]));
-  return {data,mac:base64(fallbackMac(kb,meta,cipher))};
- }
- function fallbackOpen(e,fb,auth){
-  if(!fb||typeof fb.data!=='string'||typeof fb.mac!=='string')throw Error('同步签名验证失败');
-  const kb=fallbackKeyBytes(auth,e.role),iv=unbase64(e.iv);if(iv.length!==12)throw Error('同步加密参数无效');
-  const cipher=unbase64(fb.data),meta=encoder.encode(JSON.stringify([2,e.room,e.topic,e.role,e.id,e.time,e.retained,e.iv,fb.data]));
-  const expected=base64(fallbackMac(kb,meta,cipher));if(expected!==fb.mac)throw Error('同步签名验证失败');
-  const stream=fallbackStream(kb,iv,cipher.length),plain=new Uint8Array(cipher.length);
-  for(let i=0;i<cipher.length;i++)plain[i]=cipher[i]^stream[i];
-  return decoder.decode(plain);
+  throw Error('当前运行环境缺少安全随机数生成器，请通过本机 http://127.0.0.1 启动');
  }
  async function keys(auth){
-  if(!cryptoAPI?.subtle||!auth||auth.version!==1||!roles.includes(auth.role))throw Error('缺少安全同步身份，请使用同一修复版角色包');
+  if(!cryptoAPI?.subtle||!auth||auth.version!==1||!roles.includes(auth.role))throw Error('缺少安全同步身份或非安全上下文，请通过本机 http://127.0.0.1 使用同一角色包');
   if(cache.has(auth))return cache.get(auth);
   const pending=(async()=>{
    const bytes=unbase64(auth.readKey);if(bytes.length!==32)throw Error('同步加密密钥无效');
@@ -103,32 +60,24 @@
   if(!allowed(auth?.role,topic,body,options,channel))throw Error('当前角色无权发布此操作');
   const e={_jybSigned:1,room:channel,topic,role:auth.role,id:base64(randomBytes(18)),time:Date.now(),retained:!!options.retain};
   const iv=randomBytes(12);e.iv=base64(iv);
-  if(!cryptoAPI?.subtle){
-   const fb=fallbackSeal(e,text,auth);e._jybSigned=2;e.data=fb.data;e.signature=fb.mac;e.fb=fb;
-   return JSON.stringify(e);
-  }
   const k=await keys(auth);if(!k.sign)throw Error('当前角色缺少签名身份');
   e.data=base64(await cryptoAPI.subtle.encrypt({name:'AES-GCM',iv,additionalData:aad(e)},k.read,encoder.encode(text)));
   e.signature=base64(await cryptoAPI.subtle.sign({name:'ECDSA',hash:'SHA-256'},k.sign,signed(e)));
-  if(typeof window!=='undefined'){try{e.fb=fallbackSeal(e,text,auth);}catch(_){}}
-  return JSON.stringify(e);
+  const wire=JSON.stringify(e);
+  if(wire.length>MAX_WIRE)throw Error('同步信封过大，请减少或压缩头像后重试');
+  return wire;
  }
  async function open(topic,wire,auth,channel,packet={}){
   if(typeof wire!=='string'||wire.length>MAX_WIRE)throw Error('同步信封无效');
   let e;try{e=JSON.parse(wire);}catch(err){throw Error('同步信封无效');}
-  if(!e||![1,2].includes(e._jybSigned)||e.room!==channel||e.topic!==topic||!roles.includes(e.role)||typeof e.id!=='string'||e.id.length>80||!Number.isSafeInteger(e.time)||typeof e.retained!=='boolean')throw Error('拒绝未认证或跨频道同步消息');
+  if(!e||e._jybSigned!==1||e.room!==channel||e.topic!==topic||!roles.includes(e.role)||typeof e.id!=='string'||e.id.length>80||!Number.isSafeInteger(e.time)||typeof e.retained!=='boolean')throw Error('拒绝未认证或跨频道同步消息');
   const age=Date.now()-e.time;if(!e.retained&&(age>300000||age< -300000))throw Error('同步消息已过期，请检查系统时间');
   if(packet.retain&&!e.retained)throw Error('拒绝保留的操作命令');
-  let text;
-  if(e._jybSigned===2||(!cryptoAPI?.subtle&&e.fb)){
-   text=fallbackOpen(e,e.fb||{data:e.data,mac:e.signature},auth);
-  }else{
-   const k=await keys(auth),signature=unbase64(e.signature);
-   if(!await cryptoAPI.subtle.verify({name:'ECDSA',hash:'SHA-256'},k.verify[e.role],signature,signed(e)))throw Error('同步签名验证失败');
-   const iv=unbase64(e.iv);if(iv.length!==12)throw Error('同步加密参数无效');
-   const plain=await cryptoAPI.subtle.decrypt({name:'AES-GCM',iv,additionalData:aad(e)},k.read,unbase64(e.data));
-   text=decoder.decode(plain);
-  }
+  const k=await keys(auth),signature=unbase64(e.signature);
+  if(!await cryptoAPI.subtle.verify({name:'ECDSA',hash:'SHA-256'},k.verify[e.role],signature,signed(e)))throw Error('同步签名验证失败');
+  const iv=unbase64(e.iv);if(iv.length!==12)throw Error('同步加密参数无效');
+  const plain=await cryptoAPI.subtle.decrypt({name:'AES-GCM',iv,additionalData:aad(e)},k.read,unbase64(e.data));
+  const text=decoder.decode(plain);
   if(text.length>MAX_BODY)throw Error('同步消息过大');
   const body=JSON.parse(text);if(!allowed(e.role,topic,body,{retain:e.retained},channel))throw Error('签名身份无权执行此操作');
   return text;
@@ -148,7 +97,7 @@
     if(typeof opts==='function'){callback=opts;opts={};}opts=opts||{};const current=generation;
     outgoing=outgoing.then(async()=>{try{const wire=await seal(topic,payload,opts,auth,channel);if(ended||current!==generation||!transport.connected)throw Error('同步连接已改变，请重新提交');transport.publish(topic,wire,opts,callback);}catch(e){callback?.(e);}});return client;
    },end(...args){ended=true;generation++;transport.end(...args);return client;}};
-   transport.on('close',()=>generation++);
+   transport.on('close',()=>{generation++;seen.clear();});
    transport.on('message',(topic,payload,packet)=>{
     const current=generation;
     incoming=incoming.then(async()=>{if(ended||current!==generation)return;try{

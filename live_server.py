@@ -366,12 +366,23 @@ def resolve_room(url):
 class BoundedThreadingHTTPServer(ThreadingHTTPServer):
     request_queue_size = 128
     daemon_threads = True
+    # Windows Winsock SO_REUSEADDR allows silent port hijacking across processes;
+    # keep reuse disabled on Windows so single-instance / health checks stay accurate.
+    allow_reuse_address = os.name != 'nt'
 
     def __init__(self, *args, **kwargs):
         self._connection_budget = threading.BoundedSemaphore(MAX_ACTIVE_CONNECTIONS)
         self._active_lock = threading.Lock()
         self.active_connections = 0
         super().__init__(*args, **kwargs)
+
+    def server_bind(self):
+        if os.name == 'nt' and hasattr(socket, 'SO_EXCLUSIVEADDRUSE'):
+            try:
+                self.socket.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
+            except OSError:
+                pass
+        super().server_bind()
 
     def get_request(self):
         request, address = super().get_request()
@@ -409,6 +420,40 @@ class BoundedThreadingHTTPServer(ThreadingHTTPServer):
 
 
 class Handler(SimpleHTTPRequestHandler):
+    # Explicit MIME table shields Windows clients from polluted HKCR\.js registry
+    # entries (e.g. text/plain) that would be blocked by X-Content-Type-Options: nosniff.
+    extensions_map = {
+        **SimpleHTTPRequestHandler.extensions_map,
+        '': 'application/octet-stream',
+        '.html': 'text/html; charset=utf-8',
+        '.htm': 'text/html; charset=utf-8',
+        '.css': 'text/css; charset=utf-8',
+        '.js': 'text/javascript; charset=utf-8',
+        '.mjs': 'text/javascript; charset=utf-8',
+        '.cjs': 'text/javascript; charset=utf-8',
+        '.json': 'application/json; charset=utf-8',
+        '.txt': 'text/plain; charset=utf-8',
+        '.md': 'text/markdown; charset=utf-8',
+        '.svg': 'image/svg+xml',
+        '.png': 'image/png',
+        '.jpg': 'image/jpeg',
+        '.jpeg': 'image/jpeg',
+        '.gif': 'image/gif',
+        '.webp': 'image/webp',
+        '.ico': 'image/x-icon',
+        '.mp3': 'audio/mpeg',
+        '.wav': 'audio/wav',
+        '.ogg': 'audio/ogg',
+        '.m4a': 'audio/mp4',
+        '.mp4': 'video/mp4',
+        '.webm': 'video/webm',
+        '.m3u8': 'application/vnd.apple.mpegurl',
+        '.ts': 'video/mp2t',
+        '.woff': 'font/woff',
+        '.woff2': 'font/woff2',
+        '.wasm': 'application/wasm',
+    }
+
     def _interrupt_request(self):
         try:
             self.connection.shutdown(socket.SHUT_RDWR)
@@ -440,7 +485,7 @@ class Handler(SimpleHTTPRequestHandler):
             return False
         try:
             Path(self.translate_path(self.path)).resolve().relative_to(Path(self.directory).resolve())
-        except ValueError:
+        except (ValueError, OSError):
             return False
         return True
 
@@ -451,7 +496,12 @@ class Handler(SimpleHTTPRequestHandler):
             return None
         path = Path(self.translate_path(self.path))
         range_value = self.headers.get('Range', '')
-        if self.command != 'GET' or not range_value.startswith('bytes=') or not path.is_file():
+        try:
+            is_file = path.is_file()
+        except OSError:
+            self.send_error(403)
+            return None
+        if self.command != 'GET' or not range_value.startswith('bytes=') or not is_file:
             return super().send_head()
         try:
             file = path.open('rb')

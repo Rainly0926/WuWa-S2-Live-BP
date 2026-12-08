@@ -222,6 +222,8 @@
 
   let obsPlayers   = [];
   let rollingTimer = null;
+  let rollingGuard = null;
+  let lastState    = null;
   let knownDrawnLen = 0;
 
   function esc(s) {
@@ -235,6 +237,7 @@
 
   function clearRolling() {
     if (rollingTimer) { clearInterval(rollingTimer); rollingTimer = null; }
+    if (rollingGuard) { clearTimeout(rollingGuard); rollingGuard = null; }
     document.getElementById('matchPanel').classList.remove('drawing');
   }
 
@@ -259,6 +262,12 @@
               <div class="player"><div class="player-name">${r}</div></div>
             </div>`;
         }, 80);
+        // 兜底防丢包卡死：若 QoS0 result 事件丢失或控制端断线，3.5 秒后自动停止滚动并回落最新权威状态。
+        rollingGuard = setTimeout(() => {
+          clearRolling();
+          if (lastState) renderState(lastState);
+          else display.innerHTML = '<div class="waiting-text">等待抽签 ✦</div>';
+        }, 3500);
         break;
 
       case 'result':
@@ -278,10 +287,15 @@
   //  全量状态：刷新后恢复 & 历史记录
   // ─────────────────────────────────────────
   function renderState(state) {
+    lastState = state;
     const drawn    = state.drawn   || [];
     const complete = !!state.complete;
     if (state.players) obsPlayers = state.players;
 
+    // 收到新的 QoS1 权威抽签结果或重置时，立刻结束残留滚动动画并展示落地结果。
+    if (rollingTimer && (drawn.length !== knownDrawnLen || drawn.length === 0)) {
+      clearRolling();
+    }
     if (!rollingTimer) {
       const display = document.getElementById('matchDisplay');
       if (drawn.length > 0) {

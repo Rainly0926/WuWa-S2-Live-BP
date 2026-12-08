@@ -45,10 +45,10 @@
       let host='';try{host=new URL(url).hostname||'';}catch(_){return {kind:'webrtc',url:'',revision:0};}
       if(/(^|\.)(douyin|iesdouyin|kuaishou|huya|douyu)\.com$/i.test(host)) return {kind:'douyin',url,revision};
       if(/(^|\.)live\.bilibili\.com$/i.test(host)) return {kind:'room',url,revision};
-      if(/\.(mp4|webm|m3u8|flv)(\?|$)/i.test(url)) return {kind:'media',url,revision};
+      if(/\.(mp4|webm|m3u8)(\?|$)/i.test(url)) return {kind:'media',url,revision};
       return {kind:'webrtc',url:'',revision:0};
     }
-    if(/^(?:\.\/)?[\p{L}\p{N}_ .\/-]+\.(?:mp4|webm|m3u8|flv)$/iu.test(url)&&!url.startsWith('/')&&!url.includes('..')) return {kind:'media',url,revision};
+    if(/^(?:\.\/)?[\p{L}\p{N}_ .\/-]+\.(?:mp4|webm|m3u8)$/iu.test(url)&&!url.startsWith('/')&&!url.includes('..')) return {kind:'media',url,revision};
     return {kind:'webrtc',url:'',revision:0};
   }
   // 提前预填的直播间链接：独立保存，不随“来源类型”变化（采集上台后来源会切成选手投屏，链接仍在）。
@@ -551,7 +551,7 @@
       const kind=document.getElementById('source-kind-'+p).value,url=document.getElementById('source-url-'+p).value.trim(),feedback=document.getElementById('source-feedback-'+p);
       const config=window.BroadcastModel.sourceConfig({kind,url,revision:Date.now()});
       if(kind!=='webrtc'&&config.kind==='webrtc'){
-        const errText='链接不受支持或格式无效（仅支持抖音/快手/虎牙/斗鱼/B站直播间或 .m3u8/.mp4/.webm/.flv 直链），未应用。';
+        const errText='链接不受支持或格式无效（仅支持抖音/快手/虎牙/斗鱼/B站直播间或 .m3u8/.mp4/.webm 直链；暂不支持 .flv），未应用。';
         feedback.textContent=errText;showStageSourceError(p,errText);return;
       }
       e.currentTarget.disabled=true;const button=e.currentTarget;feedback.textContent=config.kind==='douyin'?'已识别直播间…':config.kind==='room'?'正在解析直播间…':'正在应用来源…';
@@ -588,7 +588,7 @@
     if(!/^https?:$/.test(u.protocol))return 'bad';
     if(/(^|\.)live\.bilibili\.com$/i.test(u.hostname)&&/^\/(?:blanc\/)?\d+\/?$/.test(u.pathname))return 'bilibili';
     if(/(^|\.)(douyin|iesdouyin|kuaishou|huya|douyu)\.com$/i.test(u.hostname))return 'douyin';
-    if(/\.(m3u8|mp4|webm|flv)$/i.test(u.pathname))return 'media';
+    if(/\.(m3u8|mp4|webm)$/i.test(u.pathname))return 'media';
     return 'unsupported';
   }
   function quickState(p,text,tone){const e=document.getElementById('quick-state-'+p);e.textContent=text;e.dataset.tone=tone||'';}
@@ -612,7 +612,7 @@
     if(kind==='bad'){quickSteps(p,false);quickState(p,'链接格式不对，请粘贴完整 http/https 链接','err');return;}
     if(kind==='unsupported'){
       quickSteps(p,false);
-      quickState(p,'不支持该网址（仅支持抖音/快手/虎牙/斗鱼/B站直播间，或 .m3u8/.mp4/.webm/.flv 直链）','err');
+      quickState(p,'不支持该网址（仅支持抖音/快手/虎牙/斗鱼/B站直播间，或 .m3u8/.mp4/.webm 直链）','err');
       msg('网址不受支持，未保存也未弹窗');
       return;
     }
@@ -1055,11 +1055,16 @@
     if(scene==='bp'){lastBP='';renderBP();}
   }
   function switchScene(scene){
-    desired=scene;if(current===null){show(scene);return;}if(current===scene){clearTimeout(timer);clearTimeout(swapTimer);document.getElementById('scene-cover').classList.remove('active');return;}
-    clearTimeout(timer);clearTimeout(swapTimer);const cover=document.getElementById('scene-cover');const sub=document.getElementById('cover-sub');if(sub)sub.textContent=({bp:'BAN & PICK · 阵容禁用挑选',versus:'PK · 阵容对阵',warmup:'WARM UP · 选手热身',predict:'SCORE PREDICTION · 比分预测',ready:'LIVE · 比赛实况',result:'MATCH RESULT · 本场比赛结果',schedule_today:'TODAY SCHEDULE · 今日赛程预告',schedule_future:'UPCOMING · 未来赛程预告',promotion:'PROMOTION · 选手晋级'})[desired]||'旧雨杯 · 鸣潮竞速赛';cover.classList.remove('active');void cover.offsetWidth;cover.classList.add('active');
+    if(current===null){desired=scene;show(scene);return;}
+    // 正在向同一目标场景播放门闸转场期间，避免 PUBACK 或比分更新重播或半途硬切掉门闸。
+    if(scene===desired&&(timer||swapTimer))return;
+    desired=scene;
+    if(current===scene){clearTimeout(timer);clearTimeout(swapTimer);timer=null;swapTimer=null;document.getElementById('scene-cover').classList.remove('active');return;}
+    clearTimeout(timer);clearTimeout(swapTimer);timer=null;swapTimer=null;
+    const cover=document.getElementById('scene-cover');const sub=document.getElementById('cover-sub');if(sub)sub.textContent=({bp:'BAN & PICK · 阵容禁用挑选',versus:'PK · 阵容对阵',warmup:'WARM UP · 选手热身',predict:'SCORE PREDICTION · 比分预测',ready:'LIVE · 比赛实况',result:'MATCH RESULT · 本场比赛结果',schedule_today:'TODAY SCHEDULE · 今日赛程预告',schedule_future:'UPCOMING · 未来赛程预告',promotion:'PROMOTION · 选手晋级'})[desired]||'旧雨杯 · 鸣潮竞速赛';cover.classList.remove('active');void cover.offsetWidth;cover.classList.add('active');
     const reduced=matchMedia('(prefers-reduced-motion: reduce)').matches;
-    swapTimer=setTimeout(()=>{show(desired);window.JiuyuSFX?.play?.('transition');},reduced?0:750);
-    timer=setTimeout(()=>cover.classList.remove('active'),reduced?0:1650);
+    swapTimer=setTimeout(()=>{swapTimer=null;show(desired);window.JiuyuSFX?.play?.('transition');},reduced?0:750);
+    timer=setTimeout(()=>{timer=null;cover.classList.remove('active');},reduced?0:1650);
   }
   function avatar(p,s){
     const value=s['p'+p+'avatar'];
@@ -1240,6 +1245,10 @@
           const pvPhase=(pv.phase==='ban'||pv.phase==='pick')?pv.phase:(turnInfo.phase||'pick');
           if(pk){reveal.preview(pk,(pvPhase==='ban'?'ban-p':'pick-p')+pv.player,window.JiuyuCharacterMedia);return;}
         }
+        // 直连预览 2.5 秒保护：防止本机模式或导播回写前状态刷新清掉选手刚点出的角色预览。
+        if(directPreviewGuard&&directPreviewGuard.step===(s.step||0)&&Date.now()-directPreviewGuard.at<2500){
+          return;
+        }
         reveal.clearPreview?.();
         const latest=window.BPArena.latestPick(s);const known=latest&&window.getCharInfo?.(latest.char);
         reveal.restore(known||null,latest?.type,window.JiuyuCharacterMedia);
@@ -1272,10 +1281,26 @@
       const totalLabel=document.createElement('small');totalLabel.textContent='总分';const totalValue=document.createElement('strong');totalValue.textContent=window.BroadcastModel.formatScore(totalScore);totalItem.append(totalLabel,totalValue);strip.append(totalItem);
     }
   }
-  try{localStorage.setItem('jiuyu_broadcast_audio_unlocked','0');}catch(_){}
-  let bpBus=null;
+  let bpBus=null, directPreviewGuard=null;
+  function canWriteBpCache(incoming){
+    try{
+      const k=window.BP_STATE_KEY||'wuwa_bp_state';
+      const cur=JSON.parse(localStorage.getItem(k)||'null');
+      if(!cur||typeof cur!=='object')return true;
+      const a=cur._authority,b=incoming?._authority;
+      if(a&&b&&Number.isSafeInteger(a.term)&&Number.isSafeInteger(b.term)){
+        if(b.term<a.term)return false;
+        if(b.term===a.term&&b.owner===a.owner&&(incoming._revision||0)<(cur._revision||0))return false;
+        if(cur._bpLocalPending===true&&b.term===a.term&&(incoming._revision||0)<=(cur._revision||0))return false;
+      }else if(Number.isInteger(cur.epoch)&&Number.isInteger(incoming?.epoch)&&incoming.epoch<cur.epoch){
+        return false;
+      }
+      return true;
+    }catch(_){return true;}
+  }
   try{if(typeof BroadcastChannel==='function'){bpBus=new BroadcastChannel('jiuyu_bp_bus::'+(window.BP_STATE_KEY||'wuwa_bp_state'));bpBus.onmessage=ev=>{
     if(ev?.data?.type==='jiuyu-bp-state'&&ev.data.state&&typeof ev.data.state==='object'){
+      if(!canWriteBpCache(ev.data.state))return;
       try{const k=window.BP_STATE_KEY||'wuwa_bp_state',raw=JSON.stringify(ev.data.state);if(localStorage.getItem(k)!==raw)localStorage.setItem(k,raw);}catch(_){}
       renderBP();
     }
@@ -1469,9 +1494,27 @@
   }
   window.BroadcastSession.subscribe(s=>{state=s;reveal.syncVolume();renderPredict(s);renderWarmupLineups();renderCastersAndScenes(s,lastBPObj);document.body.classList.toggle('warmup-cutout',s.scene==='warmup'&&s.warmupCutout===true);switchScene(s.scene);for(const p of [1,2])avatar(p,s);renderSource(s);renderWaitingClock();});
   renderBP();addEventListener('storage',e=>{if(e.key===(window.BP_STATE_KEY||'wuwa_bp_state'))renderBP();});setInterval(renderBP,500);
-  function unlockBP(){try{localStorage.setItem('jiuyu_broadcast_audio_unlocked','1');}catch(_){}bp.contentWindow?.postMessage({type:'jiuyu-audio-unlock'},TARGET);}
-  addEventListener('jiuyu-audio-unlock',()=>{unlockBP();reveal.unlock().catch(()=>{});});
-  addEventListener('click',()=>reveal.unlock().catch(()=>{}),{once:true});addEventListener('click',unlockBP,{once:true});
+  function unlockBP(){bp.contentWindow?.postMessage({type:'jiuyu-audio-unlock'},TARGET);}
+  async function unlockAllAudio(){
+    unlockBP();
+    try{
+      const ok=await reveal.unlock();
+      if(ok){const tip=document.getElementById('voice-unlock-tip');if(tip)tip.hidden=true;}
+    }catch(_){}
+  }
+  addEventListener('jiuyu-audio-unlock',unlockAllAudio);
+  addEventListener('click',unlockAllAudio);
+  addEventListener('jiuyu-voice-blocked',()=>{
+    let tip=document.getElementById('voice-unlock-tip');
+    if(!tip&&document.body){
+      tip=document.createElement('button');tip.id='voice-unlock-tip';tip.type='button';
+      tip.textContent='🔊 点一下画面开启角色语音';
+      tip.style.cssText='position:fixed;left:50%;bottom:74px;transform:translateX(-50%);z-index:99998;padding:8px 20px;border-radius:999px;border:1px solid #fff0bc;background:#ffe08a;color:#142032;font-weight:800;font-size:14px;box-shadow:0 4px 18px #0007;cursor:pointer';
+      tip.onclick=unlockAllAudio;
+      document.body.appendChild(tip);
+    }
+    if(tip)tip.hidden=false;
+  });
   addEventListener('message',e=>{
     if(!originOK(e.origin)||e.source!==bp.contentWindow)return;
     if(e.data?.type==='jiuyu-bp-conflict'){
@@ -1495,13 +1538,16 @@
     }
     if(e.data?.type==='jiuyu-bp-preview'){
       if(current!=='bp'||bpConflictActive)return;
-      if(e.data.clear){reveal.clearPreview();return;}
+      if(e.data.clear){directPreviewGuard=null;reveal.clearPreview();return;}
       const pk=window.getCharInfo?.(e.data.name);if(!pk)return;
       const prefix=e.data.phase==='ban'?'ban-p':'pick-p';
+      const curStep=Number.isInteger(e.data.step)?e.data.step:(lastBPObj?.step||0);
+      directPreviewGuard={step:curStep,name:e.data.name,at:Date.now()};
       reveal.preview(pk,prefix+(e.data.player===1?1:2),window.JiuyuCharacterMedia);return;
     }
     if(e.data?.type!=='jiuyu-bp-lock'||current!=='bp'||bpConflictActive)return;
     if(!['ban','pick-p1','pick-p2'].includes(e.data.kind))return;
+    directPreviewGuard=null;
     const known=window.getCharInfo?.(e.data.name);if(!known)return;
     reveal.show(known,e.data.kind,window.JiuyuCharacterMedia);
     showLockToast(known,e.data.kind);
@@ -1563,10 +1609,10 @@
             if(peer.signalingState!=='have-local-offer')return;
             await peer.setRemoteDescription({type:'answer',sdp:data.sdp});
             if(peer!==pc||expected!==epoch)return;
-            for(const candidate of candidates){await peer.addIceCandidate(candidate);if(peer!==pc||expected!==epoch)return;}
+            for(const candidate of candidates){try{await peer.addIceCandidate(candidate);}catch(_){}if(peer!==pc||expected!==epoch)return;}
             candidates=[];options.onAnswer?.(peer);
           }else if(data.type==='ice'&&data.candidate){
-            if(peer.remoteDescription)await peer.addIceCandidate(data.candidate);
+            if(peer.remoteDescription){try{await peer.addIceCandidate(data.candidate);}catch(_){}}
             else if(candidates.length<256)candidates.push(data.candidate);
           }else if(data.type==='stop')options.onStop?.();
         });
@@ -1596,7 +1642,7 @@
             if(pc&&(!id||id===sessionId)){retire(sessionId);close();sessionId='';options.onStop?.();}return;
           }
           if(data.type==='ice'&&data.candidate){
-            if(pc&&id===sessionId&&pc.remoteDescription)await pc.addIceCandidate(data.candidate);
+            if(pc&&id===sessionId&&pc.remoteDescription){try{await pc.addIceCandidate(data.candidate);}catch(_){}}
             else queue(id,data.candidate);
             return;
           }
@@ -1610,7 +1656,7 @@
           options.onConnecting?.();
           try{
             await peer.setRemoteDescription({type:'offer',sdp:data.sdp});if(!current())return;
-            for(const candidate of pending.get(id)||[]){await peer.addIceCandidate(candidate);if(!current())return;}pending.delete(id);
+            for(const candidate of pending.get(id)||[]){try{await peer.addIceCandidate(candidate);}catch(_){}if(!current())return;}pending.delete(id);
             const answer=await peer.createAnswer();if(!current())return;
             await peer.setLocalDescription(answer);if(!current())return;
             send({type:'answer',sessionId:id,sdp:peer.localDescription.sdp});
@@ -1653,12 +1699,26 @@
     onTrack:e=>{
       if(!isProjection(p))return;
       const video=document.getElementById('feed-video-'+p);
-      video.srcObject=e.streams[0]||new MediaStream([e.track]);video.style.display='block';document.getElementById('feed-placeholder-'+p).hidden=true;
-      video.play().catch(e=>{if(e&&e.name==='NotAllowedError'&&!video.muted&&window.JiuyuSoundLock)window.JiuyuSoundLock.blocked(video);else status(p,'点击页面以播放画面');});
+      let stream=e.streams&&e.streams[0];
+      if(!stream){
+        stream=video.srcObject instanceof MediaStream?video.srcObject:new MediaStream();
+        if(e.track&&!stream.getTracks().includes(e.track))stream.addTrack(e.track);
+      }
+      if(video.srcObject!==stream)video.srcObject=stream;
+      video.style.display='block';document.getElementById('feed-placeholder-'+p).hidden=true;
+      video.play().catch(err=>{
+        if(err&&err.name==='AbortError')return;
+        if(err&&err.name==='NotAllowedError'&&!video.muted&&window.JiuyuSoundLock)window.JiuyuSoundLock.blocked(video);
+        else status(p,'点击页面以播放画面');
+      });
     },
     onState:state=>{
       if(!isProjection(p))return;
-      if(state==='connected')status(p,'画面已接入');
+      if(state==='connected'){
+        status(p,'画面已接入');
+        const video=document.getElementById('feed-video-'+p);
+        if(video&&video.srcObject){video.style.display='block';document.getElementById('feed-placeholder-'+p).hidden=true;video.play().catch(()=>{});}
+      }
       else if(['failed','disconnected'].includes(state)){status(p,'画面断开，请选手重新投屏');document.getElementById('feed-placeholder-'+p).hidden=false;}
     },
     onStop:()=>{clearVideo(p);status(p,'等待选手投屏');}
@@ -1681,12 +1741,13 @@
 // live-media.js
 (function(){
   if(!document.getElementById('stage'))return;
-  const configs={},controllers={},players={},stableTimers={},versions={1:0,2:0};
+  const configs={},controllers={},players={},stableTimers={},retryTimers={},versions={1:0,2:0};
   function status(p,text,error=false){const el=document.getElementById('feed-status-'+p);el.textContent=text;el.classList.toggle('source-error',error);}
   function placeholder(p,hidden){document.getElementById('feed-placeholder-'+p).hidden=hidden;}
   async function start(p,config,budget={retryCount:0}){
     const version=++versions[p],video=document.getElementById('feed-video-'+p);
     clearTimeout(stableTimers[p]);delete stableTimers[p];
+    clearTimeout(retryTimers[p]);delete retryTimers[p];
     controllers[p]?.abort();controllers[p]=new AbortController();players[p]?.destroy();delete players[p];
     video.pause();video.srcObject=null;video.removeAttribute('src');video.load();video.style.display='none';placeholder(p,false);
     if(config.kind==='webrtc'){
@@ -1735,7 +1796,7 @@
         // Native HLS does not expose HTTP status; retry source resolution with
         // the same bounded budget when its proxied playlist becomes unusable.
         if(isHLS&&(config.kind==='room'||!isLocal)&&renewSource())return;
-        placeholder(p,false);status(p,'视频播放失败，请检查来源后重新应用',true);
+        video.style.display='none';placeholder(p,false);status(p,'视频播放失败，请检查来源后重新应用',true);
       };
       if(isHLS&&window.Hls?.isSupported()){
         const hls=new Hls({lowLatencyMode:true,backBufferLength:20,maxBufferLength:15});players[p]=hls;
@@ -1745,7 +1806,7 @@
           if(expired){
             clearTimeout(stableTimers[p]);
             if(renewSource())return;
-            status(p,'直播流已断开，请重新应用来源',true);placeholder(p,false);hls.destroy();return;
+            video.style.display='none';status(p,'直播流已断开，请重新应用来源',true);placeholder(p,false);hls.destroy();delete players[p];return;
           }
           if(data.fatal){
             clearTimeout(stableTimers[p]);
@@ -1762,7 +1823,7 @@
                 return;
               }
             }
-            status(p,'直播流已断开，请重新应用来源',true);placeholder(p,false);hls.destroy();
+            video.style.display='none';status(p,'直播流已断开，请重新应用来源',true);placeholder(p,false);hls.destroy();delete players[p];
           }
         });
         hls.loadSource(url);hls.attachMedia(video);hls.on(Hls.Events.MANIFEST_PARSED,()=>{if(version===versions[p])play();});
@@ -1796,13 +1857,19 @@
     if(!c){c=doc.createElement('canvas');c.className='feed-backdrop';c.width=64;c.height=36;c.setAttribute('aria-hidden','true');screen.insertBefore(c,screen.firstChild);}
     return c;
   }
+  function clearBackdrop(screen){
+    if(screen.dataset.fit)delete screen.dataset.fit;
+    const c=screen.querySelector(':scope>canvas.feed-backdrop');
+    if(c){try{c.getContext('2d').clearRect(0,0,c.width,c.height);}catch(_){}}
+  }
   function fit(p){
     const video=doc.getElementById('feed-video-'+p);if(!video||!video.parentElement)return;
     const screen=video.parentElement,vw=video.videoWidth,vh=video.videoHeight,bw=screen.clientWidth,bh=screen.clientHeight;
-    if(video.style.display==='none'||!vw||!vh||!bw||!bh)return;      // 没画面或面板被隐藏时保持原状
+    if(video.style.display==='none'||!vw||!vh){clearBackdrop(screen);return;}
+    if(!bw||!bh)return;      // 面板暂时不可见时保留 fit，待切回后按真实尺寸重算
     const was=screen.dataset.fit==='contain',contain=shouldContain(vw,vh,bw,bh,was);
     if(contain){backdrop(screen);if(!was)screen.dataset.fit='contain';}
-    else if(was)delete screen.dataset.fit;
+    else if(was)clearBackdrop(screen);
   }
   function paint(){
     for(const p of [1,2]){

@@ -611,7 +611,7 @@ function bpResolveChoice(mode){
     if(!saveState(true,next))return false;
     localStorage.removeItem(key+'__conflict_snapshot');localStorage.removeItem(CONFLICT_ID_KEY);localStorage.removeItem(CONFLICT_STEP_KEY);
     bpConflict=false;bpConflictId=null;bpConflictStep=null;bpReady=!BP_REMOTE_ENABLED||!!mqttClient?.connected;
-    publishPendingState();renderAll();
+    if(!bpAuthoritySession)publishPendingState();renderAll();
     if(localStorage.getItem(PENDING_SYNC_KEY)==='1')bpStatus('● 裁决已保存，正在同步至节目端...');
     else bpStatus('● '+(mode==='remote'?'已采纳远端':isAuto?'已维持自动禁用':'已维持本机')+(settledChar?'「'+settledChar+'」':'')+' · '+window.SYNC_CHANNEL);
     return true;
@@ -672,7 +672,7 @@ function publishPendingState(done = () => {}){
         if(t){const on=!!flags.owned&&!flags.frozen;t.disabled=on;t.textContent=on?'● 已是主导播（无需点击）':'成为 / 接管主导播';}
         const b=document.getElementById('bp-ownership-banner'),bt=document.getElementById('bp-ownership-text'),bb=document.getElementById('bp-ownership-btn');
         if(b){
-          const show=BP_REMOTE_ENABLED&&!bpConflict&&!flags.owned&&!flags.frozen&&(flags.ready||flags.connected===false);
+          const show=BP_REMOTE_ENABLED&&!flags.owned&&(flags.ready||flags.connected===false||flags.frozen||bpConflict);
           b.hidden=!show;
           if(show&&bt&&bb){
             const lost=!flags.connected;
@@ -824,8 +824,8 @@ let lastNotCommitted=0,bpLastFlags={ready:false,owned:false,frozen:false,connect
 function notifyNotCommitted(){
   const now=Date.now();if(now-lastNotCommitted<4000)return;lastNotCommitted=now;
   if(bpAuthoritySession){
+    if(!bpLastFlags.owned&&(bpLastFlags.ready||bpLastFlags.frozen||bpConflict)){showToast('当前为只读模式：请先点击顶部「成为 / 接管主导播」后再操作或裁决');return;}
     if(bpConflict||bpLastFlags.frozen){showToast('BP 状态冲突已冻结，请先点击顶部仲裁按钮裁决');return;}
-    if(bpLastFlags.ready&&!bpLastFlags.owned){showToast('当前为只读模式：请先点击顶部「成为 / 接管主导播」后再操作');return;}
   }
   showToast('同步尚未就绪，或已被其他主导播接管：本次操作未提交，请稍候再试');
 }
@@ -838,7 +838,6 @@ function saveState(isArbitration=false,candidate=S){
   if(bpAuthoritySession){
     const ok=isArbitration?bpAuthoritySession.resolve(candidate):bpAuthoritySession.commit(candidate);
     if(!ok)notifyNotCommitted();
-    else postBpBusState(candidate);
     return ok;
   }
   const out=JSON.parse(JSON.stringify(candidate));delete out.selected;
@@ -977,7 +976,7 @@ function banTimeoutStatus(message){
   if(node && node.textContent!==message)node.textContent=message;
   // 自动禁用执行失败时，选手端会一直停在“请等待后台自动随机禁用”，所以在导播页顶部给出醒目提示。
   // 页面刚加载、尚未完成同步核对的几秒内出现的失败不算（避免误报）；持续失败 3 秒以上才显示横幅。
-  const failedNow=/无法执行|写入失败/.test(message||'');
+  const failedNow=/无法执行|写入失败|保存失败/.test(message||'');
   if(failedNow){if(!banFailSince)banFailSince=Date.now();}else banFailSince=0;
   const failed=failedNow&&Date.now()-banFailSince>=3000;
   let bar=document.getElementById('ban-timeout-alert');
@@ -1052,6 +1051,7 @@ function undoStep(){
     }
   }
   next.bpTimeline=tl;
+  if(next.arbitrations&&Object.prototype.hasOwnProperty.call(next.arbitrations,prevStep))delete next.arbitrations[prevStep];
   next.step=prevStep;next.done=false;next.selected=null;delete next.preview;next.timerStart=Date.now();
   S.selected=null;stopControlVoice();
   if(!saveState(false,next))return false;
@@ -1212,10 +1212,11 @@ function renderAll(){
   document.getElementById('btn-mode-decider2').classList.toggle('m-active', S.mode === 'decider_p2first');
   document.querySelectorAll('.dur-btn').forEach(b=>b.classList.toggle('t-active', parseInt(b.getAttribute('data-dur')) === (typeof S.timerDuration==='number'?S.timerDuration:60)));
   document.getElementById('mode-badge').textContent = isDeciderMode(S.mode) ? '决胜局 BP · '+(S.mode==='decider_p1first'?'先办先选':'先办后选') : S.mode === 'pick_only' ? '24进16 · 仅选角色' : '16强 · BAN/PICK';
-  document.getElementById('p1-name-in').value = S.p1name || '玩家一';
-  document.getElementById('p2-name-in').value = S.p2name || '玩家二';
-  document.getElementById('p1-sub-in').value = S.p1sub || '旧雨杯参赛选手';
-  document.getElementById('p2-sub-in').value = S.p2sub || '旧雨杯参赛选手';
+  const setInputVal=(id,val)=>{const el=document.getElementById(id);if(el&&document.activeElement!==el)el.value=val;};
+  setInputVal('p1-name-in', S.p1name || '玩家一');
+  setInputVal('p2-name-in', S.p2name || '玩家二');
+  setInputVal('p1-sub-in', typeof S.p1sub==='string'?S.p1sub:'旧雨杯参赛选手');
+  setInputVal('p2-sub-in', typeof S.p2sub==='string'?S.p2sub:'旧雨杯参赛选手');
   renderScores();
   const undoBtn = document.getElementById('undo-btn');
   if(undoBtn) undoBtn.disabled = !(Number.isInteger(S.step) && S.step > 0);

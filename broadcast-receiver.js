@@ -22,12 +22,26 @@
     onTrack:e=>{
       if(!isProjection(p))return;
       const video=document.getElementById('feed-video-'+p);
-      video.srcObject=e.streams[0]||new MediaStream([e.track]);video.style.display='block';document.getElementById('feed-placeholder-'+p).hidden=true;
-      video.play().catch(e=>{if(e&&e.name==='NotAllowedError'&&!video.muted&&window.JiuyuSoundLock)window.JiuyuSoundLock.blocked(video);else status(p,'点击页面以播放画面');});
+      let stream=e.streams&&e.streams[0];
+      if(!stream){
+        stream=video.srcObject instanceof MediaStream?video.srcObject:new MediaStream();
+        if(e.track&&!stream.getTracks().includes(e.track))stream.addTrack(e.track);
+      }
+      if(video.srcObject!==stream)video.srcObject=stream;
+      video.style.display='block';document.getElementById('feed-placeholder-'+p).hidden=true;
+      video.play().catch(err=>{
+        if(err&&err.name==='AbortError')return;
+        if(err&&err.name==='NotAllowedError'&&!video.muted&&window.JiuyuSoundLock)window.JiuyuSoundLock.blocked(video);
+        else status(p,'点击页面以播放画面');
+      });
     },
     onState:state=>{
       if(!isProjection(p))return;
-      if(state==='connected')status(p,'画面已接入');
+      if(state==='connected'){
+        status(p,'画面已接入');
+        const video=document.getElementById('feed-video-'+p);
+        if(video&&video.srcObject){video.style.display='block';document.getElementById('feed-placeholder-'+p).hidden=true;video.play().catch(()=>{});}
+      }
       else if(['failed','disconnected'].includes(state)){status(p,'画面断开，请选手重新投屏');document.getElementById('feed-placeholder-'+p).hidden=false;}
     },
     onStop:()=>{clearVideo(p);status(p,'等待选手投屏');}

@@ -450,8 +450,9 @@ function syncFromBP(){
 
 function renderVote(){
   const total=V.p1+V.p2;
-  const p1pct=total>0?Math.round((V.p1/total)*100):50;
-  const p2pct=total>0?Math.round((V.p2/total)*100):50;
+  const p1pct=total>0?Math.round((V.p1/total)*100):0;
+  const p2pct=total>0?Math.round((V.p2/total)*100):0;
+  const u1=total>0?p1pct:50, u2=total>0?p2pct:50;
 
   document.getElementById('v-p1-name').textContent=V.p1name;
   document.getElementById('v-p2-name').textContent=V.p2name;
@@ -468,31 +469,34 @@ function renderVote(){
   document.getElementById('p2-bar-label').textContent=p2pct+'%';
   document.getElementById('p1-bar-fill').style.width=p1pct+'%';
   document.getElementById('p2-bar-fill').style.width=p2pct+'%';
-  document.getElementById('unified-p1').style.width=p1pct+'%';
-  document.getElementById('unified-p2').style.width=p2pct+'%';
+  document.getElementById('unified-p1').style.width=u1+'%';
+  document.getElementById('unified-p2').style.width=u2+'%';
 
   document.getElementById('cp1-num').textContent=V.p1;
   document.getElementById('cp2-num').textContent=V.p2;
 }
 
-// Toggle control panel with C key
+// Toggle control panel with C key (ignored while typing in form fields)
 let ctrlVisible=true;
 document.addEventListener('keydown',e=>{
+  const tag=e.target&&e.target.tagName;
+  if(tag==='INPUT'||tag==='TEXTAREA'||tag==='SELECT'||e.target?.isContentEditable)return;
   if(e.key==='c'||e.key==='C'){
     ctrlVisible=!ctrlVisible;
     document.getElementById('ctrl-panel').classList.toggle('hidden',!ctrlVisible);
   }
-  // Keyboard shortcuts: 1 / 2 to quick add vote
-  if(e.key==='1'&&e.shiftKey){addVote(1,1);}
-  if(e.key==='2'&&e.shiftKey){addVote(2,1);}
+  // Keyboard shortcuts: Shift+1 / Shift+2 to quick add vote (use e.code since Shift+1 produces '!')
+  if((e.code==='Digit1'||e.key==='!')&&e.shiftKey){addVote(1,1);}
+  if((e.code==='Digit2'||e.key==='@')&&e.shiftKey){addVote(2,1);}
 });
 
 // Init from localStorage
 try{
-  const saved=JSON.parse(localStorage.getItem(VOTE_STATE_KEY)||localStorage.getItem('wuwa_vote')||'null');
+  const saved=JSON.parse(localStorage.getItem(VOTE_STATE_KEY)||(!window.SYNC_STORAGE_SCOPE?localStorage.getItem('wuwa_vote'):null)||'null');
   if(saved){V=saved;}
 }catch(e){}
 syncFromBP();
+if(V.open===false)closeVote();else openVote();
 renderVote();
 </script>
 </body>

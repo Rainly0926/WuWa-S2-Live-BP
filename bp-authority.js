@@ -11,7 +11,7 @@
  function directorClientId(channel){let h=2166136261;for(let i=0;i<channel.length;i++)h=Math.imul(h^channel.charCodeAt(i),16777619);return 'jyb_director_'+(h>>>0).toString(16);}
  function create(o){
   const owner='director_'+Date.now().toString(36)+'_'+Math.random().toString(36).slice(2),role=o.role,isDirector=role==='director'&&!o.asPlayer,channel=o.channel,storage=o.storage,key=o.key;
-  let state=clean(o.initial),pending=false,arbitrationPending=false,frozenStep=null,frozenReason=null,pendingCommand=null,client=null,ready=false,owned=false,frozen=false,probe=null,lastRemote=null,claimTerm=0,reconnectTimer=null,currentPlayer=o.player||(role==='b'?2:1);
+  let state=clean(o.initial),pending=false,arbitrationPending=false,frozenStep=null,frozenReason=null,pendingCommand=null,client=null,ready=false,owned=false,wantOwner=false,frozen=false,probe=null,lastRemote=null,claimTerm=0,reconnectTimer=null,currentPlayer=o.player||(role==='b'?2:1);
   function commandKeyFor(player){return key+'__command_'+(isDirector?'director':o.asPlayer&&role==='director'?'p'+(player||currentPlayer):(o.player||role));}
   function loadPendingCommand(){try{return JSON.parse(storage.getItem(commandKeyFor(currentPlayer))||'null');}catch(e){frozen=true;frozenReason='conflict';return null;}}
   try{const saved=JSON.parse(storage.getItem(key)||'null');if(saved&&valid(saved)){state=clean(hasAuthority(saved)?saved:{...o.initial,...saved});pending=saved._bpLocalPending===true;arbitrationPending=pending&&saved._bpLocalArbitration===true;}}
@@ -166,21 +166,36 @@
   }
   function clearReconnect(){if(reconnectTimer&&typeof clearTimeout==='function'){clearTimeout(reconnectTimer);reconnectTimer=null;}}
   function scheduleWatchReconnect(){
-   if(isDirector||reconnectTimer||typeof setTimeout!=='function')return;
-   reconnectTimer=setTimeout(()=>{reconnectTimer=null;if(!client)connect(false);},3000);
+   if(wantOwner||reconnectTimer||typeof setTimeout!=='function')return;
+   reconnectTimer=setTimeout(()=>{reconnectTimer=null;if(!client&&!wantOwner)connect(false);},3000);
+  }
+  function dropAndRetry(transport,message){
+   if(client!==transport)return;
+   ready=false;probe=null;
+   status(message);
+   if(!wantOwner){
+    client=null;o.onClient?.(null);try{transport.end?.(true);}catch(_){}
+    scheduleWatchReconnect();
+   }
   }
   function connect(asOwner=false){
    clearReconnect();
+   wantOwner=!!asOwner;
    const old=client;client=null;old?.end?.(true);ready=false;owned=false;lastRemote=null;
    let transport;
    try{transport=o.mqtt.connect(o.broker,{clientId:asOwner?directorClientId(channel):'jyb_bp_watch_'+Math.random().toString(36).slice(2),reconnectPeriod:0,clean:true,resubscribe:false,keepalive:20});}
-   catch(e){status(asOwner?'● 同步连接失败，请检查网络后恢复主导播':'● 同步连接失败，正在重试');if(!asOwner&&!isDirector)scheduleWatchReconnect();return;}
+   catch(e){status(asOwner?'● 同步连接失败，请检查网络后恢复主导播':'● 同步连接失败，正在重试');if(!asOwner)scheduleWatchReconnect();return;}
    client=transport;o.onClient?.(client);
    transport.on('connect',()=>{
     if(client!==transport)return;
     ready=false;probe=owner+'_'+Math.random().toString(36).slice(2);status('● 正在核对远端 BP 状态');
     const topics=asOwner?[channel,channel+'_bp_cmd_p1',channel+'_bp_cmd_p2',channel+'_bp_preview_p1',channel+'_bp_preview_p2']:[channel];
-    transport.subscribe(topics,{qos:1},error=>{if(error||client!==transport){status('● 同步订阅失败');return;}transport.publish(channel,JSON.stringify({_bpSyncProbe:probe}),{qos:1,retain:false},e=>{if(e&&client===transport){ready=false;status('● 同步核对失败，请重新连接');}});});
+    transport.subscribe(topics,{qos:1},error=>{
+     if(error||client!==transport){dropAndRetry(transport,asOwner?'● 同步订阅失败，请重新连接':'● 同步订阅失败，正在重连');return;}
+     transport.publish(channel,JSON.stringify({_bpSyncProbe:probe}),{qos:1,retain:false},e=>{
+      if(e&&client===transport){dropAndRetry(transport,asOwner?'● 同步核对失败，请重新连接':'● 同步核对失败，正在重连');}
+     });
+    });
    });
    transport.on('message',(topic,message,packet)=>{
     if(transport!==client||message.length>200000)return;let incoming;try{incoming=JSON.parse(message.toString());}catch(e){return;}
@@ -215,7 +230,7 @@
    transport.on('error',()=>{
     if(client===transport){
      ready=false;status('● 同步暂不可用，请检查网络');
-     if(!asOwner&&!isDirector){
+     if(!asOwner){
       client=null;o.onClient?.(null);try{transport.end?.(true);}catch(_){}
       scheduleWatchReconnect();
      }
@@ -236,21 +251,22 @@
    return true;
   }
   let hiddenSince=0;
-  if(!isDirector&&typeof document!=='undefined'&&typeof document.addEventListener==='function'){
+  if(typeof document!=='undefined'&&typeof document.addEventListener==='function'){
    document.addEventListener('visibilitychange',()=>{
     if(document.hidden){hiddenSince=Date.now();return;}
+    if(wantOwner)return;
     const awayMs=hiddenSince?Date.now()-hiddenSince:0;hiddenSince=0;
     if(!client||!client.connected||!ready){clearReconnect();connect(false);}
     else if(awayMs>=10000){try{client.subscribe(channel,{qos:1});}catch(_){connect(false);}}
    });
   }
-  if(!isDirector&&typeof window!=='undefined'&&typeof window.addEventListener==='function'){
-   window.addEventListener('online',()=>{if(!client||!client.connected){clearReconnect();connect(false);}});
+  if(typeof window!=='undefined'&&typeof window.addEventListener==='function'){
+   window.addEventListener('online',()=>{if(!wantOwner&&(!client||!client.connected)){clearReconnect();connect(false);}});
   }
   connect(false);
   return {
    commit,submit,preview,send,get:()=>copy(state),
-   setPlayer(p){if(p===1||p===2){currentPlayer=p;pendingCommand=loadPendingCommand();}},
+   setPlayer(p){if(p===1||p===2){currentPlayer=p;pendingCommand=loadPendingCommand();settleCommand();status(ready&&client?.connected?(hasAuthority(state)?'● 已连接主导播 · '+channel:'● 等待主导播占用并发布状态'):'● 同步未就绪');}},
    canEdit:()=>isDirector?(owned&&ready&&!frozen&&!(arbitrationPending&&pending)&&!!client?.connected):(ready&&!frozen&&hasAuthority(state)&&!!client?.connected),
    canAutoBan:()=>isDirector&&owned&&ready&&!frozen&&!(arbitrationPending&&pending)&&!!client?.connected,
    takeControl(){if(!isDirector)return false;connect(true);return true;},
@@ -260,7 +276,7 @@
     try{storage.setItem(key,JSON.stringify({...next,_bpLocalPending:false,_bpLocalArbitration:false}));}
     catch(e){status('● 保存失败：本地存储不可用，操作未提交');return false;}
     state=next;pending=false;arbitrationPending=false;frozen=false;frozenReason=null;frozenStep=null;lastRemote=next;
-    emit();
+    emit();settleCommand();
     status(ready&&client?.connected?(hasAuthority(state)?'● 已连接主导播 · '+channel:'● 等待主导播占用并发布状态'):'● 同步已断开 · 正在重连');
     return true;
    },

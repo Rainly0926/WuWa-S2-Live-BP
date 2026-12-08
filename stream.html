@@ -289,6 +289,7 @@ const QUALITY={
 let myPlayer=null;
 let mqttClient=null;
 let localStream=null;
+let croppedTrack=null;
 let isStreaming=false;
 let qualityKey='high';
 let obsConnected=false;
@@ -307,7 +308,15 @@ const signalSender=window.StreamSignaling.createSender({
     toast('导播端已接收画面！');
   },
   onState:state=>{
-    if(state==='disconnected'||state==='failed'){
+    if(state==='connected'){
+      obsConnected=true;
+      document.getElementById('info-obs').textContent='已连接';
+      document.getElementById('info-obs').className='info-val ok';
+      setStatus('streaming','● 投屏中');
+      document.getElementById('info-state').textContent='投屏中';
+      document.getElementById('info-state').className='info-val ok';
+      document.getElementById('live-badge').classList.add('show');
+    }else if(state==='disconnected'||state==='failed'){
       obsConnected=false;
       document.getElementById('info-obs').textContent='已断开';
       document.getElementById('info-obs').className='info-val err';
@@ -319,6 +328,9 @@ const signalSender=window.StreamSignaling.createSender({
 
 /* ══ 玩家选择 ══ */
 function choosePlayer(p){
+  const role=window.SYNC_AUTH?.role;
+  if(CH&&role==='a'&&p!==1){p=1;toast('当前为 A 方选手包，已自动锁定为玩家一 (P1)');}
+  if(CH&&role==='b'&&p!==2){p=2;toast('当前为 B 方选手包，已自动锁定为玩家二 (P2)');}
   myPlayer=p;
   document.getElementById('ps-wrap').style.display='none';
   document.getElementById('app').style.display='block';
@@ -373,7 +385,14 @@ function setMqttStatus(ok,msg){
 /* 发送信令到 OBS */
 function sendSignal(data){
   if(!mqttClient)return;
-  if(mqttClient.connected)mqttClient.publish(`${CH}_stream_p${myPlayer}`,JSON.stringify(data));
+  if(mqttClient.connected){
+    mqttClient.publish(`${CH}_stream_p${myPlayer}`,JSON.stringify(data),{},err=>{
+      if(err){
+        setMqttStatus(false,err.message||'信令发送被拒绝');
+        toast('投屏信令发送失败：'+(err.message||'当前身份无权发送该侧画面'));
+      }
+    });
+  }
 }
 
 /* 接收来自 OBS 的信令 */
@@ -454,6 +473,7 @@ async function startStream(){
 
 function stopStream(){
   signalSender.stop();cropUI(false);
+  if(croppedTrack){try{croppedTrack.stop();}catch(_){}croppedTrack=null;}
   if(localStream){localStream.getTracks().forEach(t=>t.stop());localStream=null;}
   const vid=document.getElementById('preview-video');
   vid.srcObject=null;vid.style.display='none';
@@ -473,7 +493,7 @@ function stopStream(){
   toast('已停止投屏');
 }
 
-addEventListener('beforeunload',()=>{signalSender.stop();localStream?.getTracks().forEach(t=>t.stop());mqttClient?.end();});
+addEventListener('beforeunload',()=>{signalSender.stop();if(croppedTrack){try{croppedTrack.stop();}catch(_){}croppedTrack=null;}localStream?.getTracks().forEach(t=>t.stop());mqttClient?.end();});
 
 /* ══ UI 辅助 ══ */
 function setStatus(cls,txt){
@@ -488,12 +508,19 @@ function toast(msg,dur=2800){
   toast._t=setTimeout(()=>el.classList.remove('show'),dur);
 }
 
-/* 导播代选手采集：?side=1/2 自动选好 A/B 方，省去选择身份这一步 */
+/* 导播代选手采集：?side=1/2 自动选好 A/B 方，省去选择身份这一步；选手专属角色包自动锁定并禁用错位按钮 */
 (function(){
+  const role=window.SYNC_AUTH?.role;
+  if(CH&&(role==='a'||role==='b')){
+    const wrong=document.querySelector(role==='a'?'.ps-p2':'.ps-p1');
+    if(wrong){wrong.disabled=true;wrong.style.opacity='0.28';wrong.style.cursor='not-allowed';wrong.title='当前角色包已锁定位置';}
+  }
   const q=typeof URLSearchParams==='function'&&typeof location!=='undefined'?new URLSearchParams(location.search||''):null,side=q?Number(q.get('side')):NaN;
   if(side===1||side===2){
     choosePlayer(side);
     if(q.get('from')==='director')setTimeout(()=>toast('导播代采集：点“开始投屏”→ 选直播间标签页（或整个屏幕）→ 勾选分享音频；开始后用“框选”只留直播画面'),600);
+  }else if(CH&&(role==='a'||role==='b')){
+    choosePlayer(role==='a'?1:2);
   }
 })();
 
@@ -542,7 +569,9 @@ function cropUI(on){
 function croppedStream(src){
   const vt=src.getVideoTracks()[0];
   if(!vt||typeof MediaStreamTrackProcessor!=='function'||typeof MediaStreamTrackGenerator!=='function'||typeof VideoFrame!=='function')return src;
+  if(croppedTrack){try{croppedTrack.stop();}catch(_){}croppedTrack=null;}
   const proc=new MediaStreamTrackProcessor({track:vt}),gen=new MediaStreamTrackGenerator({kind:'video'});
+  croppedTrack=gen;
   const even=v=>Math.max(0,Math.floor(v/2)*2);
   proc.readable.pipeThrough(new TransformStream({transform(frame,ctl){
     const r=cropRect;if(!r){ctl.enqueue(frame);return;}

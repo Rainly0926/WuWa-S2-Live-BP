@@ -18,13 +18,19 @@
     if(!c){c=doc.createElement('canvas');c.className='feed-backdrop';c.width=64;c.height=36;c.setAttribute('aria-hidden','true');screen.insertBefore(c,screen.firstChild);}
     return c;
   }
+  function clearBackdrop(screen){
+    if(screen.dataset.fit)delete screen.dataset.fit;
+    const c=screen.querySelector(':scope>canvas.feed-backdrop');
+    if(c){try{c.getContext('2d').clearRect(0,0,c.width,c.height);}catch(_){}}
+  }
   function fit(p){
     const video=doc.getElementById('feed-video-'+p);if(!video||!video.parentElement)return;
     const screen=video.parentElement,vw=video.videoWidth,vh=video.videoHeight,bw=screen.clientWidth,bh=screen.clientHeight;
-    if(video.style.display==='none'||!vw||!vh||!bw||!bh)return;      // 没画面或面板被隐藏时保持原状
+    if(video.style.display==='none'||!vw||!vh){clearBackdrop(screen);return;}
+    if(!bw||!bh)return;      // 面板暂时不可见时保留 fit，待切回后按真实尺寸重算
     const was=screen.dataset.fit==='contain',contain=shouldContain(vw,vh,bw,bh,was);
     if(contain){backdrop(screen);if(!was)screen.dataset.fit='contain';}
-    else if(was)delete screen.dataset.fit;
+    else if(was)clearBackdrop(screen);
   }
   function paint(){
     for(const p of [1,2]){

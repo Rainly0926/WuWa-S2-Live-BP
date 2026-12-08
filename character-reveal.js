@@ -843,11 +843,12 @@
   async function unlock(){
    const ctx=getAudioContext();
    if(ctx&&ctx.state==='suspended'){try{await ctx.resume();}catch(e){}}
-   markAudioUnlocked();
+   const running=ctx?.state==='running';
+   if(running)markAudioUnlocked();
    if(pendingVoice&&!element.hidden&&element.dataset.kind!=='ban'&&element.dataset.voice!=='playing'){
     const pv=pendingVoice;pendingVoice=null;playVoice(pv.media,pv.token);
    }
-   return ctx?.state==='running';
+   return running;
   }
   function playHtmlAudioFallback(media,token,generation){
    if(typeof root.Audio!=='function')return false;
@@ -858,7 +859,7 @@
     audio.onloadedmetadata=()=>{
      if(!life.valid(token)||generation!==voiceGeneration)return;
      const dur=Number.isFinite(audio.duration)&&audio.duration>0?Math.min(audio.duration,25):6;
-     life.extend(token,Math.max(4500,dur*1000+100));
+     if(!previewing)life.extend(token,Math.max(4500,dur*1000+100));
     };
     audio.onended=()=>{if(voiceAudio!==audio)return;voiceAudio=null;onVoiceEnd();element.dataset.voice='ended';};
     audio.onerror=()=>{if(voiceAudio!==audio)return;voiceAudio=null;onVoiceEnd();if(life.valid(token))element.dataset.voice='unavailable';};
@@ -884,7 +885,7 @@
     if(!life.valid(token)||generation!==voiceGeneration)return;
     const source=ctx.createBufferSource(),gain=ctx.createGain();source.buffer=buffer;source.connect(gain);gain.connect(ctx.destination);voiceSource=source;voiceGain=gain;syncVolume();
     const duration=Math.min(buffer.duration,25);source.onended=()=>{if(voiceSource!==source)return;voiceSource=null;voiceGain=null;onVoiceEnd();element.dataset.voice='ended';};
-    source.start();source.stop(ctx.currentTime+duration);life.extend(token,Math.max(4500,duration*1000+100));pendingVoice=null;markAudioUnlocked();onVoice();element.dataset.voice='playing';
+    source.start();source.stop(ctx.currentTime+duration);if(!previewing)life.extend(token,Math.max(4500,duration*1000+100));pendingVoice=null;markAudioUnlocked();onVoice();element.dataset.voice='playing';
    }catch(e){if(life.valid(token))element.dataset.voice='unavailable';}
   }
   function fade(){element.classList.remove('is-fading');void element.offsetWidth;element.classList.add('is-fading');}
@@ -940,13 +941,19 @@
    previewing=false;delete element.dataset.previewName;
    if(inPlace){
     const ban=kind==='ban';life.stop();if(!ban)lastPick={character,kind,registry};
-    life.start(ban?2000:4500);
+    const token=life.start(ban?2000:4500);
+    const media=mediaFor(character,registry);
     element.dataset.kind=kind;
     applyElementDataset(character,ban);
     element.querySelector('.reveal-badge').textContent=ban?'角色禁用':kind==='pick-p1'?'A 方锁定':'B 方锁定';
-    element.querySelector('.reveal-quote').textContent=ban?'本场禁用':mediaFor(character,registry).voiceText;
+    element.querySelector('.reveal-quote').textContent=ban?'本场禁用':media.voiceText;
     live.setState(kind,character);
-    if(ban)stopVoice();else pulseLock();
+    if(ban)stopVoice();
+    else{
+     pulseLock();
+     // 预览语音尚在解码/加载中或曾被自动播放拦截：用新 token 接续播放，防止快速锁定静音。
+     if(media.voice&&element.dataset.voice!=='playing'&&element.dataset.voice!=='ended')playVoice(media,token);
+    }
     return;
    }
    life.stop();clear();const ban=kind==='ban';if(!ban)lastPick={character,kind,registry};

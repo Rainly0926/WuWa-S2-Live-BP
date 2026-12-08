@@ -1,11 +1,12 @@
 (function(){
   if(!document.getElementById('stage'))return;
-  const configs={},controllers={},players={},stableTimers={},versions={1:0,2:0};
+  const configs={},controllers={},players={},stableTimers={},retryTimers={},versions={1:0,2:0};
   function status(p,text,error=false){const el=document.getElementById('feed-status-'+p);el.textContent=text;el.classList.toggle('source-error',error);}
   function placeholder(p,hidden){document.getElementById('feed-placeholder-'+p).hidden=hidden;}
   async function start(p,config,budget={retryCount:0}){
     const version=++versions[p],video=document.getElementById('feed-video-'+p);
     clearTimeout(stableTimers[p]);delete stableTimers[p];
+    clearTimeout(retryTimers[p]);delete retryTimers[p];
     controllers[p]?.abort();controllers[p]=new AbortController();players[p]?.destroy();delete players[p];
     video.pause();video.srcObject=null;video.removeAttribute('src');video.load();video.style.display='none';placeholder(p,false);
     if(config.kind==='webrtc'){
@@ -54,7 +55,7 @@
         // Native HLS does not expose HTTP status; retry source resolution with
         // the same bounded budget when its proxied playlist becomes unusable.
         if(isHLS&&(config.kind==='room'||!isLocal)&&renewSource())return;
-        placeholder(p,false);status(p,'视频播放失败，请检查来源后重新应用',true);
+        video.style.display='none';placeholder(p,false);status(p,'视频播放失败，请检查来源后重新应用',true);
       };
       if(isHLS&&window.Hls?.isSupported()){
         const hls=new Hls({lowLatencyMode:true,backBufferLength:20,maxBufferLength:15});players[p]=hls;
@@ -64,7 +65,7 @@
           if(expired){
             clearTimeout(stableTimers[p]);
             if(renewSource())return;
-            status(p,'直播流已断开，请重新应用来源',true);placeholder(p,false);hls.destroy();return;
+            video.style.display='none';status(p,'直播流已断开，请重新应用来源',true);placeholder(p,false);hls.destroy();delete players[p];return;
           }
           if(data.fatal){
             clearTimeout(stableTimers[p]);
@@ -81,7 +82,7 @@
                 return;
               }
             }
-            status(p,'直播流已断开，请重新应用来源',true);placeholder(p,false);hls.destroy();
+            video.style.display='none';status(p,'直播流已断开，请重新应用来源',true);placeholder(p,false);hls.destroy();delete players[p];
           }
         });
         hls.loadSource(url);hls.attachMedia(video);hls.on(Hls.Events.MANIFEST_PARSED,()=>{if(version===versions[p])play();});

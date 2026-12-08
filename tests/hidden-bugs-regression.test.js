@@ -76,14 +76,14 @@ test('C7: transition.html 加载 sync-security.js、支持字符串选角且不�
   assert.ok(!html.includes("localStorage.setItem((window.BP_STATE_KEY||'wuwa_bp_state')"));
 });
 
-test('H2+H3+H4: broadcast.css 锁定条不裁切赞助条、实况比分栏流内居中、恢复计次按钮', () => {
+test('H2+H3: broadcast.css 锁定条不裁切赞助条、实况比分栏流内居中', () => {
   const css = read('broadcast.css');
   const toastLine = css.match(/#bp-lock-toast\{[^}]+\}/)?.[0] || '';
   const topMatch = toastLine.match(/top:(\d+)px/);
   const hMatch = toastLine.match(/height:(\d+)px/);
   assert.ok(topMatch && hMatch, '#bp-lock-toast coordinates present');
   assert.ok(Number(topMatch[1]) + Number(hMatch[1]) <= 968, 'lock toast must stay above #arena-divider (972px) and #sponsor-bar (1002px)');
-  assert.ok(!css.includes('.team-selectors,.attempt-tools{display:none!important}'));
+  assert.ok(css.includes('.team-selectors,.attempt-tools{display:none!important}'), 'keep streamlined studio UI without extra attempt buttons');
   assert.match(css, /\.live-scoreboard-mid\{[\s\S]*?position:static !important/);
 });
 

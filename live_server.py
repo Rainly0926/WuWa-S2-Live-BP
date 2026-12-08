@@ -1,4 +1,4 @@
-"""旧雨杯第二季S2本机播出服务。仅绑定回环地址，不读取浏览器登录数据。"""
+"""旧雨杯本机播出服务。仅绑定回环地址，不读取浏览器登录数据。"""
 from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -633,10 +633,10 @@ def main():
         except Exception:raise SystemExit('端口已被其他程序占用，请先关闭旧的静态测试服务器，或使用 --port 指定另一端口')
         if running.get('project_id')!=PROJECT_ID or running.get('server_version')!=SERVER_VERSION or running.get('runtime_id')!=RUNTIME_ID:
             raise SystemExit('端口上运行的是其他副本或旧版本，未打开旧页面。请关闭原服务后重新启动，或使用 --port 指定另一端口。')
-        print('旧雨杯第二季S2播出服务已在运行：'+address,flush=True)
+        print('旧雨杯播出服务已在运行：'+address,flush=True)
         if args.open:webbrowser.open(address)
         return
-    print('旧雨杯第二季S2播出服务：'+address,flush=True)
+    print('旧雨杯播出服务：'+address,flush=True)
     if args.open:threading.Timer(.5,lambda:webbrowser.open(address)).start()
     try:server.serve_forever()
     except KeyboardInterrupt:pass

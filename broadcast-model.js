@@ -4,10 +4,10 @@
   const DEFAULT_PREDICTIONS = [
     { name: '旧雨', handle: '抖音：旧雨', avatar: '', score1: 2, score2: 1, enabled: true },
     { name: '螃蟹', handle: '抖音：螃蟹账号', avatar: '', score1: 2, score2: 0, enabled: true },
-    { name: '杰哥', handle: '抖音：赵礼杰', avatar: '', score1: 1, score2: 2, enabled: true },
     { name: '主播一', handle: '抖音：特邀主播', avatar: '', score1: 2, score2: 1, enabled: true },
     { name: '主播二', handle: '抖音：特邀主播', avatar: '', score1: 1, score2: 2, enabled: true },
-    { name: '主播三', handle: '抖音：特邀主播', avatar: '', score1: 2, score2: 0, enabled: false }
+    { name: '主播三', handle: '抖音：特邀主播', avatar: '', score1: 2, score2: 0, enabled: false },
+    { name: '主播四', handle: '抖音：特邀主播', avatar: '', score1: 1, score2: 2, enabled: false }
   ];
   function normalizePredictions(value){
     const arr = Array.isArray(value) ? value : [];

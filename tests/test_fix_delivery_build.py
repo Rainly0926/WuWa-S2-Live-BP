@@ -24,7 +24,7 @@ class FixedDeliveryBuildTests(unittest.TestCase):
      if other!=role:self.assertNotIn('PRIVATE_'+other,text)
     self.assertEqual(text.count('window.SYNC_AUTH ='),1)
  def test_fixed_version_and_security_dependencies_are_shipped(self):
-  self.assertEqual(b.VERSION,'2026.11.11-fixed5')
+  self.assertEqual(b.VERSION,'2026.12.08-wuwa63')
   for files in (b.OBS,b.PLAYER):self.assertIn('sync-security.js',files)
   for f in ('draw_A.html','draw_B.html','draw_A_obs.html','draw_B_obs.html','draw-sync.js'):
    self.assertIn(f,b.DRAW)

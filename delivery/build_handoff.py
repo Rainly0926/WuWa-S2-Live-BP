@@ -20,9 +20,9 @@ else:
     from delivery.make_build_info import write_build_info
 
 ROOT = Path(__file__).resolve().parents[1]
-DAY = '20261106'
-VERSION = '2026.11.11-fixed5'
-RELEASE_DATE = '2026-11-11'
+DAY = '20261208'
+VERSION = '2026.12.08-wuwa63'
+RELEASE_DATE = '2026-12-08'
 STYLE = '''*{box-sizing:border-box}body{margin:0;background:#f2f4ef;color:#20372e;font:16px/1.8 -apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif}header{padding:22px max(24px,calc((100% - 1000px)/2));background:#152c24;color:#eaf1e4}header small{letter-spacing:2px;color:#adbfac}main{max-width:1000px;margin:auto;padding:36px 30px 70px;background:white;min-height:80vh}h1{font-size:32px;line-height:1.4;margin:0 0 22px}h2{font-size:22px;margin:38px 0 16px;padding-top:18px;border-top:1px solid #dce4d9}h3{font-size:18px;margin-top:28px}p{margin:14px 0}a{color:#235d40;text-underline-offset:4px;overflow-wrap:anywhere}li{margin:9px 0}table{width:100%;border-collapse:collapse;margin:24px 0}td,th{padding:13px;border:1px solid #dce4d9;text-align:left;vertical-align:top;font-size:14px}th{background:#edf2e9}code,pre{font:13px/1.7 ui-monospace,SFMono-Regular,Consolas,monospace;background:#f0f4ed;overflow-wrap:anywhere}code{padding:3px 5px}pre{padding:18px;white-space:pre-wrap}blockquote,.notice{margin:24px 0;padding:14px 20px;background:#edf3e7;border-left:3px solid #8ca778}.actions{display:grid;grid-template-columns:1fr 1fr;gap:15px;margin:28px 0}.actions a{padding:20px;border:1px solid #cfdccd;text-decoration:none}.actions a:hover{background:#eef4e9}.actions strong{display:block;font-size:20px}.actions span{display:block;font-size:14px;color:#647267}.mono{font-family:ui-monospace,SFMono-Regular,Consolas,monospace}footer{font-size:13px;color:#68776b;border-top:1px solid #dce4d9;margin-top:38px;padding-top:18px}.scroll{overflow:auto}button{background:#d9e7ce;color:#20372e;border:0;padding:12px 18px;font:inherit;cursor:pointer;min-height:44px}.status{min-height:1.8em;color:#537149}@media(max-width:650px){main{padding:26px 18px}h1{font-size:26px}.actions{grid-template-columns:1fr}td,th{padding:9px}table{min-width:560px}}@media print{header{background:white;color:#20372e}main{max-width:none;padding:15px}.actions,button{display:none}h2,h3{break-after:avoid}tr{break-inside:avoid}}'''
 ROLES = [
     ('01-给导播与组织者', '后台操作员（导播）', '01-导播须知.md', 'director'),

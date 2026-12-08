@@ -88,7 +88,7 @@
     "sourcePage": "https://mc.kurogames.com/main",
     "sourceImage": "https://mc.kurogames.com/static4.0/assets/anke-c336246d.png",
     "sourceVoice": "https://mc.kurogames.com/static4.0/assets/anke-d85ece14.mp3",
-    "voiceText": "",
+    "voiceText": "你今天做了些什么，看到什么好玩的有趣的事情了？可都要告诉安可，安可喜欢听故事。人与人之间的情感，就是一个接一个的故事嘛。",
     "visualType": "official-artwork-motion",
     "art": "media/characters/ak/art.png",
     "voice": "media/characters/ak/voice.mp3",
@@ -527,6 +527,18 @@
     "artSha256": "f59d828dc62846d5e28f2802051e9bda9c74e2bd96ab060023f82fe739d64b8b",
     "voiceSha256": "3401f8c0ec4cfc4f9241fe5eba2d944b0bab96cb3f0026284f57af3af19982e8"
   },
+  "anna": {
+    "name": "安娜",
+    "sourcePage": "https://www.taptap.cn/moment/872425285163682615",
+    "sourceImage": "https://img2-tc.tapimg.com/moment/etag/tc_1795053397905_76c38fc4869cc2d3.png",
+    "sourceVoice": "",
+    "voiceText": "漫漫长夜，欲望如醇。",
+    "visualType": "official-artwork-motion",
+    "art": "media/characters/anna/art.webp",
+    "voice": "",
+    "artSha256": "38ead8edc4f29962eadb558bac62aa6e5e7f1563fb5a1761c952a4eb6a6f7278",
+    "voiceSha256": ""
+  },
   "mtf": {
     "name": "莫特斐",
     "sourcePage": "https://mc.kurogames.com/main",
@@ -586,6 +598,30 @@
     "voice": "media/characters/ss/voice.mp3",
     "artSha256": "1726abe8597a06f9f7f52ad8cd68073f8062decbca0ddfb2a4244c24e951bfe5",
     "voiceSha256": "b438fc1abc03fa8dae76b6648f84a8ddda5b1492ccb67bf1bc4d2c614ce921e2"
+  },
+  "lily": {
+    "name": "莉莉",
+    "sourcePage": "https://mc.kurogames.com/main",
+    "sourceImage": "https://mc.kurogames.com/static4.0/assets/lily-c8ae9c57.webp",
+    "sourceVoice": "https://mc.kurogames.com/static4.0/assets/lili-ab36088f.mp3",
+    "voiceText": "叫我莉莉就好，如果你有什么烦心事，都可以向我倾诉。",
+    "visualType": "official-artwork-motion",
+    "art": "media/characters/lily/art.webp",
+    "voice": "media/characters/lily/voice.mp3",
+    "artSha256": "c8ae9c5706aa44b180a4795d4ea7b72c1b5bf661a5145aec40d8b8dc2e5a64d2",
+    "voiceSha256": "ab36088f48b69d3aecbea4a8dff47e54e20d65270a965f568bbf32f589da8b12"
+  },
+  "lucielle": {
+    "name": "露希尔",
+    "sourcePage": "https://www.taptap.cn/moment/872783115058154603",
+    "sourceImage": "https://img2-tc.tapimg.com/moment/etag/tc_1795139463498_102bbe3d77ffb119.png",
+    "sourceVoice": "",
+    "voiceText": "放心，接下来就交给我吧！",
+    "visualType": "official-artwork-motion",
+    "art": "media/characters/lucielle/art.webp",
+    "voice": "",
+    "artSha256": "932edc0b552438ad364d8619e83d969d69f54d1f0f00983028689952e83df146",
+    "voiceSha256": ""
   },
   "wln": {
     "name": "维里奈",

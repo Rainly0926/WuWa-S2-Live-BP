@@ -19,9 +19,12 @@ const expected = new Map([
   ['露西', 'Spectro'],
   ['丽贝卡', 'Electro'],
   ['洛瑟菈', 'Glacio'],
+  ['莉莉', 'Spectro'],
+  ['安娜', 'Fusion'],
+  ['露希尔', 'Spectro'],
 ]);
 
-assert.equal(characters.length, 60, '角色/漂泊者形态总数应为 60');
+assert.equal(characters.length, 63, '角色/漂泊者形态总数应为 63');
 assert.equal(characters.some((character) => character.name === '心月狐'), false, '角色表不应再包含心月狐');
 
 for (const [name, element] of expected) {

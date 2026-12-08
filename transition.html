@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=1920, initial-scale=1">
-<title>旧雨杯第二季S2 · OBS 专属转场</title>
+<title>旧雨杯 · OBS 专属转场</title>
 <style>
   :root {
     color-scheme: dark;
@@ -358,7 +358,7 @@
 </style>
 </head>
 <body>
-<main id="transition" aria-label="旧雨杯第二季S2鸣潮竞速赛转场动画">
+<main id="transition" aria-label="旧雨杯鸣潮竞速赛转场动画">
   <div class="gate gate-left"></div>
   <div class="gate gate-right"></div>
   <div class="sweep sweep-left"></div>
@@ -369,7 +369,7 @@
   <div class="diamond"></div>
   <section class="brand">
     <div class="eyebrow">WUTHERING WAVES TOURNAMENT</div>
-    <h1>旧雨杯第二季S2</h1>
+    <h1>旧雨杯</h1>
     <div class="subtitle">鸣潮竞速赛</div>
     <div class="pulse-line"></div>
   </section>
@@ -415,7 +415,7 @@
       const card = document.createElement('div');
       card.className = 'team-card';
       const image = document.createElement('img');
-      image.src = character.img;
+      image.src = (window.getBPPortrait && window.getBPPortrait(character)) || character.img;
       image.alt = character.name;
       image.style.objectPosition = character.facePos || 'center 22%';
       const label = document.createElement('span');

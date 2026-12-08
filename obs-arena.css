@@ -1,4 +1,4 @@
-/* 旧雨杯第二季S2横排赛事 BP。只处理播出布局，不参与选角状态。 */
+/* 旧雨杯横排赛事 BP。只处理播出布局，不参与选角状态。 */
 :root{--arena-blue:#4daaa4;--arena-ink:#080f11;--arena-line:#375c5b;--blue-team:#88ccc5;--red-team:#edf2ff;--text-main:#f7f9ff;--text-muted:#b7ceca;--font-body:system-ui,-apple-system,'Microsoft YaHei','Noto Sans SC',sans-serif}
 html,body{width:1920px;height:1080px;background:#080f11}
 #app{display:block;width:1920px;height:1080px;background:linear-gradient(110deg,#080e10 0%,#111f22 34%,#183c3e 64%,#235552 100%);isolation:isolate}

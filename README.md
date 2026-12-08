@@ -1,23 +1,24 @@
-# 🏆 旧雨杯第二季S2 · 鸣潮个人竞速争霸赛直播 BP 系统
+# 🏆 旧雨杯 · 鸣潮个人竞速争霸赛直播 BP 系统 (`2026.12.08-wuwa63`)
 
 > **Wuthering Waves Individual Speedrun Tournament Live Ban/Pick & Broadcast System (Season 2)**  
 > 专为《鸣潮》主播个人竞速争霸赛打造的全链路直播赛事 BP（Ban/Pick）、抽签、阵容展示与 OBS 导播视觉包装系统。
 
 ---
 
-## ✨ 核心特性（主播直播赛事专属定制）
+## ✨ 核心特性（2026.12.08 正式版）
 
-1. **🎮 全流程实时同步 BP 对决**
-   - **导播总控台（[control.html](control.html)）**：裁判/主播一键掌控比赛阶段、比分、倒计时、禁选矫正、阵容锁定与切场指令。
-   - **A / B 选手端（[player.html](player.html) / [玩家一启动.html](玩家一启动.html) / [玩家二启动.html](玩家二启动.html)）**：选手异地浏览器直连，低延迟完成角色禁用（Ban）与出战选择（Pick），支持本地 WebSocket 中继与云端双通道实时同步。
+1. **🎮 全角色 63 人池 + 双赛制实时同步 BP 对决**
+   - **63 名角色全收录**：完整覆盖至《鸣潮》3.8 莉莉（衍射）及 4.0 已公布实机/PV 角色安娜（热熔）、露希尔（衍射），选手端新增「4代C」筛选；全流程统一 `768×768` 高清标准化头像（BP / VS 候场 / 热身 / 实况 / 赛果 / 转场 / 选角网格）。
+   - **双赛制完整支持**：16 强常规两轮 BP（每方 4 Ban / 9 Pick）与决胜局 3-3-3 纯 Pick 模式一键切换。
+   - **导播总控台（[control.html](control.html) / [studio.html](studio.html)）**：掌控比赛阶段、比分、倒计时、禁选矫正、嘉宾比分预测、阵容锁定与切场指令。
+   - **A / B 选手端（[player.html](player.html) / [玩家一启动.html](玩家一启动.html) / [玩家二启动.html](玩家二启动.html)）**：异地浏览器直连低延迟禁选，支持本地中继与云端加密签名同步。
 2. **📺 1920×1080 职业级 OBS 直播视觉包装**
-   - **OBS 直播主画面（[obs.html](obs.html)）**：深海冰蓝与暗金赛事舞台风格，底部 5+4 双排角色卡、两侧 4 禁用位与实时倒计时。
-   - **角色共鸣解放动态大片演出（`media/characters/`）**：选手锁定角色的瞬间，OBS 直播源自动触发全屏高清动态角色动画与音效演出。
-   - **2.5 秒赛事专属切场转场（[transition.html](transition.html)）**：OBS 场景切换无缝遮罩，「旧雨杯第二季S2」中央视觉徽标演出。
-3. **🎲 赛前分组抽签与赛后数据面板**
+   - **OBS 统一播出舞台（[broadcast.html](broadcast.html) / [obs.html](obs.html)）**：深海冰蓝广播级实况 HUD、VS 九组高清对阵候场、赛前嘉宾比分预测、双路选手实况画面、赛果公布与高清放大提亮底部合作展示条（螃蟹账号 / 蓝桉互娱 / 旧雨杯 / Rainly 雨棋）。
+   - **角色共鸣解放动态演出（`media/characters/`）**：63 名角色全配官方立绘与字幕，61 名含中文语音（4.0 未实装语音角色平滑静默演出不报错）。
+   - **2.5 秒赛事专属切场转场（[transition.html](transition.html)）**：OBS 场景切换无缝门闸遮罩与角色头像联动。
+3. **🎲 赛前分组抽签与安全分角色交付**
    - **A / B 组抽签系统（[draw_A.html](draw_A.html) / [draw_B.html](draw_B.html)）**：支持直播间公开抽签动画。
-   - **阵容总览与赛果统计（[lineup.html](lineup.html) / [result.html](result.html) / [stats.html](stats.html) / [countdown.html](countdown.html)）**：开赛倒计时、最终阵容卡、胜负结算与角色出场率统计一应俱全。
-   - **多平台同屏观赛（[stream.html](stream.html) / [vote.html](vote.html)）**：支持 B 站 / 抖音 / 虎牙 / 斗鱼同屏直播流聚合与观众胜率投票。
+   - **零私钥泄露源码规范**：源码仓库默认离线无密钥（`sync-config.js`），通过 `delivery/build_handoff.py` 按场次生成独立 ECDSA P-256 角色签名密钥与 AES-GCM 加密频道。
 
 ---
 

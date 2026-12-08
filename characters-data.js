@@ -1,5 +1,5 @@
 // ══════════════════════════════════════════════════════════════
-//  鸣潮 · 旧雨杯第二季S2赛事 全角色数据库 (Unified Characters Database)
+//  鸣潮 · 旧雨杯赛事 全角色数据库 (Unified Characters Database)
 // ══════════════════════════════════════════════════════════════
 
 window.WUWA_ELEMENTS = {
@@ -63,6 +63,7 @@ window.ALL_CHARACTERS = [
   { id: 'dly',     name: '达妮娅',       en: 'Denia',         el: 'Glacio',  role: 'subDPS',  gen: 3, star: 5, img: './images/dly.jpg',    facePos: 'center 22%' },
   { id: 'qx',      name: '千咲',         en: 'Chisa',         el: 'Havoc',   role: 'subDPS',  gen: 2, star: 5, img: './images/qx.jpg',     facePos: 'center 30%' },
   { id: 'suoming', name: '锁暝',         en: 'Suoming',       el: 'Electro', role: 'subDPS',  gen: 3, star: 5, img: './images/suoming.jpg',facePos: 'center 22%' },
+  { id: 'anna',    name: '安娜',         en: 'Anna',          el: 'Fusion',  role: 'subDPS',  gen: 4, star: 5, img: './images/anna.jpg',   facePos: 'center 22%' },
   { id: 'mtf',     name: '莫特斐',       en: 'Mortefi',       el: 'Fusion',  role: 'subDPS',  gen: 1, star: 4, img: './images/mtf.jpg',    facePos: 'center 22%' },
   { id: 'sh',      name: '散华',         en: 'Sanhua',        el: 'Glacio',  role: 'subDPS',  gen: 1, star: 4, img: './images/sh.jpg',     facePos: 'center 22%' },
   { id: 'yy',      name: '秧秧',         en: 'Yangyang',      el: 'Aero',    role: 'subDPS',  gen: 1, star: 4, img: './images/yy.jpg',     facePos: 'center 30%' },
@@ -70,6 +71,8 @@ window.ALL_CHARACTERS = [
   // ── 奶 妈 (5星 & 4星) ──
   { id: 'sar',     name: '守岸人',       en: 'Shorekeeper',   el: 'Spectro', role: 'healer',  gen: 1, star: 5, img: './images/sar.jpg',    facePos: 'center 22%' },
   { id: 'ss',      name: '穗穗',         en: 'Suisui',        el: 'Glacio',  role: 'healer',  gen: 3, star: 5, img: './images/ss.jpg',     facePos: 'center 26%' },
+  { id: 'lily',    name: '莉莉',         en: 'Lily',          el: 'Spectro', role: 'healer',  gen: 3, star: 5, img: './images/lily.jpg',   facePos: 'center 22%' },
+  { id: 'lucielle',name: '露希尔',       en: 'Lucielle',      el: 'Spectro', role: 'healer',  gen: 4, star: 5, img: './images/lucielle.jpg',facePos: 'center 22%' },
   { id: 'wln',     name: '维里奈',       en: 'Verina',        el: 'Spectro', role: 'healer',  gen: 1, star: 5, img: './images/wln.jpg',    facePos: 'center 36%' },
   { id: 'mn',      name: '莫宁',         en: 'Mornye',        el: 'Fusion',  role: 'healer',  gen: 2, star: 5, img: './images/mn.jpg',     facePos: 'center 22%' },
   { id: 'bz',      name: '白芷',         en: 'Baizhi',        el: 'Glacio',  role: 'healer',  gen: 1, star: 4, img: './images/bz.jpg',     facePos: 'center 28%' },
@@ -106,5 +109,5 @@ window.getCharInfo = function(query) {
 window.getBPPortrait = function(query) {
   const character = window.getCharInfo(query);
   if (!character || window.CHAR_BY_ID[character.id] !== character) return '';
-  return `./images/bp-portraits/${character.id}.webp`;
+  return './images/bp-portraits/' + character.id + '.webp';
 };

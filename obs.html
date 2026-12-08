@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=1920">
-<title>旧雨杯第二季S2 · 鸣潮电竞职业联赛 BP</title>
+<title>旧雨杯 · 鸣潮电竞职业联赛 BP</title>
 <link rel="stylesheet" href="./theme-wuwa-deep.css">
 <script>if(new URLSearchParams(location.search).get('output')==='1')document.documentElement.classList.add('pure-output');</script>
 <style>.pure-output #sfx-unlock{display:none!important}</style>
@@ -969,7 +969,7 @@ html, body {
       client.subscribe(ch);
       cmdTopics.forEach(t => client.subscribe(t));
       try { client.publish(ch, JSON.stringify({ _bpSyncProbe: obsProbe }), { qos: 1, retain: false }); } catch (_) {}
-      console.log('%c✓ 鸣潮旧雨杯第二季S2OBS播出流已就绪 · 频道:' + ch, 'color:#00d2ff;font-weight:700');
+      console.log('%c✓ 鸣潮旧雨杯OBS播出流已就绪 · 频道:' + ch, 'color:#00d2ff;font-weight:700');
     });
     client.on('message', (t, msg, packet) => {
       if (cmdTopics.includes(t)) { directPreview(t, msg); return; }
@@ -1038,7 +1038,7 @@ html,body{background:#070e19}#app{grid-template-rows:100px 42px 1fr 94px;grid-te
 
 </style>
 <style data-inline="obs-arena.css">
-/* 旧雨杯第二季S2横排赛事 BP。只处理播出布局，不参与选角状态。 */
+/* 旧雨杯横排赛事 BP。只处理播出布局，不参与选角状态。 */
 :root{--arena-blue:#4daaa4;--arena-ink:#080f11;--arena-line:#375c5b;--blue-team:#88ccc5;--red-team:#edf2ff;--text-main:#f7f9ff;--text-muted:#b7ceca;--font-body:system-ui,-apple-system,'Microsoft YaHei','Noto Sans SC',sans-serif}
 html,body{width:1920px;height:1080px;background:#080f11}
 #app{display:block;width:1920px;height:1080px;background:linear-gradient(110deg,#080e10 0%,#111f22 34%,#183c3e 64%,#235552 100%);isolation:isolate}
@@ -1375,11 +1375,29 @@ html,body{background:#080a0f!important}
 #bp-idle #idle-phase{color:#c9d3e2}
 #bp-idle::after{color:#7c8ba2}
 
-/* 底部赛制字标与赞助条 */
-#arena-rule{color:#8c9ab0}
-#sponsor-bar{opacity:.78}
-#sponsor-bar .sp-item span{color:#9aa8bd}
-#sponsor-bar .sp-sep{background:rgba(255,255,255,.16)}
+/* 底部赛制字标与赞助条（放大提亮，确保 1080p 与手机端观众一眼看清） */
+#arena-divider{top:972px!important;height:20px!important}
+#arena-rule{color:#98a8bf;font-size:12px!important;letter-spacing:3px!important}
+#sponsor-bar{
+  top:1002px!important;left:50px!important;right:50px!important;height:58px!important;
+  gap:38px!important;justify-content:center!important;align-items:center!important;
+  opacity:1!important;z-index:25!important;
+}
+#sponsor-bar .sp-item{
+  display:flex!important;align-items:center!important;gap:11px!important;
+  font-size:19px!important;font-weight:700!important;letter-spacing:.8px!important;white-space:nowrap!important;
+}
+#sponsor-bar .sp-item img{
+  height:36px!important;max-height:36px!important;width:auto!important;
+  border-radius:6px;object-fit:contain;box-shadow:0 2px 10px rgba(0,0,0,.45);
+}
+#sponsor-bar .sp-item span{color:inherit!important}
+#sponsor-bar .sp-item .sp-brand-crab{color:#ffae42!important;text-shadow:0 0 14px rgba(255,174,66,.28)}
+#sponsor-bar .sp-item .sp-brand-lanan{color:#62c8ff!important;text-shadow:0 0 14px rgba(98,200,255,.26)}
+#sponsor-bar .sp-item .sp-brand-cup{color:#f3cf7a!important;text-shadow:0 0 14px rgba(243,207,122,.26)}
+#sponsor-bar .sp-item .sp-brand-rainly{color:#3ae8be!important;text-shadow:0 0 14px rgba(58,232,190,.30)}
+#sponsor-bar .sp-item .sp-sub{color:#c2cfe2!important;font-size:15px!important;font-weight:500!important;letter-spacing:.6px!important}
+#sponsor-bar .sp-sep{width:1px!important;height:24px!important;background:rgba(255,255,255,.22)!important}
 
 
 
@@ -1518,7 +1536,7 @@ html.is-embedded #bp-character-reveal{display:none!important}
         <svg class="match-logo" aria-label="蓝桉互娱标识"><use href="#jiuyu-cup-mark"></use></svg>
         <svg class="arena-brand-wordmark" role="img" aria-label="蓝桉互娱 LANANHUYU"><use href="#lanan-wordmark"></use></svg>
       </div>
-      <div class="arena-brand-caption">旧雨杯第二季S2 · JIUYU CUP</div>
+      <div class="arena-brand-caption">旧雨杯 · JIUYU CUP</div>
       <div class="match-stage-tag" id="phase-tag">BAN & PICK 阶段</div>
     </div>
 
@@ -1545,15 +1563,13 @@ html.is-embedded #bp-character-reveal{display:none!important}
 
   <!-- ════════ 2. 赞助商跑马条 ════════ -->
   <div id="sponsor-bar">
-    <div class="sp-item"><img src="./鸣潮.gif" onerror="this.style.display='none'" alt=""><span style="color:#00d2ff;">螃蟹账号</span> <span style="color:var(--text-muted);">赞助支持</span></div>
+    <div class="sp-item"><img src="./鸣潮.gif" onerror="this.style.display='none'" alt="螃蟹账号"><span class="sp-brand-crab">螃蟹账号</span><span class="sp-sub">赞助支持</span></div>
     <div class="sp-sep"></div>
-    <div class="sp-item"><img src="./guide.png" onerror="this.style.display='none'" alt=""><span style="color:#38bdf8;">蓝桉互娱</span> <span style="color:var(--text-muted);">赞助支持</span></div>
+    <div class="sp-item"><img src="./guide.png" onerror="this.style.display='none'" alt="蓝桉互娱"><span class="sp-brand-lanan">蓝桉互娱</span><span class="sp-sub">赞助支持</span></div>
     <div class="sp-sep"></div>
-    <div class="sp-item"><span style="color:var(--gold-hex);">旧 雨 杯</span> <span style="color:var(--text-muted);">鸣潮竞速赛</span></div>
+    <div class="sp-item"><span class="sp-brand-cup">旧 雨 杯</span><span class="sp-sub">鸣潮竞速赛</span></div>
     <div class="sp-sep"></div>
-    <div class="sp-item"><span style="color:#ff3366;">赵礼杰天下第一</span> <span style="color:var(--text-muted);">赞助支持</span></div>
-    <div class="sp-sep"></div>
-    <div class="sp-item"><span style="color:#20c8a0;">Rainly 雨棋</span> <span style="color:var(--text-muted);">技术支持</span></div>
+    <div class="sp-item"><span class="sp-brand-rainly">Rainly 雨棋</span><span class="sp-sub">技术支持</span></div>
   </div>
 
   <!-- ════════ 3. 蓝方选角栏 (Left - Blue Side) ════════ -->
@@ -1575,7 +1591,7 @@ html.is-embedded #bp-character-reveal{display:none!important}
     <div id="bp-seq-bar"></div>
     <div id="video-area">
       <div id="arena-watermark" aria-hidden="true"><svg><use href="#jiuyu-cup-mark"></use></svg></div>
-      <div id="bp-idle"><p>旧雨杯第二季S2 · 鸣潮竞速赛</p><h1><span id="idle-p1">玩家一</span><span class="idle-vs">VS</span><span id="idle-p2">玩家二</span></h1><p id="idle-phase">等待双方锁定阵容</p></div>
+      <div id="bp-idle"><p>旧雨杯 · 鸣潮竞速赛</p><h1><span id="idle-p1">玩家一</span><span class="idle-vs">VS</span><span id="idle-p2">玩家二</span></h1><p id="idle-phase">等待双方锁定阵容</p></div>
       <!-- 科技感取景角标 -->
       <div class="hud-corner tl"></div>
       <div class="hud-corner tr"></div>
@@ -1883,7 +1899,7 @@ function showSpotlight(rawChar, type){
   void sp.offsetWidth; // force reflow
 
   const imgEl = document.getElementById('spot-img');
-  imgEl.src = char.img || '';
+  imgEl.src = (window.getBPPortrait && window.getBPPortrait(char)) || char.img || '';
   imgEl.style.objectPosition = char.facePos || 'center 20%';
 
   document.getElementById('spot-name').textContent = char.name || '';

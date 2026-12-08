@@ -116,7 +116,7 @@
 .waiting-tools>strong{font-size:14px;margin-right:auto}.waiting-tools label{font-size:12px;color:#b6cbbd}.waiting-tools input{width:92px;margin-left:8px;padding:8px;color:#e4ecdd;background:#0a1717;border:1px solid #6a8875}.waiting-tools output{font:700 25px system-ui;color:#dbebc7;min-width:80px;text-align:center;font-variant-numeric:tabular-nums}.waiting-tools button{font-size:12px;padding:9px 11px}.waiting-tools p{width:100%;font-size:12px;color:#9db7a5;margin:0;line-height:1.5}
 .duel-slot img{height:calc(100% + 52px);bottom:auto;top:-8px}
 
-/* ===== 转场：旧雨杯第二季S2 · 专属电竞 Stinger 门闸 ===== */
+/* ===== 转场：旧雨杯 · 专属电竞 Stinger 门闸 ===== */
 #scene-cover{position:absolute;inset:0;width:1920px;height:1080px;overflow:hidden;z-index:999;pointer-events:none;opacity:0}
 #scene-cover.active{opacity:1}
 #scene-cover .stinger-gate{position:absolute;inset-block:0;width:58%;z-index:2;overflow:hidden;will-change:transform;background:linear-gradient(180deg,rgba(255,255,255,.035),transparent 25%,transparent 75%,rgba(0,0,0,.32)),radial-gradient(circle at 50% 50%,rgba(0,210,255,.13),transparent 54%),linear-gradient(110deg,#02050e,#0a1e38 48%,#02050e)}
@@ -199,8 +199,6 @@
 .pk-player.blue h1{color:#9fe6f5}.pk-player.red h1{color:#ffb3be}
 .pk-center{text-align:center}.pk-center em{font-style:normal;font-size:16px;letter-spacing:6px;color:#9fb6cc}
 .pk-vs{font-size:96px;font-weight:900;line-height:1.1;background:linear-gradient(90deg,#66d5ed,#fff,#ff8395);-webkit-background-clip:text;color:transparent}
-.pk-center .waiting-match-score{font-size:34px}.pk-center .waiting-clock strong{font-size:44px}
-
 /* 候场广告位居中并排。单独启用一格时仍占用对应列；显示广告横排时在 2 号格正上下方拆开显示 V / S。 */
 .pk-vs-split{display:none;font-size:48px;font-weight:900;line-height:1;letter-spacing:0;background:linear-gradient(180deg,#ffffff 0%,#c7d3e6 100%);-webkit-background-clip:text;background-clip:text;color:transparent;user-select:none}
 .pk-sponsor-row{display:none}
@@ -232,7 +230,9 @@
   height:auto;
   aspect-ratio:1;
   object-fit:contain;
-  mask-image:linear-gradient(to bottom,#000 calc(100% - 18px),transparent);
+  mask-image:linear-gradient(to bottom,#000 calc(100% - 10px),transparent);
+  image-rendering:auto;
+  filter:contrast(1.02) saturate(1.03);
 }
 #versus-view .pk-slot small {padding:0 5px;background:#080b11b8;border-radius:4px}
 
@@ -772,6 +772,7 @@ body.studio-mode .stu-workspace{padding-right:164px}
 }
 .pk-slot.blue{--c:#6eb8ff}.pk-slot.red{--c:#ff8398}
 .pk-slot::before{background:linear-gradient(180deg,transparent 50%,rgba(8,11,17,.94) 80%,#080b11)}
+#versus-view .pk-slot::before{background:linear-gradient(180deg,transparent 62%,rgba(8,11,17,.26) 73%,#080b11 85%)}
 .pk-slot:not(.is-empty)::after{background:#080b11}
 .pk-slot small{color:#f3f6fb;text-shadow:0 2px 8px rgba(0,0,0,.85)}
 .pk-slot strong{color:var(--ww-ink)}
@@ -783,9 +784,9 @@ body.studio-mode .stu-workspace{padding-right:164px}
 .pk-player small,.pk-player p{color:var(--ww-muted)}
 .pk-player.blue h1,.pk-player.red h1{color:#f3f6fb;text-shadow:none}
 .pk-center em{color:var(--ww-muted)}
-.pk-vs{
+.pk-vs,.pk-vs-split{
   background:linear-gradient(180deg,#ffffff 0%,#c7d3e6 100%);
-  -webkit-background-clip:text;color:transparent;filter:none;
+  -webkit-background-clip:text;background-clip:text;color:transparent;filter:none;
 }
 .pk-center .waiting-match-score{color:var(--ww-ink)}.pk-center .waiting-match-score b{color:var(--ww-muted)}
 .pk-center .waiting-clock strong{color:var(--ww-ink)}
@@ -815,129 +816,550 @@ body.studio-mode .stu-workspace{padding-right:164px}
 .wl-row .pk-slot small{background:rgba(8,11,17,.82);color:#d6dfec}
 .wl-row .pk-slot.is-empty{background:rgba(11,15,23,.68);border-color:rgba(255,255,255,.06)}
 
-/* 4. 比赛实况 / 主播视角 (#ready-view.live-scene) — 两侧阵容保持等权统一 */
-#ready-view.live-scene:not([hidden]){background:var(--ww-bg)!important}
-.live-scorebar{border-bottom:1px solid var(--ww-line)!important}
-.live-brand strong{color:var(--ww-ink)}.live-brand span{color:var(--ww-muted)}
-.live-player-avatar{
-  border:2px solid rgba(255,255,255,.24);background:radial-gradient(circle at 35% 30%,#1e283a,#0c1018);
-  color:var(--ww-ink);box-shadow:none;
+/* 4. 比赛实况 / 主播视角 (#ready-view.live-scene) — 职业赛事广播级 HUD（参考玄方杯转播美学 + UI/UX Pro Max OLED 高对比规范；严格保留布局坐标与广告位留白） */
+#ready-view.live-scene:not([hidden]){
+  background:
+    radial-gradient(ellipse 46% 30% at 82% 0%, rgba(16, 62, 168, .28), transparent 72%),
+    radial-gradient(ellipse 38% 26% at 14% 0%, rgba(18, 56, 132, .18), transparent 70%),
+    linear-gradient(180deg, #050811 0%, #070b14 55%, #03050a 100%) !important;
+  color:#f5f8fc;
 }
-.live-competitor.blue .live-player-avatar{border-color:rgba(110,184,255,.62)}
-.live-competitor.red .live-player-avatar{border-color:rgba(255,131,152,.62)}
-.live-player-info>span{color:var(--ww-ink)}
-.live-team-total{color:var(--ww-muted)}.live-competitor.blue .live-team-total strong{color:var(--ww-blue)}.live-competitor.red .live-team-total strong{color:var(--ww-red)}
-.live-bo-score{
-  background:rgba(13,17,26,.94);border:1px solid var(--ww-line);
-  border-radius:4px;box-shadow:none;
-}
-.live-bo-score small{color:var(--ww-muted)}
-.live-bo-score>div{color:var(--ww-ink)}.live-bo-score i{color:var(--ww-muted)}
-.casters-pill-bar{
-  background:linear-gradient(90deg,rgba(15,20,31,.95),rgba(10,13,20,.96));
-  border:1px solid var(--ww-line);box-shadow:none;
-}
-.casters-bar-tag{color:#c9d3e2;border-right-color:rgba(255,255,255,.12)}
-.caster-avatar{border-color:rgba(255,255,255,.28);background:#141a26;color:var(--ww-ink);box-shadow:none}
-.caster-meta strong{color:var(--ww-ink)}.caster-meta small{color:var(--ww-muted)}
-.onair-label{color:#dce4f2}.onair-label small{color:var(--ww-muted)}
-.live-roster{
-  background:linear-gradient(180deg,#0f1522 0%,#0b0f18 55%,#080b11 100%)!important;
-  border:1px solid var(--ww-line-soft);
-}
-.roster-heading{border-bottom:1px solid var(--ww-line-soft)}
-.live-roster.blue .roster-heading>span{color:var(--ww-blue)}.live-roster.red .roster-heading>span{color:var(--ww-red)}
-.roster-heading>strong{color:var(--ww-ink)}
-.live-roster .roster-item{border-bottom:1px solid rgba(255,255,255,.06);color:var(--ww-ink)}
-.live-roster .roster-empty{color:var(--ww-muted)}
-/* 正式实况：左右两栏同时显示禁用和已选，中间信号的边界保持原坐标。 */
-.live-roster .roster-heading {
-  min-height:62px;
-  padding:9px 11px;
-  gap:4px;
-  background:#141c2a;
-}
-.live-roster .roster-heading>span {font-size:13px;font-weight:750;letter-spacing:.08em}
-.live-roster .roster-heading>strong {font-size:20px;line-height:1.2}
-.live-roster .roster-group-label {
-  display:flex;
-  align-items:center;
-  justify-content:space-between;
-  min-height:28px;
-  margin:0;
-  padding:5px 11px;
-  background:#111825;
-  border-bottom:1px solid var(--ww-line-soft);
-  color:#e6edf8;
-  font-size:14px;
-  font-weight:750;
-}
-.live-roster .roster-group-label span {
-  color:#aeb9ca;
-  font-size:13px;
-  font-variant-numeric:tabular-nums;
-}
-.live-roster .roster-ban-group .roster-group-label {color:#ff9daa;background:#211926}
-.live-roster .roster-ban-group .roster-group-label span {color:#efadb7}
-.live-roster .roster-pick-group {margin-top:10px}
-.live-roster .roster-ban-group[hidden]+.roster-pick-group {margin-top:0}
-.live-roster .roster {padding:0;list-style:none}
-.live-roster .roster-item {
-  gap:9px;
-  min-height:53px;
-  padding:4px 9px;
-  font-size:16px;
-  line-height:1.2;
-}
-.live-roster .roster-item:nth-child(even) {background:rgba(255,255,255,.026)}
-.live-roster .roster-item .roster-name {
-  white-space:normal;
-  overflow-wrap:anywhere;
-}
-.live-roster .roster-portrait {
+
+/* 顶部广播抬头栏：玄方杯式无框演播室通栏（保留左右主1广告留白） */
+.live-scorebar{
   position:relative;
-  flex:0 0 44px;
-  width:44px;
-  height:44px;
-  background:#1d2637;
+  border-bottom:1px solid rgba(255,255,255,.10) !important;
+  background:linear-gradient(180deg, rgba(6,10,20,.96) 0%, rgba(4,7,14,.92) 100%) !important;
+  box-shadow:0 8px 28px rgba(0,0,0,.55);
 }
-.live-roster .roster-item img {
-  display:block;
-  width:100%;
-  height:100%;
-  object-fit:contain;
-  object-position:center;
-}
-.live-roster .roster-ban-group .roster-item {min-height:47px}
-.live-roster .roster-ban-group .roster-portrait {flex-basis:38px;width:38px;height:38px}
-.live-roster .roster-ban-group .roster-portrait img {filter:grayscale(.75) brightness(.78)}
-.live-roster .roster-ban-group .roster-portrait::after {
+.live-scorebar::after{
   content:"";
   position:absolute;
-  inset:0;
-  background:linear-gradient(135deg,transparent 47%,#ee8191 48%,#ee8191 52%,transparent 53%);
+  left:0;right:0;bottom:-1px;height:1px;
+  background:linear-gradient(90deg, rgba(59,130,246,.75) 0%, rgba(59,130,246,.12) 22%, rgba(255,255,255,.16) 50%, rgba(244,63,94,.12) 78%, rgba(244,63,94,.75) 100%);
+  pointer-events:none;
 }
-.live-roster .roster-empty {padding:10px 11px;font-size:15px}
+.live-brand{
+  position:relative;
+  padding-left:16px;
+  gap:4px !important;
+}
+.live-brand::before{
+  content:"";
+  position:absolute;left:0;top:50%;transform:translateY(-50%);
+  width:3px;height:46px;border-radius:1px;
+  background:linear-gradient(180deg, #ffffff 0%, #60a5fa 60%, rgba(59,130,246,.2) 100%);
+  box-shadow:0 0 12px rgba(96,165,250,.45);
+}
+.live-brand strong{
+  color:#ffffff;
+  font-size:34px !important;
+  font-weight:900;
+  letter-spacing:.10em;
+  line-height:1.05;
+  text-shadow:0 2px 14px rgba(0,0,0,.6);
+}
+.live-brand span{
+  color:#8da6c8;
+  font-size:13px !important;
+  font-weight:700;
+  letter-spacing:.26em;
+  text-transform:uppercase;
+}
 
+/* 中央计分主区：摒弃多层套盒，干净大气广播排版 */
+.live-scoreboard-mid{
+  position:absolute !important;
+  left:50% !important;
+  top:50% !important;
+  transform:translate(-50%, -50%) !important;
+  flex:none !important;
+  padding:0 16px;
+  border-radius:0;
+  background:transparent;
+  border:0;
+  box-shadow:none;
+  gap:28px !important;
+  z-index:2;
+}
+.live-player-avatar{
+  width:48px !important;height:48px !important;
+  border-radius:50% !important;
+  border:2px solid rgba(255,255,255,.28);
+  background:radial-gradient(circle at 35% 30%, #1c2940, #090e18);
+  color:#ffffff;
+  box-shadow:0 4px 14px rgba(0,0,0,.55);
+}
+.live-competitor.blue .live-player-avatar{
+  border-color:rgba(96,165,250,.9);
+  box-shadow:0 0 0 3px rgba(59,130,246,.16), 0 4px 14px rgba(0,0,0,.5);
+}
+.live-competitor.red .live-player-avatar{
+  border-color:rgba(251,113,133,.9);
+  box-shadow:0 0 0 3px rgba(244,63,94,.16), 0 4px 14px rgba(0,0,0,.5);
+}
+.live-player-info{gap:2px}
+.live-player-info>span{
+  color:#ffffff;
+  font-size:24px !important;
+  font-weight:800;
+  letter-spacing:.03em;
+  line-height:1.15;
+}
+.live-team-total{
+  color:#7e93b0;
+  font-size:13px !important;
+  font-weight:600;
+  letter-spacing:.06em;
+}
+.live-team-total strong{
+  font-size:15px !important;
+  font-weight:800;
+  font-variant-numeric:tabular-nums;
+  margin-left:4px;
+}
+.live-competitor.blue .live-team-total strong{color:#7cc4ff}
+.live-competitor.red .live-team-total strong{color:#ff8ea3}
+
+/* 中央大比分碑：锋利直边 + 底部蓝红阵营细光带 */
+.live-bo-score{
+  position:relative;
+  min-width:118px;
+  padding:5px 20px 7px !important;
+  border-radius:2px !important;
+  background:linear-gradient(180deg, rgba(16,24,42,.92) 0%, rgba(8,12,22,.96) 100%) !important;
+  border:1px solid rgba(255,255,255,.14) !important;
+  border-top-color:rgba(255,255,255,.22) !important;
+  box-shadow:0 8px 24px rgba(0,0,0,.55) !important;
+}
+#ready-view .live-bo-score{min-width:142px;padding:6px 26px 8px !important}
+.live-bo-score::after{
+  content:"";
+  position:absolute;left:0;right:0;bottom:0;height:2px;
+  background:linear-gradient(90deg, #3b82f6 0%, #3b82f6 48%, rgba(255,255,255,.35) 50%, #f43f5e 52%, #f43f5e 100%);
+}
+.live-bo-score small{
+  color:#8096b5;
+  font-size:10px !important;
+  font-weight:800;
+  letter-spacing:.28em;
+  margin-bottom:2px;
+}
+.live-bo-score>div{
+  color:#ffffff;
+  font-size:34px !important;
+  font-weight:900;
+  line-height:1;
+  letter-spacing:.04em;
+  font-variant-numeric:tabular-nums;
+  text-shadow:0 2px 12px rgba(0,0,0,.6);
+}
+.live-bo-score i{
+  color:rgba(255,255,255,.35);
+  font-style:normal;
+  margin:0 6px;
+}
+
+/* 右侧解说与当前播出状态：克制无框广播样式 */
+.casters-pill-bar{
+  background:rgba(10,15,26,.85);
+  border:1px solid rgba(255,255,255,.10);
+  border-radius:2px;
+  box-shadow:none;
+}
+.casters-bar-tag{color:#9eb3cf;border-right-color:rgba(255,255,255,.12)}
+.caster-avatar{border-color:rgba(255,255,255,.24);background:#121b2c;color:#ffffff;box-shadow:none}
+.caster-meta strong{color:#ffffff}.caster-meta small{color:#8da2bf}
+.onair-label{
+  width:auto !important;
+  min-width:250px;
+  padding:0 4px 0 18px;
+  border-radius:0;
+  background:transparent;
+  border:0;
+  border-left:1px solid rgba(255,255,255,.10);
+  box-shadow:none;
+  gap:4px !important;
+}
+.onair-label>span{
+  display:inline-flex;align-items:center;gap:8px;
+  font-size:19px !important;font-weight:800;letter-spacing:.04em;color:#ffffff;
+}
+.onair-label>span::before{
+  content:"";width:7px;height:7px;border-radius:50%;
+  background:#38bdf8;box-shadow:0 0 8px rgba(56,189,248,.8);
+}
+.onair-label small,
+.onair-label #live-attempt-label{
+  color:#94a8c4;
+  font-size:13px !important;
+  font-weight:600;
+  letter-spacing:.04em;
+  font-variant-numeric:tabular-nums;
+  max-width:none;
+}
+
+/* 左右角色阵容侧栏：玄方杯式贴边齐整、直角建筑感、完整高清方形头像 */
+.live-roster{
+  display:flex !important;
+  flex-direction:column !important;
+  border-radius:2px !important;
+  background:linear-gradient(180deg, rgba(10,15,26,.96) 0%, rgba(6,9,17,.98) 100%) !important;
+  border:1px solid rgba(255,255,255,.09) !important;
+  box-shadow:0 12px 32px rgba(0,0,0,.55) !important;
+  position:relative;
+  overflow:hidden;
+}
+.live-roster.blue{border-top:3px solid #3b82f6 !important}
+.live-roster.red{border-top:3px solid #f43f5e !important}
+
+.live-roster .roster-heading{
+  flex:0 0 auto;
+  min-height:54px;
+  padding:8px 14px;
+  gap:2px;
+  border-bottom:1px solid rgba(255,255,255,.09);
+}
+.live-roster.blue .roster-heading{
+  background:linear-gradient(90deg, rgba(37,99,235,.22) 0%, rgba(10,15,26,.92) 72%);
+}
+.live-roster.red .roster-heading{
+  background:linear-gradient(270deg, rgba(225,29,72,.22) 0%, rgba(10,15,26,.92) 72%);
+}
+.live-roster .roster-heading>span{
+  font-size:11px;font-weight:800;letter-spacing:.16em;text-transform:uppercase;
+}
+.live-roster.blue .roster-heading>span{color:#60a5fa}
+.live-roster.red .roster-heading>span{color:#fb7185}
+.live-roster .roster-heading>strong{
+  color:#ffffff;font-size:20px;line-height:1.15;font-weight:850;letter-spacing:.02em;
+}
+
+.live-roster .roster-ban-group{flex:0 0 auto;display:flex;flex-direction:column}
+.live-roster .roster-pick-group{flex:1 1 auto;min-height:0;display:flex;flex-direction:column;margin-top:0}
+.live-roster .roster-ban-group[hidden]+.roster-pick-group{margin-top:0}
+
+/* 禁用 / 已选 分组条：极致纤薄利落 */
+.live-roster .roster-group-label{
+  position:relative;
+  flex:0 0 auto;
+  display:flex;align-items:center;justify-content:space-between;
+  min-height:24px;margin:0;padding:3px 12px 3px 14px;
+  background:#0a101d;
+  border-top:1px solid rgba(255,255,255,.06);
+  border-bottom:1px solid rgba(255,255,255,.09);
+  font-size:11px;font-weight:800;letter-spacing:.14em;text-transform:uppercase;
+}
+.live-roster .roster-group-label::before{
+  content:"";position:absolute;left:0;top:0;bottom:0;width:3px;background:currentColor;
+}
+.live-roster .roster-group-label span{
+  padding:0 6px;border-radius:2px;
+  background:rgba(255,255,255,.07);
+  color:#c8d8ee;font-size:11px;font-weight:700;font-variant-numeric:tabular-nums;
+}
+.live-roster .roster-ban-group .roster-group-label{
+  color:#fb7185;background:linear-gradient(90deg, rgba(159,18,57,.28), rgba(16,10,16,.95));
+}
+.live-roster .roster-ban-group .roster-group-label span{
+  background:rgba(244,63,94,.16);color:#fda4af;
+}
+.live-roster.blue .roster-pick-group .roster-group-label{
+  color:#60a5fa;background:linear-gradient(90deg, rgba(29,78,216,.24), rgba(9,14,25,.95));
+}
+.live-roster.red .roster-pick-group .roster-group-label{
+  color:#fb7185;background:linear-gradient(90deg, rgba(190,18,60,.24), rgba(16,10,16,.95));
+}
+
+/* 角色行列表：干净、无多余装饰、头肩完整大头像 */
+.live-roster .roster{padding:0;list-style:none;counter-reset:roster-idx}
+.live-roster .roster-pick-group .roster{flex:1 1 auto;min-height:0;display:flex;flex-direction:column}
+
+.live-roster .roster-item{
+  position:relative;
+  display:flex;align-items:center;
+  gap:11px;
+  min-height:52px;
+  padding:3px 12px 3px 10px;
+  border-bottom:1px solid rgba(255,255,255,.06);
+  background:transparent;
+  color:#ffffff;
+  font-size:16px;font-weight:700;line-height:1.2;
+  counter-increment:roster-idx;
+}
+.live-roster .roster-item:last-child{border-bottom:0}
+.live-roster .roster-pick-group .roster-item{
+  flex:1 1 0;min-height:0;
+}
+.live-roster .roster-pick-group .roster-item:nth-child(even){
+  background:rgba(255,255,255,.022);
+}
+/* 左侧极细 2px 阵营指示竖线 */
+.live-roster.blue .roster-pick-group .roster-item::before{
+  content:"";position:absolute;left:0;top:0;bottom:0;width:2px;
+  background:rgba(59,130,246,.72);
+}
+.live-roster.red .roster-pick-group .roster-item::before{
+  content:"";position:absolute;left:0;top:0;bottom:0;width:2px;
+  background:rgba(244,63,94,.72);
+}
+
+/* 右侧极简序号（tabular-nums） */
+.live-roster .roster-pick-group .roster-item::after{
+  content:"0" counter(roster-idx);
+  margin-left:auto;flex:0 0 auto;
+  font-size:12px;font-weight:700;
+  font-variant-numeric:tabular-nums;
+  color:rgba(148,172,204,.46);
+  letter-spacing:.04em;
+}
+
+.live-roster .roster-item .roster-name{
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+  color:#f8fbff;font-size:16px;font-weight:750;letter-spacing:.01em;
+}
+
+/* 完整高清方形利落头像（绝不斜切遮挡角色面部） */
+.live-roster .roster-portrait{
+  position:relative;
+  flex:0 0 46px;width:46px;height:46px;
+  border-radius:2px;
+  overflow:hidden;
+  background:#111929;
+  border:1px solid rgba(255,255,255,.16);
+  box-shadow:0 2px 8px rgba(0,0,0,.45);
+}
+.live-roster.blue .roster-pick-group .roster-portrait{
+  border-color:rgba(96,165,250,.42);
+}
+.live-roster.red .roster-pick-group .roster-portrait{
+  border-color:rgba(251,113,133,.42);
+}
+.live-roster .roster-item img{
+  display:block;width:100%;height:100%;
+  object-fit:cover;object-position:center 16%;
+}
+
+/* 禁用栏：沉稳去色 + 极简红斜线 + 右侧干净 BAN 标识 */
+.live-roster .roster-ban-group .roster-item{
+  min-height:44px;
+  padding-top:2px;padding-bottom:2px;
+  background:rgba(14,9,14,.55);
+  color:#8f96a6;
+}
+.live-roster .roster-ban-group .roster-item:nth-child(even){
+  background:rgba(22,12,18,.58);
+}
+.live-roster .roster-ban-group .roster-name{
+  color:#9aa1b2;font-size:14px;font-weight:600;
+}
+.live-roster .roster-ban-group .roster-item::after{
+  content:"BAN";
+  margin-left:auto;flex:0 0 auto;
+  padding:1px 5px;border-radius:2px;
+  background:rgba(244,63,94,.12);
+  border:1px solid rgba(244,63,94,.28);
+  color:#fb7185;
+  font-size:10px;font-weight:800;letter-spacing:.08em;
+}
+.live-roster .roster-ban-group .roster-portrait{
+  flex:0 0 36px;width:36px;height:36px;
+  border-radius:2px;
+  border:1px solid rgba(244,63,94,.36);
+}
+.live-roster .roster-ban-group .roster-portrait img{
+  filter:grayscale(.9) brightness(.65) contrast(1.08);
+}
+.live-roster .roster-ban-group .roster-portrait::after{
+  content:"";position:absolute;inset:0;
+  background:linear-gradient(135deg, transparent 46.5%, rgba(244,63,94,.92) 48%, rgba(244,63,94,.92) 52%, transparent 53.5%);
+}
+.live-roster .roster-empty{padding:10px 12px;font-size:13px;color:#7386a1}
+
+/* 中间游戏直播画面框：玄方杯纯净 1px 精密直边框，绝不抢画面主体 */
 .live-match .feed-stack{
-  border-radius:4px!important;border:1px solid var(--ww-line)!important;
-  box-shadow:0 16px 44px rgba(0,0,0,.62)!important;background:#070a10!important;
+  border-radius:2px !important;
+  border:1px solid rgba(255,255,255,.12) !important;
+  box-shadow:0 20px 52px rgba(0,0,0,.78) !important;
+  background:#03050a !important;
 }
 .live-match .feed-stack .feed-title{
-  background:linear-gradient(90deg,rgba(16,22,34,.96),rgba(10,13,20,.96))!important;
-  border-bottom:1px solid var(--ww-line-soft)!important;
+  height:40px !important;
+  min-height:40px !important;
+  background:linear-gradient(90deg, rgba(10,16,28,.96) 0%, rgba(6,10,18,.96) 100%) !important;
+  border-bottom:1px solid rgba(255,255,255,.08) !important;
 }
-.live-match .feed-stack .feed-screen{background:#070a10!important}
+.live-match .feed-stack .feed.blue .feed-title{
+  border-top:2px solid #3b82f6;
+}
+.live-match .feed-stack .feed.red .feed-title{
+  border-top:2px solid #f43f5e;
+}
+.live-match .feed-stack .feed.blue .feed-title strong,
+.live-match .feed-stack .feed.red .feed-title strong{
+  display:inline-flex;align-items:center;gap:9px;
+  color:#ffffff;font-size:18px;font-weight:800;letter-spacing:.03em;
+}
+.live-match .feed-stack .feed.blue .feed-title strong::before{
+  content:"";width:8px;height:8px;border-radius:1px;background:#3b82f6;box-shadow:0 0 8px rgba(59,130,246,.8);
+}
+.live-match .feed-stack .feed.red .feed-title strong::before{
+  content:"";width:8px;height:8px;border-radius:1px;background:#f43f5e;box-shadow:0 0 8px rgba(244,63,94,.8);
+}
+.live-match .feed-stack .feed-title>span{
+  padding:2px 10px;border-radius:2px;
+  background:rgba(255,255,255,.06);
+  border:1px solid rgba(255,255,255,.12);
+  color:#b6c6dc;font-size:12px;font-weight:600;letter-spacing:.04em;
+}
+.live-match .feed-stack .feed-screen{background:#03050a !important}
 .feed-empty{
-  background:radial-gradient(circle at center,rgba(24,31,46,.42) 0%,rgba(8,11,17,.96) 76%)!important;
-  border:0!important;
+  background:
+    radial-gradient(circle at 50% 48%, rgba(28,68,148,.14) 0%, rgba(8,13,24,.55) 42%, rgba(3,5,10,.98) 78%),
+    linear-gradient(rgba(255,255,255,.025) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(255,255,255,.025) 1px, transparent 1px) !important;
+  background-size:100% 100%, 56px 56px, 56px 56px !important;
+  border:0 !important;
 }
-.feed-empty strong{color:var(--ww-ink)!important;text-shadow:none!important}
-.feed-empty span{color:var(--ww-muted)!important;background:rgba(12,16,25,.82)!important;border:1px solid var(--ww-line)!important}
-.live-footer{border-top:1px solid var(--ww-line)!important;color:var(--ww-muted)}
-.live-footer>p{color:var(--ww-ink)}
-.live-team-score{color:var(--ww-muted);border-radius:3px}
-.live-team-score.is-current{background:rgba(255,255,255,.09);border:1px solid rgba(255,255,255,.22);color:var(--ww-ink)}
+.feed-empty strong{
+  color:#e8f0fc !important;
+  font-size:28px;font-weight:800;letter-spacing:.14em;
+  text-shadow:none !important;
+}
+.feed-empty span{
+  color:#8da3c2 !important;
+  background:rgba(10,16,28,.85) !important;
+  border:1px solid rgba(255,255,255,.12) !important;
+  padding:7px 18px;border-radius:2px !important;font-size:14px;letter-spacing:.05em;
+}
+
+/* 底部比分数据栏：玄方杯同款电视转播 Lower Third（彻底消除按钮感） */
+.live-footer{
+  border-top:1px solid rgba(255,255,255,.10) !important;
+  background:linear-gradient(180deg, rgba(6,10,18,.96) 0%, rgba(3,5,10,.99) 100%) !important;
+  color:#9bb0cc;
+  padding:0 4px;
+  gap:20px !important;
+}
+.live-footer .live-footer-side{
+  width:auto !important;
+  flex:1 1 0;
+  display:flex !important;
+  flex-direction:row !important;
+  align-items:center !important;
+  justify-content:flex-start !important;
+  gap:16px !important;
+  min-width:0;
+}
+.live-footer .live-footer-side:last-child{
+  flex-direction:row-reverse !important;
+  justify-content:flex-start !important;
+}
+.live-footer-identity{
+  display:flex;flex-direction:column;align-items:flex-start;gap:2px;
+  padding-right:16px;
+  border-right:1px solid rgba(255,255,255,.10);
+  min-width:86px;flex:0 0 auto;
+}
+.live-footer .live-footer-side:last-child .live-footer-identity{
+  align-items:flex-end;
+  padding-right:0;padding-left:16px;
+  border-right:0;border-left:1px solid rgba(255,255,255,.10);
+}
+.live-footer-identity>span{
+  color:#ffffff;font-size:17px;font-weight:800;line-height:1.15;letter-spacing:.02em;
+}
+.live-footer-identity>small{
+  color:#7f96b8;font-size:12px !important;font-weight:700;letter-spacing:.08em;
+}
+
+/* 队伍比分：上下双行电视数据列，无边框无药丸 */
+.live-team-scores{
+  display:flex !important;
+  align-items:stretch;
+  gap:0 !important;
+}
+.live-footer-side:last-child .live-team-scores{
+  flex-direction:row-reverse !important;
+}
+.live-team-score{
+  position:relative;
+  display:flex !important;
+  flex-direction:column !important;
+  align-items:center !important;
+  justify-content:center;
+  gap:3px !important;
+  min-width:118px;
+  padding:8px 18px !important;
+  border:0 !important;
+  border-radius:0 !important;
+  background:transparent !important;
+  box-shadow:none !important;
+  color:#90a4c0;
+}
+.live-team-score+.live-team-score::before{
+  content:"";
+  position:absolute;left:0;top:16px;bottom:16px;width:1px;
+  background:rgba(255,255,255,.08);
+}
+.live-footer-side:last-child .live-team-score+.live-team-score::before{
+  left:auto;right:0;
+}
+.live-team-score small{
+  font-size:11px !important;
+  font-weight:700;
+  color:#7e93b0;
+  letter-spacing:.10em;
+  line-height:1.2;
+}
+.live-team-score strong{
+  font-size:24px !important;
+  font-weight:900;
+  color:#e2ebf8;
+  line-height:1.1;
+  font-variant-numeric:tabular-nums;
+  letter-spacing:.02em;
+}
+/* 当前队：顶部 2px 广播高亮光条 + 极微弱垂光 */
+.live-team-score.is-current{
+  background:linear-gradient(180deg, rgba(59,130,246,.14) 0%, transparent 78%) !important;
+}
+.live-team-score.is-current::after{
+  content:"";
+  position:absolute;left:12px;right:12px;top:0;height:2px;
+  background:#60a5fa;
+  box-shadow:0 0 10px rgba(96,165,250,.75);
+}
+.live-footer-side:last-child .live-team-score.is-current{
+  background:linear-gradient(180deg, rgba(244,63,94,.14) 0%, transparent 78%) !important;
+}
+.live-footer-side:last-child .live-team-score.is-current::after{
+  background:#fb7185;
+  box-shadow:0 0 10px rgba(251,113,133,.75);
+}
+.live-team-score.is-current small{color:#c4dcfa}
+.live-footer-side:last-child .live-team-score.is-current small{color:#fecdd3}
+.live-team-score.is-current strong{color:#ffffff}
+
+/* 总分列特殊高亮 */
+.live-team-score:last-child strong{color:#7cc4ff}
+.live-footer-side:last-child .live-team-score:last-child strong{color:#ff8ea3}
+
+/* 中央当前直播铭牌：玄方杯式极简居中广播条 */
+.live-footer>p{
+  position:relative;
+  flex:0 0 auto;
+  padding:8px 28px !important;
+  border-radius:2px !important;
+  background:linear-gradient(180deg, rgba(16,24,40,.88) 0%, rgba(8,12,22,.92) 100%) !important;
+  border:1px solid rgba(255,255,255,.12) !important;
+  border-bottom:2px solid rgba(96,165,250,.75) !important;
+  color:#ffffff !important;
+  font-size:18px !important;
+  font-weight:800 !important;
+  letter-spacing:.08em !important;
+  box-shadow:0 4px 16px rgba(0,0,0,.45) !important;
+}
 
 /* 5. 比分预测 (#predict-view) */
 #predict-view.predict-scene{

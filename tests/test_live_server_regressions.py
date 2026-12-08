@@ -31,7 +31,7 @@ class BackendRegressions(unittest.TestCase):
             result = subprocess.run([sys.executable, str(ROOT / 'live_server.py'), '--port', address.rsplit(':', 1)[1]],
                 env=proxy_environment(proxy), capture_output=True, text=True, timeout=5)
             self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-            self.assertIn('旧雨杯第二季S2播出服务已在运行', result.stdout)
+            self.assertIn('旧雨杯播出服务已在运行', result.stdout)
             self.assertEqual(proxy_requests, [])
 
     def test_public_media_keeps_configured_proxy(self):

@@ -1,5 +1,5 @@
 /* 构建标记：由 delivery/make_build_info.py 在打包时生成，请勿手改。 */
-window.JIUYU_BUILD={"id": "20261125-8C34D7", "code": "8C34D7", "date": "2026-11-25", "version": "2026.11.11-fixed5", "files": 1477};
+window.JIUYU_BUILD={"id": "20261208-37FFEB", "code": "37FFEB", "date": "2026-12-08", "version": "2026.12.08-wuwa63", "files": 532};
 (function(){
  try{
   if(window.top!==window)return;                                              // 被内嵌的 iframe 不显示

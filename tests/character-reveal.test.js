@@ -14,12 +14,14 @@ test('新角色替换旧角色，旧定时器和异步声音不能干扰新展�
  callbacks[0]();assert.deepEqual(events,[]);callbacks[1]();assert.deepEqual(events,['end']);assert.equal(c.valid(two),false);
  c.start(3000);c.stop();assert.equal(c.active(),false);
 });
-test('60个选角项均动态解析本地官网素材，并且文件与来源哈希一致',()=>{
+test('63个选角项均动态解析本地官网素材，并且文件与来源哈希一致',()=>{
  const fs=require('node:fs'),path=require('node:path'),vm=require('node:vm'),crypto=require('node:crypto');
  const ctx={window:{}};vm.runInNewContext(fs.readFileSync(require.resolve('../characters-data.js'),'utf8'),ctx);const registry=require('../character-media.js');
- assert.equal(ctx.window.ALL_CHARACTERS.length,60);
- for(const character of ctx.window.ALL_CHARACTERS){const m=mediaFor(character,registry);assert.equal(m.kind,'artwork-motion',character.name);assert.ok(m.voice,character.name);
-  for(const key of ['art','voice']){const bytes=fs.readFileSync(path.join(__dirname,'..',m[key]));assert.equal(crypto.createHash('sha256').update(bytes).digest('hex'),registry[character.id][key+'Sha256']);}
+ assert.equal(ctx.window.ALL_CHARACTERS.length,63);
+ const silentPending=new Set(['anna','lucielle']);
+ for(const character of ctx.window.ALL_CHARACTERS){const m=mediaFor(character,registry);assert.equal(m.kind,'artwork-motion',character.name);
+  const artBytes=fs.readFileSync(path.join(__dirname,'..',m.art));assert.equal(crypto.createHash('sha256').update(artBytes).digest('hex'),registry[character.id].artSha256,character.name+' art hash');
+  if(!silentPending.has(character.id)){assert.ok(m.voice,character.name);const voiceBytes=fs.readFileSync(path.join(__dirname,'..',m.voice));assert.equal(crypto.createHash('sha256').update(voiceBytes).digest('hex'),registry[character.id].voiceSha256,character.name+' voice hash');}
  }
 });
 

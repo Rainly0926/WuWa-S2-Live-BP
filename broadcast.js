@@ -50,7 +50,7 @@
   }
   function switchScene(scene){
     desired=scene;if(current===null){show(scene);return;}if(current===scene){clearTimeout(timer);clearTimeout(swapTimer);document.getElementById('scene-cover').classList.remove('active');return;}
-    clearTimeout(timer);clearTimeout(swapTimer);const cover=document.getElementById('scene-cover');const sub=document.getElementById('cover-sub');if(sub)sub.textContent=({bp:'BAN & PICK · 阵容禁用挑选',versus:'PK · 阵容对阵',warmup:'WARM UP · 选手热身',predict:'SCORE PREDICTION · 比分预测',ready:'LIVE · 比赛实况',result:'MATCH RESULT · 本场比赛结果',schedule_today:'TODAY SCHEDULE · 今日赛程预告',schedule_future:'UPCOMING · 未来赛程预告',promotion:'PROMOTION · 选手晋级'})[desired]||'旧雨杯第二季S2 · 鸣潮竞速赛';cover.classList.remove('active');void cover.offsetWidth;cover.classList.add('active');
+    clearTimeout(timer);clearTimeout(swapTimer);const cover=document.getElementById('scene-cover');const sub=document.getElementById('cover-sub');if(sub)sub.textContent=({bp:'BAN & PICK · 阵容禁用挑选',versus:'PK · 阵容对阵',warmup:'WARM UP · 选手热身',predict:'SCORE PREDICTION · 比分预测',ready:'LIVE · 比赛实况',result:'MATCH RESULT · 本场比赛结果',schedule_today:'TODAY SCHEDULE · 今日赛程预告',schedule_future:'UPCOMING · 未来赛程预告',promotion:'PROMOTION · 选手晋级'})[desired]||'旧雨杯 · 鸣潮竞速赛';cover.classList.remove('active');void cover.offsetWidth;cover.classList.add('active');
     const reduced=matchMedia('(prefers-reduced-motion: reduce)').matches;
     swapTimer=setTimeout(()=>{show(desired);window.JiuyuSFX?.play?.('transition');},reduced?0:750);
     timer=setTimeout(()=>cover.classList.remove('active'),reduced?0:1650);
@@ -183,9 +183,10 @@
      });
    }
   function renderWaitingClock(){
-    const c=state.waitingClock,left=window.BroadcastModel.waitingRemaining(c);
-    document.getElementById('waiting-countdown').textContent=String(Math.floor(left/60)).padStart(2,'0')+':'+String(left%60).padStart(2,'0');
-    const wc=document.getElementById('warmup-clock');if(wc)wc.textContent=document.getElementById('waiting-countdown').textContent;document.getElementById('waiting-clock-status').textContent=left===0?'准备就绪 · 等待导播切换':c.startedAt!==null?'选手准备中':left===c.duration?'等待导播开始':'倒计时已暂停';
+    const clock=document.getElementById('warmup-clock');
+    if(!clock)return;
+    const left=window.BroadcastModel.waitingRemaining(state.waitingClock);
+    clock.textContent=String(Math.floor(left/60)).padStart(2,'0')+':'+String(left%60).padStart(2,'0');
   }
   setInterval(renderWaitingClock,250);
   function renderBP(){
@@ -196,7 +197,7 @@
         document.querySelectorAll('[data-name="'+p+'"]').forEach(e=>{e.textContent=name;e.title=name;});
         document.querySelectorAll('[data-initial="'+p+'"]').forEach(el=>el.textContent=Array.from(name).slice(0,2).join(''));
         {const pvi=document.querySelector('#pv-avatar-'+p+' span');if(pvi)pvi.textContent=Array.from(name).slice(0,2).join('');}
-        document.querySelector('[data-sub="'+p+'"]').textContent=s['p'+p+'sub']||'旧雨杯第二季S2参赛选手';
+        document.querySelector('[data-sub="'+p+'"]').textContent=s['p'+p+'sub']||'旧雨杯参赛选手';
         document.querySelectorAll('[data-score="'+p+'"]').forEach(e=>e.textContent=Number(s['scoreP'+p])||0);roster(p,s);
       }
       lastBPObj=s;renderMatchup(s);renderWarmupLineups();renderCastersAndScenes(state,s);renderSource(state);

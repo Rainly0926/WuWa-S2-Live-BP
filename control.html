@@ -2,7 +2,7 @@
 <html lang="zh-CN">
 <head>
 <meta charset="UTF-8">
-<title>旧雨杯第二季S2 · 选手与 BP</title>
+<title>旧雨杯 · 选手与 BP</title>
 <link rel="stylesheet" href="./theme-wuwa-deep.css">
 <style>
 
@@ -270,12 +270,12 @@ body::before {
 <script src="sync-security.js"></script><script src="./bp-authority.js"></script>
 <script src="./sync-config.js?v=20261024audit"></script>
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<link rel="stylesheet" href="broadcast.css?v=20261025unified">
+<link rel="stylesheet" href="broadcast.css?v=20261208wuwa63">
 <style>body::before{display:none}#ctrl-header{flex-wrap:wrap;gap:10px}#player-names{flex-wrap:wrap}.name-block{min-width:200px}#mode-toggle-bar{flex-wrap:wrap}#broadcast-controls{position:relative;z-index:10;margin:0 auto 16px;max-width:1320px}@media(max-width:700px){#main-grid{display:flex;flex-direction:column}#bp-status{width:100%}#char-panel{min-width:0}#player-names .name-block{min-width:0;width:100%}.ctrl-title{font-size:16px}#char-grid{grid-template-columns:repeat(auto-fill,minmax(75px,1fr))}}</style>
 <link rel="stylesheet" href="console.css?v=20261026console2">
 </head>
 <body class="console-mode console-bp" data-console-page="bp">
-<aside class="console-sidebar"><a class="console-brand" data-console-link="studio.html" href="studio.html"><span class="console-brand-mark"><img src="images/lanan-brand-original.png" alt=""></span><span><strong>旧雨杯第二季S2</strong><small>赛事控制中心</small></span></a><nav class="console-nav" aria-label="赛事工具"><a data-console-link="studio.html" href="studio.html">导播工作台</a><a data-console-link="control.html" href="control.html" aria-current="page">选手与 BP</a><a data-console-link="player.html" href="player.html">选手选角端</a><a data-console-link="stream.html" href="stream.html">选手投屏端</a><a data-console-link="使用说明.html" href="使用说明.html">使用说明</a></nav><div class="console-sidebar-note"><strong>开赛前，先走一轮彩排</strong><p>选角、声音、画面与比分都确认后，再正式播出。</p><a data-console-link="使用说明.html#rehearsal" href="使用说明.html#rehearsal">查看彩排清单</a></div></aside><main class="console-main"><header class="console-page-header"><div><div class="console-context-bar"><span class="mode-scope">赛事操作台</span><span class="remote-scope">正在读取频道</span></div><h1>选手与 BP</h1><p>先核对双方信息，再按当前回合禁用或锁定角色。输入的选手资料会实时同步到播出页。</p></div><div class="console-header-actions"><a class="console-help" data-console-link="使用说明.html" href="使用说明.html">使用说明</a><a class="console-primary-link" data-console-link="broadcast.html" href="broadcast.html" target="jiuyu-output">打开播出画面 <span aria-hidden="true">↗</span></a></div></header>
+<aside class="console-sidebar"><a class="console-brand" data-console-link="studio.html" href="studio.html"><span class="console-brand-mark"><img src="images/lanan-brand-original.png" alt=""></span><span><strong>旧雨杯</strong><small>赛事控制中心</small></span></a><nav class="console-nav" aria-label="赛事工具"><a data-console-link="studio.html" href="studio.html">导播工作台</a><a data-console-link="control.html" href="control.html" aria-current="page">选手与 BP</a><a data-console-link="player.html" href="player.html">选手选角端</a><a data-console-link="stream.html" href="stream.html">选手投屏端</a><a data-console-link="使用说明.html" href="使用说明.html">使用说明</a></nav><div class="console-sidebar-note"><strong>开赛前，先走一轮彩排</strong><p>选角、声音、画面与比分都确认后，再正式播出。</p><a data-console-link="使用说明.html#rehearsal" href="使用说明.html#rehearsal">查看彩排清单</a></div></aside><main class="console-main"><header class="console-page-header"><div><div class="console-context-bar"><span class="mode-scope">赛事操作台</span><span class="remote-scope">正在读取频道</span></div><h1>选手与 BP</h1><p>先核对双方信息，再按当前回合禁用或锁定角色。输入的选手资料会实时同步到播出页。</p></div><div class="console-header-actions"><a class="console-help" data-console-link="使用说明.html" href="使用说明.html">使用说明</a><a class="console-primary-link" data-console-link="broadcast.html" href="broadcast.html" target="jiuyu-output">打开播出画面 <span aria-hidden="true">↗</span></a></div></header>
 
 <div id="ctrl-app">
 
@@ -314,14 +314,14 @@ body::before {
       <label for="p1-name-in">选手名称</label>
       <input class="name-input" id="p1-name-in" value="玩家一" maxlength="40" autocomplete="off" oninput="syncNames()" aria-describedby="participant-name-hint">
       <label for="p1-sub-in">选手介绍 <span class="optional-label">选填</span></label>
-      <input class="name-sub-input" id="p1-sub-in" value="旧雨杯第二季S2参赛选手" maxlength="80" autocomplete="off" oninput="syncNames()">
+      <input class="name-sub-input" id="p1-sub-in" value="旧雨杯参赛选手" maxlength="80" autocomplete="off" oninput="syncNames()">
     </div>
     <div class="name-block" data-player="2">
       <div class="participant-heading"><span class="side-token">B</span><div><h2>B 方选手</h2><p>右侧阵容 · P2</p></div><span class="participant-state">输入即同步</span></div>
       <label for="p2-name-in">选手名称</label>
       <input class="name-input" id="p2-name-in" value="玩家二" maxlength="40" autocomplete="off" oninput="syncNames()" aria-describedby="participant-name-hint">
       <label for="p2-sub-in">选手介绍 <span class="optional-label">选填</span></label>
-      <input class="name-sub-input" id="p2-sub-in" value="旧雨杯第二季S2参赛选手" maxlength="80" autocomplete="off" oninput="syncNames()">
+      <input class="name-sub-input" id="p2-sub-in" value="旧雨杯参赛选手" maxlength="80" autocomplete="off" oninput="syncNames()">
     </div>
   </section>
   <p class="console-field-hint" id="participant-name-hint">名称会出现在 BP、阵容对阵和比赛实况中。头像、直播来源与比分可在下方「播出与来源设置」中调整。</p>
@@ -393,6 +393,7 @@ body::before {
         <button class="c-filter-btn" onclick="setGenFilter(1, this)">1代C</button>
         <button class="c-filter-btn" onclick="setGenFilter(2, this)">2代C</button>
         <button class="c-filter-btn" onclick="setGenFilter(3, this)">3代C</button>
+        <button class="c-filter-btn" onclick="setGenFilter(4, this)">4代C</button>
         <button class="c-filter-btn" onclick="setFilter('fourStar', this)">4星专属</button>
         <input class="char-search-input" id="search-input" aria-label="搜索角色" placeholder="搜索角色..." oninput="renderGrid()">
       </div>
@@ -433,7 +434,7 @@ let S = {
   step: 0, p1bans: [], p2bans: [], p1picks: [], p2picks: [],
   selected: null, done: false, scoreP1: 0, scoreP2: 0,
   p1name: '玩家一', p2name: '玩家二',
-  p1sub: '旧雨杯第二季S2参赛选手', p2sub: '旧雨杯第二季S2参赛选手',
+  p1sub: '旧雨杯参赛选手', p2sub: '旧雨杯参赛选手',
   holoEnemies: ['飞廉之猩','燎照之骑','无冠者','芙露德莉斯','赫卡忒','罗蕾莱'],
   holoCurrentEnemy: 0, holoScore: 0,
   mode: 'ban_pick',
@@ -1213,8 +1214,8 @@ function renderAll(){
   document.getElementById('mode-badge').textContent = isDeciderMode(S.mode) ? '决胜局 BP · '+(S.mode==='decider_p1first'?'先办先选':'先办后选') : S.mode === 'pick_only' ? '24进16 · 仅选角色' : '16强 · BAN/PICK';
   document.getElementById('p1-name-in').value = S.p1name || '玩家一';
   document.getElementById('p2-name-in').value = S.p2name || '玩家二';
-  document.getElementById('p1-sub-in').value = S.p1sub || '旧雨杯第二季S2参赛选手';
-  document.getElementById('p2-sub-in').value = S.p2sub || '旧雨杯第二季S2参赛选手';
+  document.getElementById('p1-sub-in').value = S.p1sub || '旧雨杯参赛选手';
+  document.getElementById('p2-sub-in').value = S.p2sub || '旧雨杯参赛选手';
   renderScores();
   const undoBtn = document.getElementById('undo-btn');
   if(undoBtn) undoBtn.disabled = !(Number.isInteger(S.step) && S.step > 0);
@@ -1255,7 +1256,7 @@ try{
 setInterval(()=>{if(Date.now()-banWorkerTick>1500){renderCountdown();checkBanTimeout();}},250);
 </script>
 
-<script src="broadcast-runtime.js?v=20261203vsart1"></script>
+<script src="broadcast-runtime.js?v=20261208wuwa63"></script>
 <script src="console-ui.js?v=20261026console"></script>
 <script src="build-info.js"></script>
 </body>

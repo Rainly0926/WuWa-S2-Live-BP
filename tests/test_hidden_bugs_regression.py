@@ -74,6 +74,30 @@ class HiddenBugsServerAndPackagingTests(unittest.TestCase):
         src = (ROOT / 'delivery/verify_handoff.py').read_text(encoding='utf-8')
         self.assertIn("if u.path.endswith('/') and target.is_dir():", src)
 
+    def test_live_server_yt_dlp_uses_explicit_utf8_decoding(self):
+        src = (ROOT / 'live_server.py').read_text(encoding='utf-8')
+        self.assertIn("'encoding': 'utf-8', 'errors': 'replace'", src)
+        self.assertIn('CREATE_NO_WINDOW', src)
+
+    def test_director_and_obs_portals_expose_transition_links(self):
+        bh = load_module('build_handoff_transition_portal', 'delivery/build_handoff.py')
+        for role, label in (('director', '导播'), ('obs', 'OBS')):
+            en = bh.entry(role, label)
+            self.assertIn('transition.html?dynamic=1', en)
+            self.assertIn('转场.html', en)
+        for role, label in (('a', 'A方'), ('b', 'B方')):
+            en = bh.entry(role, label)
+            self.assertNotIn('transition.html', en)
+
+    def test_go_sfx_launcher_enables_job_breakaway_and_passes_unit_tests(self):
+        launcher_dir = ROOT / 'packaging' / 'jiuyu-launcher'
+        win_go = (launcher_dir / 'platform_windows.go').read_text(encoding='utf-8')
+        self.assertIn('jobObjectLimitKillOnJobClose | jobObjectLimitBreakawayOK', win_go)
+        go_bin = subprocess.run(['which', 'go'], capture_output=True, text=True).stdout.strip()
+        if go_bin:
+            res = subprocess.run([go_bin, 'test', './...'], cwd=str(launcher_dir), capture_output=True, text=True)
+            self.assertEqual(res.returncode, 0, res.stdout + res.stderr)
+
 
 if __name__ == '__main__':
     unittest.main()

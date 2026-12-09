@@ -307,7 +307,10 @@ def register_media(url,headers=None):
 
 def _extract_room(url):
     try:
-        process=subprocess.run([sys.executable,'-m','yt_dlp','--dump-single-json','--skip-download','--no-playlist','--no-warnings','--socket-timeout','8','--retries','0',url],capture_output=True,text=True,timeout=55)
+        run_kwargs = {'capture_output': True, 'text': True, 'encoding': 'utf-8', 'errors': 'replace', 'timeout': 55}
+        if os.name == 'nt' and hasattr(subprocess, 'CREATE_NO_WINDOW'):
+            run_kwargs['creationflags'] = subprocess.CREATE_NO_WINDOW
+        process=subprocess.run([sys.executable,'-m','yt_dlp','--dump-single-json','--skip-download','--no-playlist','--no-warnings','--socket-timeout','8','--retries','0',url],**run_kwargs)
     except subprocess.TimeoutExpired as exc:
         raise ValueError('直播间解析超时，请稍后重试或切换到选手投屏') from exc
     if process.returncode:

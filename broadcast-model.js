@@ -1,6 +1,6 @@
 (function(root){
   'use strict';
-  const scenes = ['bp', 'versus', 'warmup', 'predict', 'ready', 'result', 'schedule_today', 'schedule_future', 'promotion'];
+  const scenes = ['prematch', 'bp', 'versus', 'warmup', 'predict', 'ready', 'result', 'schedule_today', 'schedule_future', 'promotion'];
   const DEFAULT_PREDICTIONS = [
     { name: '旧雨', handle: '抖音：旧雨', avatar: '', score1: 2, score2: 1, enabled: true },
     { name: '螃蟹', handle: '抖音：螃蟹账号', avatar: '', score1: 2, score2: 0, enabled: true },
@@ -24,6 +24,14 @@
   }
   function safeAvatar(value){
     if(typeof value !== 'string' || value.length > 70000) return '';
+    const s = value.trim();
+    if(/^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(s)) return s;
+    if(/^https:\/\/[^\s<>"']+$/.test(s)) return s;
+    if(/^(?:\.\/)?[\p{L}\p{N}_ .\/-]+\.(?:png|jpe?g|webp)$/iu.test(s) && !s.startsWith('/') && !s.includes('..')) return s;
+    return '';
+  }
+  function safePoster(value){
+    if(typeof value !== 'string' || value.length > 96000) return '';
     const s = value.trim();
     if(/^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(s)) return s;
     if(/^https:\/\/[^\s<>"']+$/.test(s)) return s;
@@ -127,6 +135,33 @@
     }):DEFAULT_PROMOTION_SLOTS.map(s=>({...s}));
     return {stageTitle:cleanText(d.stageTitle,40)||'选手晋级榜',slots};
   }
+  const DEFAULT_PREMATCH_R16=['直邀种子 1','A组 1号','B组 1号','C组 2号','直邀种子 2','D组 1号','E组 1号','F组 2号','直邀种子 3','A组 2号','B组 2号','C组 1号','直邀种子 4','D组 2号','E组 2号','F组 1号'];
+  function normNameArray(arr, len, fallbackArr, fallbackItem){
+    const src=Array.isArray(arr)?arr:[];
+    return Array.from({length:len},(_,i)=>{
+      const v=cleanText(src[i],20);
+      if(v)return v;
+      if(fallbackArr && fallbackArr[i])return fallbackArr[i];
+      return fallbackItem||'TBD';
+    });
+  }
+  function normalizePrematch(v){
+    const d=v&&typeof v==='object'?v:{};
+    const b=d.bracket&&typeof d.bracket==='object'?d.bracket:{};
+    return {
+      title:cleanText(d.title,32)||'旧雨杯 S2',
+      subtitle:cleanText(d.subtitle,48)||'鸣潮竞速赛 · 16 强正赛淘汰赛',
+      screenLabel:cleanText(d.screenLabel,36)||'赛前放映 · 16 强晋级对阵图',
+      poster:safePoster(d.poster),
+      bracket:{
+        r16:normNameArray(b.r16,16,DEFAULT_PREMATCH_R16,'待定'),
+        qf:normNameArray(b.qf,8,null,'TBD'),
+        sf:normNameArray(b.sf,4,null,'TBD'),
+        final:normNameArray(b.final,2,null,'TBD'),
+        champion:cleanText(b.champion,24)||'待定冠军'
+      }
+    };
+  }
   function normalize(value){
     const s = value && typeof value === 'object' && !Array.isArray(value) ? value : {};
     const squad1=teamNumber(s.squad1),squad2=teamNumber(s.squad2);
@@ -148,6 +183,7 @@
       resultWinner:s.resultWinner===1||s.resultWinner===2?s.resultWinner:0,
       scheduleData:normalizeSchedule(s.scheduleData),
       promotionData:normalizePromotion(s.promotionData),
+      prematchData:normalizePrematch(s.prematchData),
       revision:Number.isFinite(s.revision) && s.revision >= 0 ? s.revision : 0};
   }
   function update(current,patch,now){
@@ -168,7 +204,7 @@
   }
   // Merge independent edits per field. Counter use accumulates per actor in a
   // reset generation, so concurrent consumes count once and replays are safe.
-  const fields=['scene','p1avatar','p2avatar','volume','activeSource','source1','source2','roomUrl1','roomUrl2','muteLiveAudio','warmupCutout','predictions','squad1','squad2','waitingClock','casters','platformUrls1','platformUrls2','activePlatform','matchScore1','matchScore2','matchScoreTouched','matchScoreAt','resultWinner','scheduleData','promotionData'];
+  const fields=['scene','p1avatar','p2avatar','volume','activeSource','source1','source2','roomUrl1','roomUrl2','muteLiveAudio','warmupCutout','predictions','squad1','squad2','waitingClock','casters','platformUrls1','platformUrls2','activePlatform','matchScore1','matchScore2','matchScoreTouched','matchScoreAt','resultWinner','scheduleData','promotionData','prematchData'];
   for(const p of [1,2])for(const t of [0,1,2])for(const f of ['score','restartsRemaining','scoreAttemptsRemaining'])fields.push('teamStats'+p+'.'+t+'.'+f);
   const at=(s,path)=>path.split('.').reduce((v,k)=>v[k],s);
   function put(s,path,value){const parts=path.split('.'),last=parts.pop();parts.reduce((v,k)=>v[k],s)[last]=value;}
@@ -239,7 +275,7 @@
     else c.used[actor]=(c.used[actor]||0)+1;
     next.versions[path]=[clock,actor];put(next.state,path,counterValue(c));next.state.revision=clock;next.pending=true;return next;
   }
-  const api = {waitingClock,waitingRemaining,waitingAction,scenes,safeAvatar,sourceConfig,normalize,update,teamCounterPatch,formatScore,sync:{decode,encode,merge,edit,consume,fingerprint}};
+  const api = {waitingClock,waitingRemaining,waitingAction,scenes,safeAvatar,safePoster,sourceConfig,normalize,update,teamCounterPatch,formatScore,sync:{decode,encode,merge,edit,consume,fingerprint}};
   if(typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.BroadcastModel = api;
 })(typeof window !== 'undefined' ? window : globalThis);

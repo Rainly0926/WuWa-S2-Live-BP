@@ -36,18 +36,22 @@ class IntegratedDeliveryTests(unittest.TestCase):
             self.assertEqual(summary['channel'], ch)
             self.assertGreater(summary['files'], 200)
 
-            # Top-level must stay super clean: 2 launch scripts, 1 guide, 1 channel file, 1 app folder
+            # Top-level must stay super clean: 3 launch/stop scripts, 1 guide, 1 channel file, 1 app folder
             top_names = sorted(p.name for p in out.iterdir())
             self.assertEqual(
                 top_names,
-                ['使用说明.html', '双击启动-Mac.command', '双击启动-Windows.bat', '比赛频道.txt', '程序文件'],
+                ['使用说明.html', '停止后台服务-Windows.bat', '双击启动-Mac.command', '双击启动-Windows.bat', '比赛频道.txt', '程序文件'],
             )
             self.assertEqual((out / '比赛频道.txt').read_text(encoding='utf-8').strip(), ch)
 
-            # Windows .bat must be CRLF without BOM; Mac .command must pass zsh -n
+            # Windows .bat must be CRLF without BOM and launch official pythonw.exe silently
             bat_bytes = (out / '双击启动-Windows.bat').read_bytes()
             self.assertFalse(bat_bytes.startswith(b'\xef\xbb\xbf'))
             self.assertIn(b'\r\n', bat_bytes)
+            self.assertIn(b'pythonw.exe', bat_bytes)
+            stop_bytes = (out / '停止后台服务-Windows.bat').read_bytes()
+            self.assertFalse(stop_bytes.startswith(b'\xef\xbb\xbf'))
+            self.assertIn(b'/api/shutdown', stop_bytes)
             mac_check = subprocess.run(['zsh', '-n', str(out / '双击启动-Mac.command')], capture_output=True, text=True)
             self.assertEqual(mac_check.returncode, 0, mac_check.stderr)
 
@@ -59,7 +63,7 @@ class IntegratedDeliveryTests(unittest.TestCase):
                 actual_sha = hashlib.sha256((out / rel).read_bytes()).hexdigest()
                 self.assertEqual(actual_sha, expected_sha, f'hash mismatch: {rel}')
 
-            # Verify unified portal links cover all 4 roles
+            # Verify unified portal links cover all 4 roles + 1-click online invite buttons + shutdown
             portal = (out / '程序文件/本端入口.html').read_text(encoding='utf-8')
             for needle in (
                 'studio.html',
@@ -72,49 +76,66 @@ class IntegratedDeliveryTests(unittest.TestCase):
                 'transition.html?dynamic=1',
                 'draw.html',
                 'draw_obs.html',
+                'copy-online-a',
+                'copy-online-b',
+                'shutdown-btn',
             ):
                 self.assertIn(needle, portal, f'portal missing link: {needle}')
 
-            # Verify the unified sync-config.js SYNC_AUTH legally seals & opens Director, P1, P2, and OBS messages
+            # Verify director SYNC_AUTH + online #auth fragment tokens (A-only & B-only) cross-verify & enforce role isolation
             node_script = r"""
 const fs = require('node:fs');
 const vm = require('node:vm');
 const assert = require('node:assert/strict');
 const sec = require(process.argv[1]);
 const cfgPath = process.argv[2];
-const ch = process.argv[3];
-const win = { location: { search: '', href: 'http://127.0.0.1:8765/本端入口.html' } };
-const ctx = { window: win, location: win.location, URL, URLSearchParams, localStorage: { getItem: () => null, setItem(){} } };
+const pubCfgPath = process.argv[3];
+const ch = process.argv[4];
+const win = { location: { search: '', hash: '', href: 'http://127.0.0.1:8765/本端入口.html' } };
+const ctx = { window: win, location: win.location, URL, URLSearchParams, atob, localStorage: { getItem: () => null, setItem(){} }, sessionStorage: { getItem: () => null, setItem(){} } };
 vm.createContext(ctx);
 vm.runInContext(fs.readFileSync(cfgPath, 'utf8'), ctx);
 const auth = win.SYNC_AUTH;
+const invites = win.SYNC_INVITES;
 assert.equal(auth.role, 'director');
 assert.equal(win.SYNC_CHANNEL, ch);
+assert.ok(invites && invites.a && invites.b && invites.obs, 'director bundle must embed compact invite tokens');
+
+// Simulate remote Player A opening public GitHub Pages sync-config.js with ?channel=...#auth=<invites.a>
+const pAStore = new Map();
+const pAWin = { location: { search: '?player=1&channel=' + ch, hash: '#auth=' + invites.a, href: 'https://rainly0926.github.io/WuWa-S2-Live-BP/player.html?player=1&channel=' + ch + '#auth=' + invites.a } };
+const pACtx = { window: pAWin, location: pAWin.location, URL, URLSearchParams, atob, localStorage: { getItem: () => null, setItem(){} }, sessionStorage: { getItem: k => pAStore.get(k) || null, setItem: (k, v) => pAStore.set(k, String(v)) } };
+vm.createContext(pACtx);
+vm.runInContext(fs.readFileSync(pubCfgPath, 'utf8'), pACtx);
+assert.equal(pAWin.SYNC_AUTH.role, 'a');
+assert.equal(pAWin.SYNC_CHANNEL, ch);
+
 (async () => {
-  const cases = [
-    [ch, { step: 0, done: false }, { retain: true }],
-    [ch + '_broadcast_v2', { scene: 'bp', revision: 1 }, { retain: true }],
-    [ch + '_bp_cmd_p1', { _bpCommand: true, id: 'op1', player: 1, char: '安娜' }, { retain: false }],
-    [ch + '_bp_cmd_p2', { _bpCommand: true, id: 'op2', player: 2, char: '今汐' }, { retain: false }],
-    [ch + '_stream_p1', { type: 'offer', sessionId: 's1' }, { retain: false }],
-    [ch + '_stream_p2', { type: 'offer', sessionId: 's2' }, { retain: false }],
-    [ch + '_stream_obs_p1', { type: 'receiver-ready', sessionId: 's1' }, { retain: false }],
-    [ch + '/draw_16', { slots: [] }, { retain: true }],
-  ];
-  for (const [topic, body, opts] of cases) {
-    const wire = await sec.seal(topic, JSON.stringify(body), opts, auth, ch);
-    const plain = await sec.open(topic, wire, auth, ch, opts);
-    assert.deepEqual(JSON.parse(plain), body);
-  }
-  console.log('ALL_UNIFIED_ROLES_CRYPTO_OK');
+  // Player A (from public HTTPS link) seals a P1 command -> Director opens & verifies it!
+  const p1Cmd = { _bpCommand: true, id: 'op_online_1', player: 1, char: '安娜' };
+  const wireA = await sec.seal(ch + '_bp_cmd_p1', JSON.stringify(p1Cmd), { retain: false }, pAWin.SYNC_AUTH, ch);
+  const openedByDir = await sec.open(ch + '_bp_cmd_p1', wireA, auth, ch, { retain: false });
+  assert.deepEqual(JSON.parse(openedByDir), p1Cmd);
+
+  // Role isolation: Player A MUST NOT be allowed to publish director state or P2 commands!
+  await assert.rejects(() => sec.seal(ch, JSON.stringify({ step: 1 }), { retain: true }, pAWin.SYNC_AUTH, ch));
+  await assert.rejects(() => sec.seal(ch + '_bp_cmd_p2', JSON.stringify({ _bpCommand: true, id: 'bad', player: 2, char: '今汐' }), { retain: false }, pAWin.SYNC_AUTH, ch));
+
+  // Director seals state -> Player A opens & verifies it!
+  const dirState = { step: 1, done: false };
+  const wireDir = await sec.seal(ch, JSON.stringify(dirState), { retain: true }, auth, ch);
+  const openedByA = await sec.open(ch, wireDir, pAWin.SYNC_AUTH, ch, { retain: true });
+  assert.deepEqual(JSON.parse(openedByA), dirState);
+
+  console.log('ALL_UNIFIED_ROLES_AND_ONLINE_INVITES_CRYPTO_OK');
 })().catch(e => { console.error(e); process.exit(1); });
 """
             res = subprocess.run(
-                ['node', '-e', node_script, str(ROOT / 'sync-security.js'), str(out / '程序文件/sync-config.js'), ch],
+                ['node', '-e', node_script, str(ROOT / 'sync-security.js'), str(out / '程序文件/sync-config.js'), str(ROOT / 'sync-config.js'), ch],
                 capture_output=True, text=True, check=False,
             )
             self.assertEqual(res.returncode, 0, res.stderr + res.stdout)
-            self.assertIn('ALL_UNIFIED_ROLES_CRYPTO_OK', res.stdout)
+            self.assertIn('ALL_UNIFIED_ROLES_AND_ONLINE_INVITES_CRYPTO_OK', res.stdout)
 
             # Verify launcher boots live_server from the integrated folder and serves 本端入口.html + health
             with socket.socket() as sock:
@@ -138,7 +159,19 @@ assert.equal(win.SYNC_CHANNEL, ch);
                 self.assertTrue(ready, 'integrated live_server failed to start')
                 with opener.open(f'http://127.0.0.1:{free_port}/%E6%9C%AC%E7%AB%AF%E5%85%A5%E5%8F%A3.html', timeout=2) as r:
                     body = r.read().decode('utf-8')
-                    self.assertIn('旧雨杯 S2 · 赛事系统（一键集成版）', body)
+                    self.assertIn('旧雨杯 S2 · 赛事系统（导播集成版）', body)
+                # Give launcher's 80ms health-check loop time to enter process.wait() before testing /api/shutdown
+                time.sleep(0.25)
+                # Cross-site POST /api/shutdown must be blocked with 403
+                from urllib.request import Request
+                from urllib.error import HTTPError
+                with self.assertRaises(HTTPError) as ctx_err:
+                    opener.open(Request(f'http://127.0.0.1:{free_port}/api/shutdown', method='POST', headers={'Sec-Fetch-Site': 'cross-site'}), timeout=2)
+                self.assertEqual(ctx_err.exception.code, 403)
+                # Same-origin POST /api/shutdown cleanly stops the server and launcher
+                with opener.open(Request(f'http://127.0.0.1:{free_port}/api/shutdown', method='POST', headers={'Origin': f'http://127.0.0.1:{free_port}'}), timeout=2) as r:
+                    self.assertEqual(r.status, 200)
+                self.assertEqual(proc.wait(timeout=5), 0)
             finally:
                 proc.send_signal(signal.SIGINT)
                 try:

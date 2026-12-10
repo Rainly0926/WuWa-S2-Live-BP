@@ -584,6 +584,10 @@ class Handler(SimpleHTTPRequestHandler):
 
     def do_POST(self):
         if not self.local_request():self.json_response(403,{'error':'本机服务只接受同来源操作'});return
+        if self.path == '/api/shutdown':
+            self.json_response(200,{'ok':True,'stopping':True})
+            threading.Thread(target=self.server.shutdown,daemon=True).start()
+            return
         if self.path not in ('/api/resolve','/api/media'):self.json_response(404,{'error':'接口不存在'});return
         try:
             length=int(self.headers.get('Content-Length','0'))
@@ -699,6 +703,8 @@ class Handler(SimpleHTTPRequestHandler):
 
 
 def main():
+    if sys.stdout is None:sys.stdout=open(os.devnull,'w',encoding='utf-8')
+    if sys.stderr is None:sys.stderr=open(os.devnull,'w',encoding='utf-8')
     parser=argparse.ArgumentParser();parser.add_argument('--port',type=int,default=8765);parser.add_argument('--open',action='store_true');args=parser.parse_args()
     entry='本端入口.html' if (ROOT/'本端入口.html').is_file() else 'studio.html'
     address=f'http://127.0.0.1:{args.port}/{quote(entry)}'

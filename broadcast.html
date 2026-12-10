@@ -12,6 +12,63 @@
 <main id="stage-viewport" aria-label="旧雨杯播出画面">
   <div id="stage">
     <iframe id="bp-view" title="BP 选角画面" allow="autoplay"></iframe>
+    <section id="prematch-view" class="scene prematch-scene" hidden aria-label="赛前候场大屏">
+      <header class="pm-topbar">
+        <div class="pm-emblem">
+          <span class="pm-emblem-mark">旧雨杯</span>
+          <div class="pm-emblem-sub"><strong>JIUYU CUP S2</strong><span>鸣潮竞速赛</span></div>
+        </div>
+        <div class="pm-host-brand">
+          <span>主办单位</span>
+          <img src="images/guild-lananhuyu-white.png" alt="蓝桉互娱" onerror="this.style.display='none'">
+        </div>
+      </header>
+      <div class="pm-body">
+        <aside class="pm-left">
+          <div class="pm-kicker"><span></span>PRE-MATCH</div>
+          <h1 id="pm-title">旧雨杯 S2</h1>
+          <p id="pm-subtitle">鸣潮竞速赛 · 16 强正赛淘汰赛</p>
+          <div class="pm-matchup" aria-label="即将对阵">
+            <div class="pm-team blue">
+              <div class="pm-avatar"><span data-initial="1">一</span><img data-avatar="1" alt="A 方选手头像" hidden></div>
+              <strong data-name="1">玩家一</strong>
+            </div>
+            <div class="pm-vs">VS</div>
+            <div class="pm-team red">
+              <div class="pm-avatar"><span data-initial="2">二</span><img data-avatar="2" alt="B 方选手头像" hidden></div>
+              <strong data-name="2">玩家二</strong>
+            </div>
+          </div>
+          <div class="pm-countdown-card" aria-label="开赛倒计时">
+            <div class="pm-cd-head"><span>开赛倒计时</span><small>COUNTDOWN</small></div>
+            <div class="pm-cd-digits" id="pm-countdown">00:05:00</div>
+          </div>
+          <div class="pm-game-foot">
+            <strong>WUTHERING WAVES</strong>
+            <span>旧雨杯第二季 · 鸣潮竞速赛</span>
+          </div>
+        </aside>
+        <div class="pm-right">
+          <div class="pm-screen-head">
+            <span id="pm-screen-label">赛前放映 · 16 强晋级对阵图</span>
+            <div class="casters-pill-bar pm-casters-inline" data-casters-host hidden></div>
+          </div>
+          <div class="pm-screen-frame">
+            <img id="pm-poster-img" class="pm-poster-img" alt="赛前放映海报" hidden>
+            <div id="pm-bracket-board" class="pm-bracket-board"></div>
+          </div>
+          <footer class="pm-partners" aria-label="合作伙伴">
+            <span class="pm-partners-lbl">合作伙伴</span>
+            <div class="pm-partner-list">
+              <div class="pm-partner-item"><img src="./images/crab-icon.webp" alt="螃蟹账号" onerror="this.style.display='none'"><b>螃蟹账号</b></div>
+              <div class="pm-partner-item"><img src="./guide.png" alt="蓝桉互娱" onerror="this.style.display='none'"><b>蓝桉互娱</b></div>
+              <div class="pm-partner-item"><b class="is-cup">旧 雨 杯</b><span>鸣潮竞速赛</span></div>
+              <div class="pm-partner-item"><b class="is-tech">Rainly 雨棋</b><span>技术支持</span></div>
+            </div>
+          </footer>
+        </div>
+      </div>
+    </section>
     <section id="versus-view" class="scene waiting-scene pk-scene" hidden aria-label="BP结束PK页面">
       <div class="pk-row pk-row-1" id="pk-row-1" aria-label="选手一阵容 1-9"></div>
       <div class="pk-mid">

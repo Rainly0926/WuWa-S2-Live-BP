@@ -12,6 +12,38 @@ window.ICE_SERVERS = window.ICE_SERVERS || null;
  else if(q.has('channel')&&/^[a-zA-Z0-9_-]{3,100}$/.test(q.get('channel')))window.SYNC_CHANNEL=q.get('channel');
  const channel=window.SYNC_CHANNEL,scope=channel?'__v3::channel::'+channel:'__v3::local';
  window.SYNC_STORAGE_SCOPE=scope;
+ // 支持线上 HTTPS 邀请链接（#auth=<base64url>）：凭证仅存于浏览器本地 fragment 与 sessionStorage，绝不上传服务器。
+ (function loadFragmentAuth(){
+  if(local||!channel||window['SYNC_AUTH'])return;
+  const authKey='jyb_frag_auth::'+channel;
+  function decodeBase64Url(str){
+   const b64=str.replace(/-/g,'+').replace(/_/g,'/');
+   const pad=b64.length%4?'='.repeat(4-(b64.length%4)):'';
+   return atob(b64+pad);
+  }
+  function validAuth(obj){
+   return !!(obj&&typeof obj==='object'&&obj.version===1&&['director','a','b','obs'].includes(obj.role)&&typeof obj.readKey==='string'&&obj.publicKeys&&typeof obj.publicKeys==='object');
+  }
+  try{
+   const hash=typeof location!=='undefined'&&typeof location.hash==='string'?location.hash.replace(/^#/,''):'';
+   const hp=new URLSearchParams(hash);
+   const rawToken=hp.get('auth');
+   if(rawToken&&rawToken.length<8000){
+    const parsed=JSON.parse(decodeBase64Url(rawToken));
+    if(validAuth(parsed)){
+     window['SYNC_AUTH']=parsed;
+     try{if(typeof sessionStorage!=='undefined')sessionStorage.setItem(authKey,JSON.stringify(parsed));}catch(_){}
+     return;
+    }
+   }
+  }catch(_){}
+  try{
+   if(typeof sessionStorage!=='undefined'){
+    const cached=JSON.parse(sessionStorage.getItem(authKey)||'null');
+    if(validAuth(cached))window['SYNC_AUTH']=cached;
+   }
+  }catch(_){}
+ })();
  const bases=['wuwa_bp_state','jiuyu_broadcast_v1','jiuyu_broadcast_v2'];
  const keys=['BP_STATE_KEY','BROADCAST_LEGACY_STATE_KEY','BROADCAST_STATE_KEY'];
  bases.forEach((base,i)=>{window[keys[i]]=base+scope;});

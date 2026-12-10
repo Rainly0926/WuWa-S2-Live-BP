@@ -3,7 +3,7 @@
 // broadcast-model.js
 (function(root){
   'use strict';
-  const scenes = ['bp', 'versus', 'warmup', 'predict', 'ready', 'result', 'schedule_today', 'schedule_future', 'promotion'];
+  const scenes = ['prematch', 'bp', 'versus', 'warmup', 'predict', 'ready', 'result', 'schedule_today', 'schedule_future', 'promotion'];
   const DEFAULT_PREDICTIONS = [
     { name: '旧雨', handle: '抖音：旧雨', avatar: '', score1: 2, score2: 1, enabled: true },
     { name: '螃蟹', handle: '抖音：螃蟹账号', avatar: '', score1: 2, score2: 0, enabled: true },
@@ -27,6 +27,14 @@
   }
   function safeAvatar(value){
     if(typeof value !== 'string' || value.length > 70000) return '';
+    const s = value.trim();
+    if(/^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(s)) return s;
+    if(/^https:\/\/[^\s<>"']+$/.test(s)) return s;
+    if(/^(?:\.\/)?[\p{L}\p{N}_ .\/-]+\.(?:png|jpe?g|webp)$/iu.test(s) && !s.startsWith('/') && !s.includes('..')) return s;
+    return '';
+  }
+  function safePoster(value){
+    if(typeof value !== 'string' || value.length > 96000) return '';
     const s = value.trim();
     if(/^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(s)) return s;
     if(/^https:\/\/[^\s<>"']+$/.test(s)) return s;
@@ -130,6 +138,33 @@
     }):DEFAULT_PROMOTION_SLOTS.map(s=>({...s}));
     return {stageTitle:cleanText(d.stageTitle,40)||'选手晋级榜',slots};
   }
+  const DEFAULT_PREMATCH_R16=['直邀种子 1','A组 1号','B组 1号','C组 2号','直邀种子 2','D组 1号','E组 1号','F组 2号','直邀种子 3','A组 2号','B组 2号','C组 1号','直邀种子 4','D组 2号','E组 2号','F组 1号'];
+  function normNameArray(arr, len, fallbackArr, fallbackItem){
+    const src=Array.isArray(arr)?arr:[];
+    return Array.from({length:len},(_,i)=>{
+      const v=cleanText(src[i],20);
+      if(v)return v;
+      if(fallbackArr && fallbackArr[i])return fallbackArr[i];
+      return fallbackItem||'TBD';
+    });
+  }
+  function normalizePrematch(v){
+    const d=v&&typeof v==='object'?v:{};
+    const b=d.bracket&&typeof d.bracket==='object'?d.bracket:{};
+    return {
+      title:cleanText(d.title,32)||'旧雨杯 S2',
+      subtitle:cleanText(d.subtitle,48)||'鸣潮竞速赛 · 16 强正赛淘汰赛',
+      screenLabel:cleanText(d.screenLabel,36)||'赛前放映 · 16 强晋级对阵图',
+      poster:safePoster(d.poster),
+      bracket:{
+        r16:normNameArray(b.r16,16,DEFAULT_PREMATCH_R16,'待定'),
+        qf:normNameArray(b.qf,8,null,'TBD'),
+        sf:normNameArray(b.sf,4,null,'TBD'),
+        final:normNameArray(b.final,2,null,'TBD'),
+        champion:cleanText(b.champion,24)||'待定冠军'
+      }
+    };
+  }
   function normalize(value){
     const s = value && typeof value === 'object' && !Array.isArray(value) ? value : {};
     const squad1=teamNumber(s.squad1),squad2=teamNumber(s.squad2);
@@ -151,6 +186,7 @@
       resultWinner:s.resultWinner===1||s.resultWinner===2?s.resultWinner:0,
       scheduleData:normalizeSchedule(s.scheduleData),
       promotionData:normalizePromotion(s.promotionData),
+      prematchData:normalizePrematch(s.prematchData),
       revision:Number.isFinite(s.revision) && s.revision >= 0 ? s.revision : 0};
   }
   function update(current,patch,now){
@@ -171,7 +207,7 @@
   }
   // Merge independent edits per field. Counter use accumulates per actor in a
   // reset generation, so concurrent consumes count once and replays are safe.
-  const fields=['scene','p1avatar','p2avatar','volume','activeSource','source1','source2','roomUrl1','roomUrl2','muteLiveAudio','warmupCutout','predictions','squad1','squad2','waitingClock','casters','platformUrls1','platformUrls2','activePlatform','matchScore1','matchScore2','matchScoreTouched','matchScoreAt','resultWinner','scheduleData','promotionData'];
+  const fields=['scene','p1avatar','p2avatar','volume','activeSource','source1','source2','roomUrl1','roomUrl2','muteLiveAudio','warmupCutout','predictions','squad1','squad2','waitingClock','casters','platformUrls1','platformUrls2','activePlatform','matchScore1','matchScore2','matchScoreTouched','matchScoreAt','resultWinner','scheduleData','promotionData','prematchData'];
   for(const p of [1,2])for(const t of [0,1,2])for(const f of ['score','restartsRemaining','scoreAttemptsRemaining'])fields.push('teamStats'+p+'.'+t+'.'+f);
   const at=(s,path)=>path.split('.').reduce((v,k)=>v[k],s);
   function put(s,path,value){const parts=path.split('.'),last=parts.pop();parts.reduce((v,k)=>v[k],s)[last]=value;}
@@ -242,7 +278,7 @@
     else c.used[actor]=(c.used[actor]||0)+1;
     next.versions[path]=[clock,actor];put(next.state,path,counterValue(c));next.state.revision=clock;next.pending=true;return next;
   }
-  const api = {waitingClock,waitingRemaining,waitingAction,scenes,safeAvatar,sourceConfig,normalize,update,teamCounterPatch,formatScore,sync:{decode,encode,merge,edit,consume,fingerprint}};
+  const api = {waitingClock,waitingRemaining,waitingAction,scenes,safeAvatar,safePoster,sourceConfig,normalize,update,teamCounterPatch,formatScore,sync:{decode,encode,merge,edit,consume,fingerprint}};
   if(typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.BroadcastModel = api;
 })(typeof window !== 'undefined' ? window : globalThis);
@@ -403,7 +439,7 @@
   </aside>
   <h2>播出流程</h2>
   <div id="stu-bp-director-bar" class="stu-bp-director-bar" hidden role="status"></div>
-  <nav class="broadcast-nav" aria-label="切换播出画面"><button data-scene="bp">1 · BP 选角</button><button data-scene="versus">2 · PK 对阵</button><button data-scene="warmup">3 · 双画面热身</button><button data-scene="predict">4 · 比分预测</button><button data-scene="ready">5 · 比赛实况</button><a id="show-output" target="jiuyu-output">打开播出画面</a><a id="show-control" target="_blank">BP 选角操作</a><a id="show-draw" target="_blank">16 强抽签</a></nav>
+  <nav class="broadcast-nav" aria-label="切换播出画面"><button data-scene="prematch">0 · 赛前候场</button><button data-scene="bp">1 · BP 选角</button><button data-scene="versus">2 · PK 对阵</button><button data-scene="warmup">3 · 双画面热身</button><button data-scene="predict">4 · 比分预测</button><button data-scene="ready">5 · 比赛实况</button><a id="show-output" target="jiuyu-output">打开播出画面</a><a id="show-control" target="_blank">BP 选角操作</a><a id="show-draw" target="_blank">16 强抽签</a></nav>
 
   <div class="stu-dual-grid">
     <section class="stu-card" aria-label="选手头像与本期解说配置">
@@ -474,8 +510,29 @@
     </div>
   </div></details>
 
-  <details class="stu-fold"><summary>候场倒计时 &amp; 比分预测嘉宾设置（需要时展开）</summary><div class="stu-ext-box">
-    <section class="waiting-tools stu-compact-waiting" aria-label="候场倒计时"><strong>候场倒计时</strong><label for="waiting-duration">时长（秒）<input id="waiting-duration" type="number" min="0" max="7200" step="1" value="300"></label><button id="waiting-apply" type="button">应用时长</button><output id="waiting-time">05:00</output><button id="waiting-start" type="button">开始／继续</button><button id="waiting-pause" type="button">暂停</button><button id="waiting-reset" type="button">重置</button></section>
+  <details class="stu-fold"><summary>赛前候场大屏（倒计时 + 16 强对阵树 / 海报）&amp; 比分预测（需要时展开）</summary><div class="stu-ext-box">
+    <section class="waiting-tools stu-compact-waiting" aria-label="候场倒计时"><strong>开赛 / 候场倒计时</strong><label for="waiting-duration">时长（秒）<input id="waiting-duration" type="number" min="0" max="7200" step="1" value="300"></label><button id="waiting-apply" type="button">应用时长</button><output id="waiting-time">05:00</output><button id="waiting-start" type="button">开始／继续</button><button id="waiting-pause" type="button">暂停</button><button id="waiting-reset" type="button">重置</button></section>
+    <section class="stu-prematch-box" aria-label="赛前候场大屏设置">
+      <div class="stu-ext-row">
+        <label>大屏主标题 <input id="pm-title-in" type="text" maxlength="32" value="旧雨杯 S2"></label>
+        <label style="flex:1;min-width:180px;">大屏副标题 <input id="pm-subtitle-in" type="text" maxlength="48" value="鸣潮竞速赛 · 16 强正赛淘汰赛"></label>
+        <label style="flex:1;min-width:180px;">放映框标题 <input id="pm-label-in" type="text" maxlength="36" value="赛前放映 · 16 强晋级对阵图"></label>
+        <button type="button" id="pm-meta-save" class="stu-mini-btn is-primary">保存标题</button>
+      </div>
+      <div class="stu-ext-row" style="margin-top:8px;">
+        <button type="button" id="pm-import-draw" class="stu-mini-btn is-primary">🎲 从 16 强抽签一键导入首轮对阵</button>
+        <button type="button" id="pm-poster-pick" class="stu-mini-btn">🖼 上传自定义赛前海报</button>
+        <button type="button" id="pm-poster-clear" class="stu-mini-btn">切回实时对阵树</button>
+        <button type="button" id="pm-bracket-reset" class="stu-mini-btn">清空晋级进度</button>
+        <input id="pm-poster-file" type="file" accept="image/png,image/jpeg,image/webp" hidden>
+        <span id="pm-poster-status" class="stu-avatar-status">当前显示：实时 16 强对阵树</span>
+      </div>
+      <p class="stu-avatar-lib-tip">直接点击下方每组对阵里的胜者即可一键晋级下一轮（16 强 → 8 强 → 半决赛 → 决赛 → 总冠军）；首轮 16 人可按「每行一组：A方 vs B方」快速修改。</p>
+      <div id="pm-bracket-editor" class="stu-pm-bracket-editor"></div>
+      <details class="stu-sub-fold" style="margin-top:8px;"><summary>批量编辑 16 强首轮 8 组名单（每行：A方 | B方）</summary>
+        <div class="stu-ext-row" style="margin-top:8px;"><label style="flex:1;min-width:260px;"><textarea id="pm-r16-text" rows="8"></textarea></label><button type="button" id="pm-r16-save" class="stu-mini-btn">保存首轮 8 组</button></div>
+      </details>
+    </section>
     <div id="predict-editor" class="predict-editor"></div>
     <label class="source-audio-label"><input id="warmup-cutout" type="checkbox">热身画面透明镂空模式（供 OBS 叠加窗口捕获）</label>
   </div></details>
@@ -957,7 +1014,7 @@
   document.getElementById('try-ban').onclick=()=>window.JiuyuSFX.play('ban');
 
   let lastFlowScene='ready';
-  const flowScenes=new Set(['bp','versus','warmup','predict','ready']);
+  const flowScenes=new Set(['prematch','bp','versus','warmup','predict','ready']);
   (host.querySelectorAll?.('[data-float-scene]')||[]).forEach(b=>b.onclick=()=>{
     const sc=b.dataset.floatScene;
     if(sc==='follow'){
@@ -1270,6 +1327,123 @@
     msg('选手晋级名单已保存。');
   };
 
+  // 赛前候场大屏（P1 同款）控制：标题、16 强抽签导入、交互式晋级点选、自定义海报上传
+  function updatePrematch(mutator){
+    return window.BroadcastSession.set(cur=>{
+      const pm=JSON.parse(JSON.stringify(cur.prematchData||{}));
+      if(!pm.bracket)pm.bracket={};
+      mutator(pm);
+      return {prematchData:pm};
+    });
+  }
+  function renderPrematchBracketEditor(pm){
+    const box=document.getElementById('pm-bracket-editor');
+    if(!box||typeof box.appendChild!=='function')return;
+    const bk=pm?.bracket||{};
+    const r16=Array.isArray(bk.r16)?bk.r16:[],qf=Array.isArray(bk.qf)?bk.qf:[],sf=Array.isArray(bk.sf)?bk.sf:[],fn=Array.isArray(bk.final)?bk.final:[];
+    const champ=bk.champion||'待定冠军';
+    const sig=JSON.stringify([r16,qf,sf,fn,champ]);
+    if(box.dataset.sig===sig&&box.children?.length)return;
+    box.dataset.sig=sig;
+    if(typeof box.replaceChildren==='function')box.replaceChildren();else box.innerHTML='';
+    const addStage=(title,pairs,winners,onAdvance)=>{
+      const sec=document.createElement('div');sec.className='stu-pm-stage';
+      const h=document.createElement('strong');h.textContent=title;sec.appendChild(h);
+      pairs.forEach(([a,b],i)=>{
+        const row=document.createElement('div');row.className='stu-pm-pair';
+        const mk=(nm)=>{
+          const btn=document.createElement('button');btn.type='button';btn.className='stu-mini-btn';
+          const txt=nm||'TBD';
+          btn.textContent=txt;
+          if(txt!=='TBD'&&txt!=='待定'&&winners[i]===txt)btn.classList?.add?.('is-primary');
+          btn.disabled=(txt==='TBD'||txt==='待定');
+          btn.onclick=()=>onAdvance(i,txt);
+          return btn;
+        };
+        const vs=document.createElement('span');vs.textContent='vs';
+        row.appendChild(mk(a));row.appendChild(vs);row.appendChild(mk(b));
+        sec.appendChild(row);
+      });
+      box.appendChild(sec);
+    };
+    addStage('16 强（点胜者进 8 强）',Array.from({length:8},(_,i)=>[r16[i*2],r16[i*2+1]]),qf,(i,nm)=>updatePrematch(p=>{p.bracket.qf[i]=nm;}));
+    addStage('8 强（点胜者进 4 强）',Array.from({length:4},(_,i)=>[qf[i*2],qf[i*2+1]]),sf,(i,nm)=>updatePrematch(p=>{p.bracket.sf[i]=nm;}));
+    addStage('半决赛（点胜者进决赛）',Array.from({length:2},(_,i)=>[sf[i*2],sf[i*2+1]]),fn,(i,nm)=>updatePrematch(p=>{p.bracket.final[i]=nm;}));
+    addStage('决赛（点胜者夺冠）',[[fn[0],fn[1]]],[champ],(_,nm)=>updatePrematch(p=>{p.bracket.champion=nm;}));
+  }
+  const pmMetaBtn=document.getElementById('pm-meta-save');
+  if(pmMetaBtn)pmMetaBtn.onclick=()=>{
+    updatePrematch(p=>{
+      p.title=document.getElementById('pm-title-in')?.value||'旧雨杯 S2';
+      p.subtitle=document.getElementById('pm-subtitle-in')?.value||'鸣潮竞速赛 · 16 强正赛淘汰赛';
+      p.screenLabel=document.getElementById('pm-label-in')?.value||'赛前放映 · 16 强晋级对阵图';
+    });
+    msg('赛前候场大屏标题已保存并同步。');
+  };
+  const pmImportBtn=document.getElementById('pm-import-draw');
+  if(pmImportBtn)pmImportBtn.onclick=()=>{
+    try{
+      const raw=localStorage.getItem('jiuyu_draw16_state_v1');
+      const d=raw?JSON.parse(raw):null;
+      const slots=Array.isArray(d?.slots)?d.slots:null;
+      if(!slots||!slots.some(x=>x&&x.name)){msg('本机尚未检测到 16 强抽签数据，请先在「16 强抽签」完成抽签或手动编辑首轮名单。');return;}
+      const names=Array.from({length:16},(_,i)=>slots[i]?.name||'待定');
+      updatePrematch(p=>{
+        p.poster='';
+        p.bracket.r16=names;
+        p.bracket.qf=Array(8).fill('TBD');
+        p.bracket.sf=Array(4).fill('TBD');
+        p.bracket.final=Array(2).fill('TBD');
+        p.bracket.champion='待定冠军';
+      });
+      msg('已从 16 强抽签导入 8 组对阵至赛前候场大屏。');
+    }catch(_){msg('读取 16 强抽签数据失败，请重试。');}
+  };
+  const pmResetBtn=document.getElementById('pm-bracket-reset');
+  if(pmResetBtn)pmResetBtn.onclick=()=>{
+    updatePrematch(p=>{
+      p.bracket.qf=Array(8).fill('TBD');
+      p.bracket.sf=Array(4).fill('TBD');
+      p.bracket.final=Array(2).fill('TBD');
+      p.bracket.champion='待定冠军';
+    });
+    msg('已重置 8 强至总冠军晋级进度（保留 16 强首轮名单）。');
+  };
+  const pmR16Btn=document.getElementById('pm-r16-save');
+  if(pmR16Btn)pmR16Btn.onclick=()=>{
+    const lines=String(document.getElementById('pm-r16-text')?.value||'').split(/\r?\n/).map(x=>x.trim()).filter(Boolean).slice(0,8);
+    if(!lines.length){msg('请至少填写一组对阵（格式：A方 | B方）');return;}
+    const names=Array(16).fill('待定');
+    lines.forEach((line,i)=>{
+      const parts=line.split(/[|｜]|(?:\s+vs\s+)/i).map(x=>x.trim());
+      if(parts[0])names[i*2]=parts[0];
+      if(parts[1])names[i*2+1]=parts[1];
+    });
+    updatePrematch(p=>{p.bracket.r16=names;});
+    msg('已保存 16 强首轮 8 组对阵名单。');
+  };
+  const pmPosterPick=document.getElementById('pm-poster-pick'),pmPosterFile=document.getElementById('pm-poster-file'),pmPosterClear=document.getElementById('pm-poster-clear');
+  if(pmPosterPick&&pmPosterFile)pmPosterPick.onclick=()=>pmPosterFile.click();
+  if(pmPosterClear)pmPosterClear.onclick=()=>{updatePrematch(p=>{p.poster='';});msg('已切回实时 16 强晋级对阵树。');};
+  if(pmPosterFile)pmPosterFile.onchange=async()=>{
+    const file=pmPosterFile.files?.[0];if(!file)return;
+    if(!['image/jpeg','image/png','image/webp'].includes(file.type)||file.size>16*1024*1024){msg('请选择 16 MB 内的 JPG、PNG 或 WebP 海报图。');return;}
+    let url='';
+    try{
+      url=URL.createObjectURL(file);const image=new Image();image.src=url;await image.decode();
+      const canvas=document.createElement('canvas');
+      const maxW=960,maxH=540,ratio=Math.min(maxW/image.width,maxH/image.height,1);
+      canvas.width=Math.max(1,Math.round(image.width*ratio));canvas.height=Math.max(1,Math.round(image.height*ratio));
+      canvas.getContext('2d').drawImage(image,0,0,canvas.width,canvas.height);
+      let val=canvas.toDataURL('image/jpeg',0.72);
+      if(val.length>88000)val=canvas.toDataURL('image/jpeg',0.50);
+      if(val.length>88000)val=canvas.toDataURL('image/jpeg',0.32);
+      if(!window.BroadcastModel.safePoster?.(val))throw new Error('海报压缩后仍超过远程同步体积上限，请换一张更简洁的图片');
+      if(updatePrematch(p=>{p.poster=val;})===false){msg('赛前海报保存失败，请检查存储空间。');return;}
+      msg('自定义赛前放映海报已上传并同步至直播端。');
+    }catch(err){msg('海报加载失败：'+err.message);}finally{if(url)URL.revokeObjectURL(url);pmPosterFile.value='';}
+  };
+
   window.BroadcastSession.subscribe((s,status)=>{
     if(flowScenes.has(s.scene))lastFlowScene=s.scene;
     host.querySelectorAll('[data-scene]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.scene===s.scene)));
@@ -1358,8 +1532,21 @@
     document.getElementById('source-audio').checked=s.sourceAudio;
     const qa=document.getElementById('quick-audio');if(qa&&document.activeElement!==qa)qa.checked=s.sourceAudio;
 
+    const pmData=s.prematchData||{};
+    const pmTi=document.getElementById('pm-title-in'),pmSu=document.getElementById('pm-subtitle-in'),pmLa=document.getElementById('pm-label-in');
+    if(pmTi&&document.activeElement!==pmTi)pmTi.value=pmData.title||'旧雨杯 S2';
+    if(pmSu&&document.activeElement!==pmSu)pmSu.value=pmData.subtitle||'鸣潮竞速赛 · 16 强正赛淘汰赛';
+    if(pmLa&&document.activeElement!==pmLa)pmLa.value=pmData.screenLabel||'赛前放映 · 16 强晋级对阵图';
+    const pmPs=document.getElementById('pm-poster-status');
+    if(pmPs)pmPs.textContent=pmData.poster?'当前显示：自定义赛前放映海报':'当前显示：实时 16 强对阵树';
+    const pmR16El=document.getElementById('pm-r16-text');
+    if(pmR16El&&document.activeElement!==pmR16El){
+      const arr=pmData.bracket?.r16||[];
+      pmR16El.value=Array.from({length:8},(_,i)=>(arr[i*2]||'待定')+' | '+(arr[i*2+1]||'待定')).join('\n');
+    }
+    renderPrematchBracketEditor(pmData);
     document.getElementById('show-volume').value=s.volume;
-    document.getElementById('show-sync').textContent=status+' · 当前：'+({bp:'BP 选角',versus:'BP结束 PK页面',warmup:'选手热身',predict:'比分预测',ready:'比赛实况',result:'本场赛果',schedule_today:'今日赛程',schedule_future:'未来赛程',promotion:'选手晋级'}[s.scene]||s.scene);
+    document.getElementById('show-sync').textContent=status+' · 当前：'+({prematch:'赛前候场大屏',bp:'BP 选角',versus:'BP结束 PK页面',warmup:'选手热身',predict:'比分预测',ready:'比赛实况',result:'本场赛果',schedule_today:'今日赛程',schedule_future:'未来赛程',promotion:'选手晋级'}[s.scene]||s.scene);
   });
   function updateSourceNames(){try{const s=readBpStateObj(),bs=window.BroadcastSession.get();renderMatchScoreInputs(bs,s);for(const p of [1,2]){const name=s['p'+p+'name']||'玩家'+(p===1?'一':'二');const b=host.querySelector('[data-source="'+p+'"]');b.textContent=(p===1?'A':'B')+' · '+name+' · '+(bs.activeSource===p?'当前直播':'切换直播');document.getElementById('team-player-'+p).textContent=(p===1?'A':'B')+' · '+name;document.getElementById('score-player-'+p).textContent=(p===1?'A':'B')+' · '+name;const at=document.getElementById('stu-avatar-title-'+p);if(at)at.textContent='选手 '+(p===1?'A':'B')+' · '+name;const ai=document.getElementById('avatar-preview-init-'+p);if(ai)ai.textContent=Array.from(name).slice(0,1).join('');(host.querySelectorAll?.('[data-plat-owner="'+p+'"]')||[]).forEach(el=>{el.textContent=name;});}}catch(e){}}
   function updateNamesAndContext(){updateSourceNames();renderAttemptContext(window.BroadcastSession.get());updateBpDirectorBanner();}
@@ -1410,7 +1597,7 @@
     liveLayout.setScene(scene);
     if(scene!=='bp'){document.getElementById('bp-lock-toast').hidden=true;reveal?.stop();}
     bp.hidden=scene!=='bp';
-    for(const name of ['versus','warmup','predict','ready','result','schedule_today','schedule_future','promotion']){
+    for(const name of ['prematch','versus','warmup','predict','ready','result','schedule_today','schedule_future','promotion']){
       const el=document.getElementById(name+'-view');if(el)el.hidden=scene!==name;
     }
     document.body.classList.toggle('warmup-cutout',scene==='warmup'&&state.warmupCutout===true);
@@ -1558,10 +1745,14 @@
      });
    }
   function renderWaitingClock(){
-    const clock=document.getElementById('warmup-clock');
-    if(!clock)return;
     const left=window.BroadcastModel.waitingRemaining(state.waitingClock);
-    clock.textContent=String(Math.floor(left/60)).padStart(2,'0')+':'+String(left%60).padStart(2,'0');
+    const clock=document.getElementById('warmup-clock');
+    if(clock)clock.textContent=String(Math.floor(left/60)).padStart(2,'0')+':'+String(left%60).padStart(2,'0');
+    const pmClock=document.getElementById('pm-countdown');
+    if(pmClock){
+      const hh=Math.floor(left/3600),mm=Math.floor((left%3600)/60),ss=left%60;
+      pmClock.textContent=String(hh).padStart(2,'0')+':'+String(mm).padStart(2,'0')+':'+String(ss).padStart(2,'0');
+    }
   }
   setInterval(renderWaitingClock,250);
   function renderBP(){
@@ -1853,6 +2044,73 @@
           const sc=document.createElement('div');sc.className='promo-card-score';sc.textContent=sl.scoreText||'';
           body.append(hd,nm,sc);card.append(av,body);pGrid.append(card);
         });
+      }
+    }
+    const pm=s.prematchData||{};
+    const pmTitle=document.getElementById('pm-title');if(pmTitle)pmTitle.textContent=pm.title||'旧雨杯 S2';
+    const pmSub=document.getElementById('pm-subtitle');if(pmSub)pmSub.textContent=pm.subtitle||'鸣潮竞速赛 · 16 强正赛淘汰赛';
+    const pmLbl=document.getElementById('pm-screen-label');if(pmLbl)pmLbl.textContent=pm.screenLabel||'赛前放映 · 16 强晋级对阵图';
+    const pmPoster=document.getElementById('pm-poster-img');
+    const pmBoard=document.getElementById('pm-bracket-board');
+    if(pmPoster && pmBoard){
+      const hasPoster=Boolean(pm.poster);
+      if(hasPoster){
+        if(pmPoster.dataset.src!==pm.poster){pmPoster.dataset.src=pm.poster;pmPoster.src=pm.poster;}
+        pmPoster.hidden=false;pmBoard.hidden=true;
+      }else{
+        pmPoster.hidden=true;pmBoard.hidden=false;
+        const bk=pm.bracket||{};
+        const bkKey=JSON.stringify([pm.title,bk]);
+        if(pmBoard.dataset.k!==bkKey){
+          pmBoard.dataset.k=bkKey;pmBoard.replaceChildren();
+          const r16=Array.isArray(bk.r16)?bk.r16:[];
+          const qf=Array.isArray(bk.qf)?bk.qf:[];
+          const sf=Array.isArray(bk.sf)?bk.sf:[];
+          const fn=Array.isArray(bk.final)?bk.final:[];
+          const champ=bk.champion||'待定冠军';
+          const hdr=document.createElement('div');hdr.className='pmb-header';
+          const hTitle=document.createElement('strong');hTitle.textContent=(pm.title||'旧雨杯 S2')+' · 16 强正赛淘汰晋级图';
+          const hTag=document.createElement('span');hTag.textContent='JIUYU CUP S2';
+          hdr.append(hTitle,hTag);
+          const colsHead=document.createElement('div');colsHead.className='pmb-col-heads';
+          for(const t of ['16 强（8 组）','8 强 · 1/4 决赛','半决赛 · 4 进 2','决赛冠军']){
+            const sEl=document.createElement('span');sEl.textContent=t;colsHead.append(sEl);
+          }
+          const tree=document.createElement('div');tree.className='pmb-tree';
+          const makeMatchBox=(aName,bName,winnerName,idxLabel)=>{
+            const box=document.createElement('div');box.className='pmb-match';
+            const mkRow=(nm,side)=>{
+              const r=document.createElement('div');r.className='pmb-slot '+side;
+              const txt=nm||'TBD';
+              const isTbd=txt==='TBD'||txt==='待定';
+              if(isTbd)r.classList.add('is-tbd');
+              if(!isTbd&&winnerName&&winnerName!=='TBD'&&winnerName!=='待定'&&winnerName===txt)r.classList.add('is-win');
+              const dot=document.createElement('i');dot.textContent=side==='a'?'A':'B';
+              const sp=document.createElement('span');sp.textContent=txt;
+              r.append(dot,sp);return r;
+            };
+            if(idxLabel){const tag=document.createElement('em');tag.className='pmb-idx';tag.textContent=idxLabel;box.append(tag);}
+            box.append(mkRow(aName,'a'),mkRow(bName,'b'));
+            return box;
+          };
+          const col1=document.createElement('div');col1.className='pmb-col pmb-col-r16';
+          for(let i=0;i<8;i++)col1.append(makeMatchBox(r16[i*2],r16[i*2+1],qf[i],'G'+(i+1)));
+          const col2=document.createElement('div');col2.className='pmb-col pmb-col-qf';
+          for(let i=0;i<4;i++)col2.append(makeMatchBox(qf[i*2],qf[i*2+1],sf[i],'Q'+(i+1)));
+          const col3=document.createElement('div');col3.className='pmb-col pmb-col-sf';
+          for(let i=0;i<2;i++)col3.append(makeMatchBox(sf[i*2],sf[i*2+1],fn[i],'S'+(i+1)));
+          const col4=document.createElement('div');col4.className='pmb-col pmb-col-final';
+          col4.append(makeMatchBox(fn[0],fn[1],champ,'决赛'));
+          const crown=document.createElement('div');crown.className='pmb-champion';
+          const cLbl=document.createElement('small');cLbl.textContent='👑 赛事总冠军';
+          const cName=document.createElement('strong');cName.textContent=champ;
+          if(champ==='待定冠军')crown.classList.add('is-tbd');
+          crown.append(cLbl,cName);
+          col4.append(crown);
+          const art=document.createElement('img');art.className='pmb-art';art.src='./images/fx.jpg';art.alt='';art.onerror=()=>art.remove();
+          tree.append(col1,col2,col3,col4);
+          pmBoard.append(art,hdr,colsHead,tree);
+        }
       }
     }
   }

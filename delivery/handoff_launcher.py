@@ -6,6 +6,7 @@ import os
 from pathlib import Path
 import re
 import shutil
+import signal
 import socket
 import subprocess
 import sys
@@ -170,7 +171,13 @@ def run(base=None, no_open=False, port=None, ready_timeout=12):
     try:
         if not reused:
             env = {**os.environ, 'PYTHONUTF8': '1'}
-            process = subprocess.Popen([sys.executable, '-u', str(app / 'live_server.py'), '--port', str(selected)], cwd=str(app), env=env)
+            popen_kwargs = {'cwd': str(app), 'env': env}
+            if os.name == 'nt':
+                popen_kwargs['creationflags'] = getattr(subprocess, 'CREATE_NO_WINDOW', 0x08000000)
+                if sys.stdout is None or sys.stderr is None:
+                    popen_kwargs['stdout'] = subprocess.DEVNULL
+                    popen_kwargs['stderr'] = subprocess.DEVNULL
+            process = subprocess.Popen([sys.executable, '-u', str(app / 'live_server.py'), '--port', str(selected)], **popen_kwargs)
             deadline = time.monotonic() + ready_timeout
             while True:
                 if process.poll() is not None:
@@ -205,17 +212,44 @@ def run(base=None, no_open=False, port=None, ready_timeout=12):
             _stop_child(process)
 
 
+def _notify_gui_error(message):
+    """When launched silently via pythonw.exe on Windows, surface startup errors clearly."""
+    if os.name == 'nt':
+        try:
+            import ctypes
+            ctypes.windll.user32.MessageBoxW(0, str(message), '旧雨杯 S2 启动提示', 0x10)
+        except Exception:
+            pass
+
+
 def main(argv=None):
+    headless_nt = os.name == 'nt' and (sys.stderr is None or getattr(sys.stderr, 'closed', False))
+    if sys.stdout is None:
+        sys.stdout = open(os.devnull, 'w', encoding='utf-8')
+    if sys.stderr is None:
+        sys.stderr = open(os.devnull, 'w', encoding='utf-8')
     parser = argparse.ArgumentParser(description='旧雨杯第二季S2角色文件夹启动入口')
     parser.add_argument('--no-open', action='store_true', help='保留服务并只打印入口，不打开浏览器')
     parser.add_argument('--port', type=int, help='指定本机端口（默认自动选择 8765–8775）')
     args = parser.parse_args(argv)
+    def _handle_term(signum, frame):
+        raise KeyboardInterrupt()
+    try:
+        signal.signal(signal.SIGTERM, _handle_term)
+    except Exception:
+        pass
     try:
         run(no_open=args.no_open, port=args.port)
     except KeyboardInterrupt:
         return 0
     except (ValueError, RuntimeError, OSError) as error:
-        print('启动未完成：' + str(error), file=sys.stderr, flush=True)
+        msg = '启动未完成：' + str(error)
+        try:
+            print(msg, file=sys.stderr, flush=True)
+        except Exception:
+            pass
+        if headless_nt:
+            _notify_gui_error(msg)
         return 1
     return 0
 

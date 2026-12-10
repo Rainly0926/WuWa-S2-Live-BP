@@ -402,6 +402,7 @@
     <button type="button" class="stu-float-btn" data-float-scene="promotion">选手晋级</button>
   </aside>
   <h2>播出流程</h2>
+  <div id="stu-bp-director-bar" class="stu-bp-director-bar" hidden role="status"></div>
   <nav class="broadcast-nav" aria-label="切换播出画面"><button data-scene="bp">1 · BP 选角</button><button data-scene="versus">2 · BP结束 PK页面</button><button data-scene="warmup">3 · 选手热身(双画面)</button><button data-scene="predict">4 · 比分预测</button><button data-scene="ready">5 · 比赛实况</button><a id="show-output" target="jiuyu-output">打开播出画面</a><a id="show-control" target="_blank">BP 选角操作</a></nav>
   <p>这里是操作台。先点击“打开播出画面”打开独立播出页，再在这里切换 BP、阵容对阵／候场、比赛实况，或右侧一键切换赛果与赛程展示。</p>
 
@@ -409,6 +410,19 @@
     <section class="stu-card" aria-label="选手头像与本期解说配置">
       <h3 class="stu-card-title">选手头像（可添加 / 修改，直播端展示）</h3>
       <div class="stu-avatar-row">${[1,2].map(p=>`<div class="stu-avatar-box"><strong id="stu-avatar-title-${p}">选手 ${p===1?'A':'B'}</strong><div class="stu-avatar-ring"><span id="avatar-preview-init-${p}">${p===1?'A':'B'}</span><img id="avatar-preview-${p}" alt="" hidden></div><div class="stu-avatar-actions"><button type="button" class="stu-mini-btn" data-avatar-pick="${p}">选择文件</button><button type="button" class="stu-mini-btn" data-clear="${p}">清除</button></div><span class="stu-avatar-status" id="avatar-status-${p}">未选择文件</span><input id="avatar-file-${p}" type="file" accept="image/png,image/jpeg,image/webp" hidden></div>`).join('')}</div>
+      <div class="stu-avatar-lib" aria-label="选手头像素材库">
+        <div class="stu-avatar-lib-head">
+          <strong>选手头像素材库（一键设为 A / B 方）</strong>
+          <div class="stu-avatar-lib-actions">
+            <button type="button" class="stu-mini-btn" id="avatar-lib-import-btn">批量导入素材</button>
+            <button type="button" class="stu-mini-btn" id="avatar-lib-refresh-btn">刷新文件夹</button>
+            <button type="button" class="stu-mini-btn" id="avatar-lib-clear-btn">清空导入</button>
+            <input id="avatar-lib-files" type="file" accept="image/png,image/jpeg,image/webp" multiple hidden>
+          </div>
+        </div>
+        <p class="stu-avatar-lib-tip">把选手图片（PNG/JPG/WebP，建议用选手名命名）放进 <code>images/players/</code> 点「刷新文件夹」，或点「批量导入素材」一次选多张；点「设A / 设B」自动压缩并同步至远端 OBS。</p>
+        <div class="stu-avatar-lib-grid" id="stu-avatar-lib-grid"></div>
+      </div>
       <details><summary>高级：用图片地址代替（选手头像链接）</summary><div class="avatar-fields">${[1,2].map(p=>`<div><label for="avatar-path-${p}">P${p} 头像路径或 HTTPS 图片地址</label><input id="avatar-path-${p}" type="text" placeholder="例如 ./aw.jpg" maxlength="2000"><button data-save="${p}">保存 P${p} 头像</button></div>`).join('')}</div></details>
       <div class="stu-sub-block">
         <h3 class="stu-card-title">本期解说（1—3 位 · 圆形头像圈 + 抖音号）</h3>
@@ -698,6 +712,171 @@
         avatarPending[p]=value;saveAvatar(value,'P'+p+' 头像已压缩并保存。');
       }catch(e){msg('无法加载头像：'+e.message);}finally{if(url)URL.revokeObjectURL(url);fileInput.value='';}
     };
+  }
+  // ── 选手头像素材库：支持扫描 images/players/ 文件夹 + 浏览器多图批量导入，一键设为 A/B 方（自动压缩同步远端） ──
+  const AVATAR_LIB_KEY = 'jiuyu_player_avatar_lib_v1';
+  let folderAvatars = [];
+  function readLocalAvatarLib(){
+    try{
+      const arr = JSON.parse(localStorage.getItem(AVATAR_LIB_KEY) || '[]');
+      return Array.isArray(arr) ? arr.filter(x => x && typeof x.name === 'string' && typeof x.src === 'string' && x.src) : [];
+    }catch(_){ return []; }
+  }
+  function saveLocalAvatarLib(items){
+    try{ localStorage.setItem(AVATAR_LIB_KEY, JSON.stringify(items)); return true; }
+    catch(_){ msg('本地素材库存储空间不足，请删除部分旧导入素材或把图片直接放进 images/players/ 文件夹。'); return false; }
+  }
+  async function compressImageUrlToData(srcUrl, size=240, maxLen=26000){
+    const image = new Image();
+    image.src = srcUrl;
+    await image.decode();
+    const canvas = document.createElement('canvas');
+    canvas.width = canvas.height = size;
+    const edge = Math.min(image.width, image.height);
+    canvas.getContext('2d').drawImage(image, (image.width - edge) / 2, (image.height - edge) / 2, edge, edge, 0, 0, size, size);
+    let value = canvas.toDataURL('image/jpeg', 0.72);
+    if(value.length > maxLen) value = canvas.toDataURL('image/jpeg', 0.42);
+    if(!window.BroadcastModel.safeAvatar(value)) throw new Error('图片压缩后仍过大');
+    return value;
+  }
+  async function applyLibraryAvatar(player, item){
+    try{
+      const src = item.src.startsWith('data:') ? item.src : await compressImageUrlToData(item.src, 240, 26000);
+      if(window.BroadcastSession.set({['p'+player+'avatar']: src}) === false){
+        msg('P'+player+' 头像保存失败，请检查浏览器存储空间后重试。'); return;
+      }
+      msg('已将素材「'+item.name+'」设为 '+(player===1?'A':'B')+' 方选手头像并同步。');
+    }catch(err){
+      msg('应用素材「'+item.name+'」失败：'+(err?.message||err));
+    }
+  }
+  function renderAvatarLibrary(){
+    const grid = document.getElementById('stu-avatar-lib-grid');
+    if(!grid || typeof document.createElement !== 'function') return;
+    const localItems = readLocalAvatarLib().map((x, idx) => ({...x, source: 'local', localIdx: idx}));
+    const diskItems = folderAvatars.map(x => ({name: x.name, src: x.url, source: 'folder'}));
+    const merged = [...diskItems, ...localItems];
+    grid.replaceChildren?.();
+    if(!merged.length){
+      const empty = document.createElement('div');
+      empty.className = 'stu-avatar-lib-empty';
+      empty.textContent = '暂无素材：点击上方「批量导入素材」或把图片放进 images/players/ 后点「刷新文件夹」';
+      grid.appendChild(empty);
+      return;
+    }
+    merged.forEach(item => {
+      const card = document.createElement('div');
+      card.className = 'stu-avatar-lib-item';
+      const img = document.createElement('img');
+      img.src = item.src; img.alt = item.name;
+      const nm = document.createElement('span');
+      nm.className = 'stu-avatar-lib-name'; nm.textContent = item.name; nm.title = item.name;
+      const acts = document.createElement('div');
+      acts.className = 'stu-avatar-lib-btns';
+      const b1 = document.createElement('button');
+      b1.type = 'button'; b1.className = 'stu-mini-btn is-a'; b1.textContent = '设A';
+      b1.onclick = () => applyLibraryAvatar(1, item);
+      const b2 = document.createElement('button');
+      b2.type = 'button'; b2.className = 'stu-mini-btn is-b'; b2.textContent = '设B';
+      b2.onclick = () => applyLibraryAvatar(2, item);
+      acts.append(b1, b2);
+      if(item.source === 'local'){
+        const del = document.createElement('button');
+        del.type = 'button'; del.className = 'stu-mini-btn is-del'; del.textContent = '×'; del.title = '移除该导入素材';
+        del.onclick = () => {
+          const cur = readLocalAvatarLib();
+          cur.splice(item.localIdx, 1);
+          saveLocalAvatarLib(cur);
+          renderAvatarLibrary();
+        };
+        acts.append(del);
+      }
+      card.append(img, nm, acts);
+      grid.appendChild(card);
+    });
+  }
+  async function refreshFolderAvatars(quiet=false){
+    if(typeof fetch !== 'function' || location.protocol === 'file:'){
+      if(!quiet) msg('当前为离线网页预览：请点「批量导入素材」多选图片，或通过启动脚本打开后再扫描文件夹。');
+      renderAvatarLibrary();
+      return;
+    }
+    try{
+      const resp = await fetch('/api/player-avatars', {cache: 'no-store'});
+      if(!resp.ok) throw new Error('HTTP ' + resp.status);
+      const data = await resp.json();
+      folderAvatars = Array.isArray(data?.items) ? data.items : [];
+      renderAvatarLibrary();
+      if(!quiet) msg(folderAvatars.length ? ('已扫描 images/players/：加载 ' + folderAvatars.length + ' 张选手头像素材。') : 'images/players/ 文件夹中暂无图片，可放入 PNG/JPG/WebP 或点「批量导入素材」。');
+    }catch(_){
+      renderAvatarLibrary();
+      if(!quiet) msg('未能连接本机素材接口（仅在启动脚本服务下可用），可直接点「批量导入素材」。');
+    }
+  }
+  const libImportBtn = document.getElementById('avatar-lib-import-btn');
+  const libFiles = document.getElementById('avatar-lib-files');
+  const libRefreshBtn = document.getElementById('avatar-lib-refresh-btn');
+  const libClearBtn = document.getElementById('avatar-lib-clear-btn');
+  if(libImportBtn && libFiles) libImportBtn.onclick = () => libFiles.click?.();
+  if(libRefreshBtn) libRefreshBtn.onclick = () => refreshFolderAvatars(false);
+  if(libClearBtn) libClearBtn.onclick = () => {
+    saveLocalAvatarLib([]);
+    renderAvatarLibrary();
+    msg('已清空浏览器批量导入的选手头像素材（文件夹中的原图不受影响）。');
+  };
+  if(libFiles){
+    libFiles.onchange = async () => {
+      const files = Array.from(libFiles.files || []);
+      if(!files.length) return;
+      const current = readLocalAvatarLib();
+      let added = 0;
+      for(const file of files){
+        if(!['image/jpeg','image/png','image/webp'].includes(file.type) || file.size > 12*1024*1024) continue;
+        let url = '';
+        try{
+          url = URL.createObjectURL(file);
+          const dataUrl = await compressImageUrlToData(url, 200, 22000);
+          const baseName = file.name.replace(/\.[^.]+$/, '').trim() || '选手';
+          const existIdx = current.findIndex(x => x.name === baseName);
+          if(existIdx >= 0) current[existIdx] = {name: baseName, src: dataUrl};
+          else current.push({name: baseName, src: dataUrl});
+          added++;
+        }catch(_){}
+        finally{ if(url) URL.revokeObjectURL(url); }
+      }
+      libFiles.value = '';
+      if(added && saveLocalAvatarLib(current)){
+        renderAvatarLibrary();
+        msg('已批量导入 ' + added + ' 张选手头像素材，点击「设A / 设B」即可一键切换。');
+      }else if(!added){
+        msg('未导入有效图片，请选择 12MB 内的 PNG/JPG/WebP 文件。');
+      }
+    };
+  }
+  refreshFolderAvatars(true);
+
+  function updateBpDirectorBanner(){
+    const bar = document.getElementById('stu-bp-director-bar');
+    if(!bar) return;
+    const remote = !!(window.SYNC_CHANNEL && !String(window.SYNC_CHANNEL).includes('填入'));
+    if(!remote){ bar.hidden = true; return; }
+    let hb = null;
+    try{ hb = JSON.parse(localStorage.getItem((window.BP_STATE_KEY||'wuwa_bp_state') + '__director_hb') || 'null'); }catch(_){}
+    const fresh = !!(hb && Number.isFinite(hb.at) && Date.now() - hb.at < 12000);
+    bar.hidden = false;
+    if(fresh && hb.owned && hb.connected && !hb.frozen){
+      bar.dataset.tone = 'ok';
+      bar.textContent = '● BP 主导播在线运行中（后台自动保活已开启） · ' + window.SYNC_CHANNEL;
+    }else if(fresh && hb.frozen){
+      bar.dataset.tone = 'err';
+      bar.textContent = '⚠️ BP 存在状态冲突已暂停：请切到「选手与 BP」页面与裁判核对并裁决';
+    }else if(fresh && !hb.owned){
+      bar.dataset.tone = 'warn';
+      bar.textContent = '⚠️ 「选手与 BP」页当前处于只读模式：请切过去点击「成为 / 接管主导播」，否则选手点击锁定会一直等待';
+    }else{
+      bar.dataset.tone = 'err';
+      bar.textContent = '⚠️ 未检测到「选手与 BP」主导播在线：请打开「选手与 BP」标签页并保持开启（已支持后台保活），否则选手无法锁定角色';
+    }
   }
   // 比分预测编辑器
   const predictEditor=document.getElementById('predict-editor');
@@ -998,7 +1177,7 @@
     document.getElementById('show-sync').textContent=status+' · 当前：'+({bp:'BP 选角',versus:'BP结束 PK页面',warmup:'选手热身',predict:'比分预测',ready:'比赛实况',result:'本场赛果',schedule_today:'今日赛程',schedule_future:'未来赛程',promotion:'选手晋级'}[s.scene]||s.scene);
   });
   function updateSourceNames(){try{const s=readBpStateObj(),bs=window.BroadcastSession.get();renderMatchScoreInputs(bs,s);for(const p of [1,2]){const name=s['p'+p+'name']||'玩家'+(p===1?'一':'二');const b=host.querySelector('[data-source="'+p+'"]');b.textContent=(p===1?'A':'B')+' · '+name+' · '+(bs.activeSource===p?'当前直播':'切换直播');document.getElementById('team-player-'+p).textContent=(p===1?'A':'B')+' · '+name;document.getElementById('score-player-'+p).textContent=(p===1?'A':'B')+' · '+name;const at=document.getElementById('stu-avatar-title-'+p);if(at)at.textContent='选手 '+(p===1?'A':'B')+' · '+name;const ai=document.getElementById('avatar-preview-init-'+p);if(ai)ai.textContent=Array.from(name).slice(0,1).join('');(host.querySelectorAll?.('[data-plat-owner="'+p+'"]')||[]).forEach(el=>{el.textContent=name;});}}catch(e){}}
-  function updateNamesAndContext(){updateSourceNames();renderAttemptContext(window.BroadcastSession.get());}
+  function updateNamesAndContext(){updateSourceNames();renderAttemptContext(window.BroadcastSession.get());updateBpDirectorBanner();}
   window.BroadcastSession.subscribe(updateNamesAndContext);addEventListener('storage',updateNamesAndContext);setInterval(updateNamesAndContext,500);
 })();
 

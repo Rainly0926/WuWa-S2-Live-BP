@@ -1,0 +1,355 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>旧雨杯 · 抽签 OBS 直播画面</title>
+<style>
+  :root {
+    --ice: #38bdf8;
+    --ice-light: #bae6fd;
+    --gold: #f5c451;
+    --rose: #fb7185;
+    --text: #f0f9ff;
+    --muted: #8ea9c9;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body {
+    width: 100%; height: 100%; overflow: hidden;
+    background: #040914; color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", "Noto Sans SC", system-ui, sans-serif;
+  }
+  #viewport { width: 100vw; height: 100vh; position: relative; overflow: hidden; background: #040914; }
+  #stage {
+    width: 1920px; height: 1080px; position: absolute; left: 0; top: 0; transform-origin: top left;
+    background:
+      radial-gradient(ellipse 75% 48% at 50% -6%, rgba(56, 189, 248, 0.22), transparent 62%),
+      radial-gradient(ellipse 50% 42% at 8% 100%, rgba(14, 165, 233, 0.14), transparent 60%),
+      radial-gradient(ellipse 50% 42% at 92% 100%, rgba(251, 113, 133, 0.1), transparent 60%),
+      linear-gradient(160deg, #040914 0%, #0a162b 52%, #050b16 100%);
+    padding: 36px 56px 28px;
+    display: flex; flex-direction: column; gap: 22px;
+  }
+  #stage::before {
+    content: ""; position: absolute; inset: 0; pointer-events: none;
+    background-image:
+      linear-gradient(rgba(125, 211, 252, 0.035) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(125, 211, 252, 0.035) 1px, transparent 1px);
+    background-size: 64px 64px;
+  }
+
+  .hdr {
+    position: relative; z-index: 2;
+    display: flex; align-items: center; justify-content: space-between;
+    padding-bottom: 18px; border-bottom: 1px solid rgba(125, 211, 252, 0.2);
+  }
+  .hdr-left { display: flex; flex-direction: column; gap: 4px; }
+  .hdr-eyebrow { font-size: 14px; font-weight: 800; letter-spacing: 5px; color: var(--ice); text-transform: uppercase; }
+  .hdr-title {
+    font-size: 46px; font-weight: 900; letter-spacing: 4px; color: #fff;
+    text-shadow: 0 4px 28px rgba(56, 189, 248, 0.35);
+  }
+  .hdr-right { display: flex; align-items: center; gap: 16px; }
+  .progress-pill {
+    padding: 10px 22px; border-radius: 999px; font-size: 20px; font-weight: 800; letter-spacing: 2px;
+    background: rgba(12, 26, 50, 0.9); border: 1.5px solid rgba(56, 189, 248, 0.48); color: var(--ice-light);
+    box-shadow: 0 6px 24px rgba(0, 0, 0, 0.35);
+  }
+
+  /* 抽签聚光横幅 */
+  .spotlight-bar {
+    position: relative; z-index: 2; height: 118px; border-radius: 14px;
+    background: linear-gradient(90deg, rgba(8, 18, 36, 0.94), rgba(14, 34, 66, 0.96) 50%, rgba(8, 18, 36, 0.94));
+    border: 1.5px solid rgba(56, 189, 248, 0.36);
+    display: flex; align-items: center; justify-content: center; gap: 28px;
+    box-shadow: 0 12px 36px rgba(0, 0, 0, 0.42);
+    transition: border-color 0.25s, box-shadow 0.25s;
+  }
+  .spotlight-bar.rolling {
+    border-color: var(--gold);
+    box-shadow: 0 0 44px rgba(245, 196, 81, 0.32), 0 12px 36px rgba(0, 0, 0, 0.5);
+  }
+  .spot-label {
+    font-size: 22px; font-weight: 800; letter-spacing: 3px; color: var(--ice-light);
+    padding: 6px 18px; border-radius: 8px; background: rgba(56, 189, 248, 0.14);
+    border: 1px solid rgba(56, 189, 248, 0.38);
+  }
+  .spotlight-bar.rolling .spot-label {
+    background: rgba(245, 196, 81, 0.18); border-color: rgba(245, 196, 81, 0.6); color: #fde68a;
+  }
+  .spot-name {
+    font-size: 52px; font-weight: 900; letter-spacing: 3px; color: #fff;
+    text-shadow: 0 0 26px rgba(56, 189, 248, 0.55);
+    display: flex; align-items: center; gap: 16px;
+  }
+  .spotlight-bar.rolling .spot-name { color: var(--gold); text-shadow: 0 0 28px rgba(245, 196, 81, 0.6); }
+
+  /* 8 组对阵主网格 */
+  .bracket-grid {
+    position: relative; z-index: 2; flex: 1; min-height: 0;
+    display: grid; grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-auto-rows: minmax(0, 1fr); gap: 18px 28px;
+  }
+  .match-card {
+    background: linear-gradient(135deg, rgba(13, 27, 50, 0.92), rgba(7, 15, 30, 0.95));
+    border: 1px solid rgba(125, 211, 252, 0.24); border-radius: 14px;
+    padding: 14px 22px; display: grid; grid-template-columns: 112px 1fr 64px 1fr;
+    align-items: center; gap: 14px;
+    box-shadow: 0 10px 28px rgba(0, 0, 0, 0.36);
+  }
+  .match-badge {
+    display: flex; flex-direction: column; gap: 2px;
+    padding-right: 14px; border-right: 1px solid rgba(125, 211, 252, 0.16);
+  }
+  .match-badge strong { font-size: 22px; font-weight: 900; color: var(--ice-light); letter-spacing: 1px; }
+  .match-badge span { font-size: 11px; font-weight: 700; color: var(--muted); letter-spacing: 2px; }
+
+  .obs-slot {
+    height: 100%; min-height: 74px; border-radius: 10px; padding: 0 18px;
+    display: flex; align-items: center; justify-content: space-between; gap: 10px;
+    background: rgba(5, 11, 24, 0.72); border: 1.5px dashed rgba(125, 211, 252, 0.2);
+    transition: all 0.28s ease;
+  }
+  .obs-slot.side-a { border-left: 4px solid var(--ice); }
+  .obs-slot.side-b { border-right: 4px solid var(--rose); flex-direction: row-reverse; text-align: right; }
+  .obs-slot.filled {
+    border-style: solid; border-color: rgba(125, 211, 252, 0.38);
+    background: linear-gradient(90deg, rgba(18, 40, 74, 0.92), rgba(10, 22, 44, 0.92));
+  }
+  .obs-slot.filled.side-b {
+    border-color: rgba(251, 113, 133, 0.38);
+    background: linear-gradient(270deg, rgba(64, 20, 38, 0.55), rgba(10, 22, 44, 0.92));
+  }
+  .obs-slot.just-updated {
+    border-color: var(--gold) !important;
+    box-shadow: 0 0 26px rgba(245, 196, 81, 0.42);
+    animation: popIn 0.45s cubic-bezier(0.2, 1.3, 0.4, 1);
+  }
+  @keyframes popIn {
+    0% { transform: scale(0.95); }
+    60% { transform: scale(1.03); }
+    100% { transform: scale(1); }
+  }
+  .obs-name {
+    font-size: 28px; font-weight: 900; color: #fff;
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  }
+  .obs-empty { font-size: 18px; font-weight: 600; color: rgba(142, 169, 201, 0.36); letter-spacing: 3px; }
+  .obs-tag {
+    flex-shrink: 0; font-size: 13px; font-weight: 800; padding: 3px 10px; border-radius: 999px;
+    background: rgba(56, 189, 248, 0.16); border: 1px solid rgba(56, 189, 248, 0.4); color: #bae6fd;
+  }
+  .obs-tag.is-seed {
+    background: rgba(245, 196, 81, 0.2); border-color: rgba(245, 196, 81, 0.65); color: #fde68a;
+  }
+  .vs-mid {
+    text-align: center; font-size: 26px; font-weight: 900; letter-spacing: 2px;
+    color: var(--gold); text-shadow: 0 0 14px rgba(245, 196, 81, 0.45);
+  }
+
+  /* 底部剩余池条 */
+  .footer-pool {
+    position: relative; z-index: 2; height: 58px; border-radius: 10px; padding: 0 20px;
+    background: rgba(8, 17, 34, 0.88); border: 1px solid rgba(125, 211, 252, 0.18);
+    display: flex; align-items: center; gap: 14px; overflow: hidden;
+  }
+  .footer-pool-lbl {
+    flex-shrink: 0; font-size: 15px; font-weight: 800; letter-spacing: 2px; color: var(--ice-light);
+    padding-right: 14px; border-right: 1px solid rgba(125, 211, 252, 0.2);
+  }
+  .footer-pool-list {
+    display: flex; align-items: center; gap: 10px; overflow: hidden; flex-wrap: nowrap;
+  }
+  .footer-chip {
+    flex-shrink: 0; font-size: 15px; font-weight: 700; padding: 4px 12px; border-radius: 6px;
+    background: rgba(15, 32, 60, 0.9); border: 1px solid rgba(125, 211, 252, 0.24); color: #e0f2fe;
+  }
+</style>
+<script src="./mqtt.min.js" onerror="0"></script>
+<script src="./sync-security.js" onerror="0"></script>
+<script src="./sync-config.js" onerror="0"></script>
+<script src="./draw-sync.js" onerror="0"></script>
+</head>
+<body>
+<div id="viewport">
+  <main id="stage">
+    <header class="hdr">
+      <div class="hdr-left">
+        <span class="hdr-eyebrow">JIUYU CUP S2 · OFFICIAL LIVE DRAW</span>
+        <h1 class="hdr-title" id="obs-title">旧雨杯 S2 · 16 强正赛抽签</h1>
+      </div>
+      <div class="hdr-right">
+        <div class="progress-pill" id="obs-progress">已落位 0 / 16</div>
+      </div>
+    </header>
+
+    <section class="spotlight-bar" id="obs-spotlight">
+      <span class="spot-label" id="obs-spot-label">等待抽签</span>
+      <div class="spot-name" id="obs-spot-name">请由抽签台开启本轮抽签</div>
+    </section>
+
+    <section class="bracket-grid" id="obs-bracket"></section>
+
+    <footer class="footer-pool">
+      <span class="footer-pool-lbl" id="obs-pool-lbl">剩余抽签池</span>
+      <div class="footer-pool-list" id="obs-pool-list"></div>
+    </footer>
+  </main>
+</div>
+
+<script>
+(function(){
+  'use strict';
+  const STORAGE_KEY = 'jiuyu_draw16_state::' + (window.SYNC_CHANNEL || 'local');
+  const BUS_NAME = 'jiuyu_draw16_bus::' + (window.SYNC_CHANNEL || 'local');
+
+  function fitStage() {
+    const stage = document.getElementById('stage');
+    const scale = Math.min(window.innerWidth / 1920, window.innerHeight / 1080);
+    const left = (window.innerWidth - 1920 * scale) / 2;
+    const top = (window.innerHeight - 1080 * scale) / 2;
+    stage.style.transform = `translate(${left}px, ${top}px) scale(${scale})`;
+  }
+  fitStage();
+  window.addEventListener('resize', fitStage);
+
+  function esc(str) {
+    return String(str || '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+  }
+  function isSeedTag(tag) { return /直邀|种子|冠|亚|季|殿/.test(String(tag || '')); }
+  function slotDesc(idx) {
+    return `第 ${Math.floor(idx / 2) + 1} 组 · ${idx % 2 === 0 ? 'A 位' : 'B 位'}`;
+  }
+
+  let currentState = {
+    title: '旧雨杯 S2 · 16 强正赛抽签',
+    groupCount: 8,
+    pool: [],
+    slots: Array(16).fill(null),
+    lastRevealed: null,
+  };
+  let rollingTimer = null;
+  let highlightSlots = new Set();
+
+  function stopRolling() {
+    if (rollingTimer) { clearInterval(rollingTimer); rollingTimer = null; }
+    document.getElementById('obs-spotlight').classList.remove('rolling');
+  }
+
+  function handleEvent(ev) {
+    if (!ev || typeof ev !== 'object') return;
+    if (ev.type === 'rolling') {
+      stopRolling();
+      const bar = document.getElementById('obs-spotlight');
+      const lbl = document.getElementById('obs-spot-label');
+      const nm = document.getElementById('obs-spot-name');
+      const list = Array.isArray(ev.candidates) && ev.candidates.length ? ev.candidates : ['抽签中...'];
+      bar.classList.add('rolling');
+      lbl.textContent = `正在抽取 ${slotDesc(ev.slotIdx || 0)}`;
+      rollingTimer = setInterval(() => {
+        nm.textContent = list[Math.floor(Math.random() * list.length)];
+      }, 65);
+    } else if (ev.type === 'reveal') {
+      stopRolling();
+      highlightSlots = new Set([ev.slotIdx]);
+      render(currentState);
+      setTimeout(() => { highlightSlots.clear(); }, 900);
+    } else if (ev.type === 'move') {
+      stopRolling();
+      highlightSlots = new Set([ev.fromIdx, ev.toIdx]);
+      render(currentState);
+      setTimeout(() => { highlightSlots.clear(); }, 900);
+    }
+  }
+
+  function render(st) {
+    if (!st || !Array.isArray(st.slots)) return;
+    currentState = st;
+    const gc = Math.max(2, Math.min(16, Number(st.groupCount) || 8));
+    const total = gc * 2;
+    const filled = st.slots.filter(Boolean).length;
+
+    document.getElementById('obs-title').textContent = st.title || '旧雨杯 S2 · 16 强正赛抽签';
+    document.getElementById('obs-progress').textContent = `已落位 ${filled} / ${total}`;
+
+    if (!rollingTimer) {
+      const lbl = document.getElementById('obs-spot-label');
+      const nm = document.getElementById('obs-spot-name');
+      if (filled >= total && total > 0) {
+        lbl.textContent = '抽签完成';
+        nm.textContent = `全部 ${gc} 组对阵已确定`;
+      } else if (st.lastRevealed && st.lastRevealed.player) {
+        const p = st.lastRevealed.player;
+        lbl.textContent = slotDesc(st.lastRevealed.slotIdx);
+        nm.innerHTML = `${esc(p.name)}${p.tag ? `<span class="obs-tag ${isSeedTag(p.tag)?'is-seed':''}">${esc(p.tag)}</span>` : ''}`;
+      } else {
+        lbl.textContent = '等待抽签';
+        nm.textContent = '请由抽签台开启本轮抽签';
+      }
+    }
+
+    const grid = document.getElementById('obs-bracket');
+    let html = '';
+    for (let g = 0; g < gc; g++) {
+      const a = st.slots[g * 2], b = st.slots[g * 2 + 1];
+      const renderSide = (p, side, idx) => {
+        const hi = highlightSlots.has(idx) ? ' just-updated' : '';
+        if (!p) return `<div class="obs-slot side-${side}${hi}"><span class="obs-empty">待定</span></div>`;
+        return `<div class="obs-slot side-${side} filled${hi}">
+          <span class="obs-name">${esc(p.name)}</span>
+          ${p.tag ? `<span class="obs-tag ${isSeedTag(p.tag)?'is-seed':''}">${esc(p.tag)}</span>` : ''}
+        </div>`;
+      };
+      html += `<article class="match-card">
+        <div class="match-badge"><strong>第 ${g + 1} 组</strong><span>MATCH ${String(g + 1).padStart(2, '0')}</span></div>
+        ${renderSide(a, 'a', g * 2)}
+        <div class="vs-mid">VS</div>
+        ${renderSide(b, 'b', g * 2 + 1)}
+      </article>`;
+    }
+    grid.innerHTML = html;
+
+    const pool = Array.isArray(st.pool) ? st.pool : [];
+    document.getElementById('obs-pool-lbl').textContent = `剩余抽签池 (${pool.length})`;
+    document.getElementById('obs-pool-list').innerHTML = pool.length
+      ? pool.map(p => `<span class="footer-chip">${esc(p.name)}${p.tag ? ` · ${esc(p.tag)}` : ''}</span>`).join('')
+      : (filled > 0
+          ? '<span style="color:#64748b;font-size:15px;">抽签池已全部抽完</span>'
+          : '<span style="color:#64748b;font-size:15px;">等待抽签台同步选手名单…</span>');
+  }
+
+  function loadLocal() {
+    try {
+      const raw = localStorage.getItem(STORAGE_KEY);
+      if (raw) { render(JSON.parse(raw)); return true; }
+    } catch (_) {}
+    return false;
+  }
+
+  try {
+    if (typeof BroadcastChannel === 'function') {
+      const bus = new BroadcastChannel(BUS_NAME);
+      bus.onmessage = e => {
+        if (e.data?.type === 'jiuyu-draw16-state') { stopRolling(); render(e.data.state); }
+        else if (e.data?.type === 'jiuyu-draw16-event') handleEvent(e.data.event);
+      };
+    }
+  } catch (_) {}
+  window.addEventListener('storage', e => {
+    if (e.key === STORAGE_KEY) { stopRolling(); loadLocal(); }
+  });
+
+  if (window.DrawSync && typeof window.DrawSync.connect === 'function' && window.SYNC_CHANNEL && !String(window.SYNC_CHANNEL).includes('填入') && window.SYNC_AUTH) {
+    window.DrawSync.connect('16', {
+      onState: st => { stopRolling(); render(st); },
+      onEvent: ev => handleEvent(ev),
+      onStatus: () => {},
+    });
+  }
+
+  if (!loadLocal()) render(currentState);
+  setInterval(loadLocal, 800);
+})();
+</script>
+</body>
+</html>

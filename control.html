@@ -299,13 +299,11 @@ body::before {
     <span style="color:var(--gold-hex);font-weight:700;">★ 赛事主控防并发提示：</span>本比赛频道仅限 1 位主导播负责推进控制，请勿多人多机同时操作。如遇选手压哨冲突，上方将自动弹出仲裁按钮，由裁判核对后单键裁决恢复。
   </div>
 
-  <!-- 模式切换（已上移到选手信息之前，不必再向下寻找） -->
+  <!-- 模式切换（只保留常规 BP 与决胜局） -->
   <div id="mode-toggle-bar">
-    <div class="mode-badge" id="mode-badge">16强 · BAN/PICK</div>
-    <button class="mode-btn m-active" id="btn-mode-bp" onclick="setMode('ban_pick')">16强淘汰赛 · BAN / PICK</button>
-    <button class="mode-btn" id="btn-mode-pick" onclick="setMode('pick_only')">24进16 · 仅选角色</button>
-    <button class="mode-btn" id="btn-mode-decider1" onclick="setMode('decider_p1first')">决胜局 BP · 先办先选</button>
-    <button class="mode-btn" id="btn-mode-decider2" onclick="setMode('decider_p2first')">决胜局 BP · 先办后选</button>
+    <div class="mode-badge" id="mode-badge">常规 BP · 4禁9选</div>
+    <button class="mode-btn m-active" id="btn-mode-bp" onclick="setMode('ban_pick')">常规 BP · 4 禁 9 选</button>
+    <button class="mode-btn" id="btn-mode-decider1" onclick="setMode('decider_p1first')">决胜局 · 左侧先选（允许镜像）</button>
   </div>
 
   <section id="player-names" aria-label="本场参赛选手">
@@ -346,7 +344,7 @@ body::before {
           </div>
           <span id="bp-timer-readout" style="margin-left:auto;font-family:'Oswald',sans-serif;font-size:16px;font-weight:700;color:var(--blue-team);min-width:44px;text-align:right;">—</span>
         </div>
-        <p style="font-size:12px;line-height:1.5;color:var(--text-muted);margin:8px 0 0">请只保留一个后台 BP 操作标签页。重置后，点选计时档位开始倒计时。每次禁用计时归零后只自动禁用当前一手。比赛期间请让本页保持打开；Chrome 的“节能模式／内存节省程序”会让不用的标签页休眠，请在 Chrome 设置 → 性能 里关掉，或把本站加入“始终保持这些网站处于活动状态”。</p>
+        <p style="font-size:12px;line-height:1.5;color:var(--text-muted);margin:8px 0 0">请只保留一个后台 BP 操作标签页。重置后，点选计时档位开始倒计时。禁用和选择倒计时归零后均会自动随机禁用／选角当前一手。比赛期间请让本页保持打开；Chrome 的“节能模式／内存节省程序”会让不用的标签页休眠，请在 Chrome 设置 → 性能 里关掉，或把本站加入“始终保持这些网站处于活动状态”。</p>
         <p id="ban-timeout-status" role="status" aria-live="polite" style="font-size:12px;line-height:1.5;color:#ffd28a;margin:5px 0"></p>
 
         <div class="btn-ctrl-grid">
@@ -667,6 +665,7 @@ function publishPendingState(done = () => {}){
         renderAll();
       },
       onStatus:(message,flags)=>{bpReady=flags.ready;bpLastFlags=flags;bpStatus(message);
+        writeDirectorHeartbeat(flags);
         // 已是主导播时按钮置灰并说明无需点击；仅在只读/掉线/被接管时显示醒目接管提示与按钮。
         const t=document.getElementById('bp-take-control');
         if(t){const on=!!flags.owned&&!flags.frozen;t.disabled=on;t.textContent=on?'● 已是主导播（无需点击）':'成为 / 接管主导播';}
@@ -884,11 +883,12 @@ function showToast(msg){
 }
 
 function setMode(mode){
-  if(S.mode===mode || !['ban_pick','pick_only','decider_p1first','decider_p2first'].includes(mode) || !requireEditable())return;
+  if(mode==='decider'||mode==='decider_p2first')mode='decider_p1first';
+  if(S.mode===mode || !['ban_pick','decider_p1first'].includes(mode) || !requireEditable())return;
   if((S.step>0||S.done) && typeof confirm==='function' && !confirm('确定要切换赛制并重置整场 BP 吗？当前所有已选、已禁角色和进度将被清空！'))return;
   const next=resetCandidate(mode);
   if(!saveState(false,next))return;
-  renderAll();showToast(isDeciderMode(mode)?'已切换至决胜局 BP（'+(mode==='decider_p1first'?'先办先选':'先办后选')+'）':mode==='pick_only'?'已切换至 24进16 仅选角色':'已切换至 16强 BAN/PICK');
+  renderAll();showToast(isDeciderMode(mode)?'已切换至决胜局（左侧先选 · 允许镜像）':'已切换至常规 BP（4 禁 9 选）');
 }
 function bpTakeControl(){
   if(!BP_REMOTE_ENABLED||!bpAuthoritySession)return;
@@ -941,14 +941,16 @@ function selectChar(name){
   renderGrid();
 }
 
-function banTimeExpired(){
-  return !S.done && SEQ[S.step]?.phase === 'ban' && Number.isFinite(S.timerStart) && S.timerStart > 0 &&
+function turnTimeExpired(){
+  const phase = SEQ[S.step]?.phase;
+  return !S.done && (phase === 'ban' || phase === 'pick') && Number.isFinite(S.timerStart) && S.timerStart > 0 &&
     Number.isFinite(S.timerDuration) && S.timerDuration > 0 && Date.now() >= S.timerStart + S.timerDuration * 1000;
 }
+function banTimeExpired(){ return turnTimeExpired(); }
 
 function confirmAction(automatic=false){
   if(automatic?!bpCanEdit():!requireEditable())return false;
-  if(!automatic && banTimeExpired()){ showToast('禁用时间已到，请等待自动随机禁用'); return false; }
+  if(!automatic && turnTimeExpired()){ showToast(SEQ[S.step]?.phase === 'pick' ? '选择时间已到，请等待自动随机选角' : '禁用时间已到，请等待自动随机禁用'); return false; }
   if(!S.selected || S.done || S.step>=SEQ.length)return false;
   if(isCharUsed(S.selected.name))return false;
   const cur=SEQ[S.step],chosenChar=S.selected,arrKey='p'+cur.player+(cur.phase==='ban'?'bans':'picks'),next=JSON.parse(JSON.stringify(S));
@@ -961,7 +963,7 @@ function confirmAction(automatic=false){
 }
 
 function randomPick(){
-  if(S.done || !SEQ[S.step] || banTimeExpired() || !requireEditable())return;
+  if(S.done || !SEQ[S.step] || turnTimeExpired() || !requireEditable())return;
   const avail = (window.ALL_CHARACTERS || []).filter(c => !isCharUsed(c.name));
   if(avail.length === 0) return;
   const rand = avail[Math.floor(Math.random() * avail.length)];
@@ -998,24 +1000,27 @@ function banTimeoutStatus(message){
   }
 }
 function checkBanTimeout(){
-  if(!banTimeExpired()){banTimeoutStatus('');return;}
-  if(Date.now() < S.timerStart + S.timerDuration * 1000 + 800){banTimeoutStatus('禁用时间已到，将在 2 秒内执行随机禁用…');return;}
+  if(!turnTimeExpired()){banTimeoutStatus('');return;}
+  const isPick = SEQ[S.step]?.phase === 'pick';
+  const phaseLabel = isPick ? '选择' : '禁用';
+  const autoVerb = isPick ? '随机选择' : '随机禁用';
+  if(Date.now() < S.timerStart + S.timerDuration * 1000 + 800){banTimeoutStatus(phaseLabel + '时间已到，将在 2 秒内执行' + autoVerb + '…');return;}
   const avail=(window.ALL_CHARACTERS||[]).filter(c=>c && c.name && !isCharUsed(c.name));
-  if(!avail.length){banTimeoutStatus('无可用可禁用角色');return;}
+  if(!avail.length){banTimeoutStatus('无可用可' + phaseLabel + '角色');return;}
   if(!bpCanEdit()){
     const overdue = Math.max(0, Math.floor((Date.now() - (S.timerStart + S.timerDuration * 1000)) / 1000));
     banTimeoutStatus(overdue >= 15
-      ? '禁用时间已到（已超时 ' + overdue + ' 秒），但本页无法执行随机禁用（未占用主导播或同步未就绪）。请点击「成为／接管主导播」并确认同步已连接；若显示为旧对局，接管后点击「重置整场 BP」即可。'
-      : '禁用时间已到，但本页无法执行随机禁用（未占用主导播或同步未就绪）。请在导播端点击“成为／接管主导播”，并确认同步状态为已连接。');
+      ? phaseLabel + '时间已到（已超时 ' + overdue + ' 秒），但本页无法执行' + autoVerb + '（未占用主导播或同步未就绪）。请点击「成为／接管主导播」并确认同步已连接；若显示为旧对局，接管后点击「重置整场 BP」即可。'
+      : phaseLabel + '时间已到，但本页无法执行' + autoVerb + '（未占用主导播或同步未就绪）。请在导播端点击“成为／接管主导播”，并确认同步状态为已连接。');
     return;
   }
   const chosen=avail[Math.floor(Math.random()*avail.length)];
   selectChar(chosen.name);
   if(confirmAction(true)){
     banTimeoutStatus('');
-    showToast('禁用超时，已自动随机禁用：'+chosen.name);
+    showToast(phaseLabel + '超时，已自动' + autoVerb + '：'+chosen.name);
   }else{
-    banTimeoutStatus('禁用时间已到，但本地存储保存失败，随机禁用未提交，请检查浏览器存储后重试');
+    banTimeoutStatus(phaseLabel + '时间已到，但本地存储保存失败，' + autoVerb + '未提交，请检查浏览器存储后重试');
   }
 }
 
@@ -1200,18 +1205,19 @@ function renderCountdown(){
   if(isDone){ node.textContent = '结束'; node.style.color = 'var(--gold-hex)'; return; }
   if(!S.timerStart){ node.textContent = '—'; node.style.color = 'var(--text-muted)'; return; }
   if(!(S.timerDuration > 0)){ node.textContent = '∞'; node.style.color = 'var(--blue-team)'; return; }
-  const rem = Math.max(0, Math.ceil(S.timerDuration - (Date.now() - S.timerStart) / 1000));
+  const elapsed = Math.max(0, (Date.now() - S.timerStart) / 1000);
+  const rem = Math.max(0, Math.min(S.timerDuration, Math.ceil(S.timerDuration - elapsed)));
   node.textContent = rem + 's';
   node.style.color = rem <= 10 ? '#ff3366' : 'var(--blue-team)';
 }
 
 function renderAll(){
-  document.getElementById('btn-mode-bp').classList.toggle('m-active', S.mode !== 'pick_only' && !isDeciderMode(S.mode));
-  document.getElementById('btn-mode-pick').classList.toggle('m-active', S.mode === 'pick_only');
-  document.getElementById('btn-mode-decider1').classList.toggle('m-active', S.mode === 'decider_p1first');
-  document.getElementById('btn-mode-decider2').classList.toggle('m-active', S.mode === 'decider_p2first');
+  const btnBp = document.getElementById('btn-mode-bp');
+  const btnDec1 = document.getElementById('btn-mode-decider1');
+  if(btnBp) btnBp.classList.toggle('m-active', !isDeciderMode(S.mode));
+  if(btnDec1) btnDec1.classList.toggle('m-active', isDeciderMode(S.mode));
   document.querySelectorAll('.dur-btn').forEach(b=>b.classList.toggle('t-active', parseInt(b.getAttribute('data-dur')) === (typeof S.timerDuration==='number'?S.timerDuration:60)));
-  document.getElementById('mode-badge').textContent = isDeciderMode(S.mode) ? '决胜局 BP · '+(S.mode==='decider_p1first'?'先办先选':'先办后选') : S.mode === 'pick_only' ? '24进16 · 仅选角色' : '16强 · BAN/PICK';
+  document.getElementById('mode-badge').textContent = isDeciderMode(S.mode) ? '决胜局 · 左侧先选' : '常规 BP · 4禁9选';
   const setInputVal=(id,val)=>{const el=document.getElementById(id);if(el&&document.activeElement!==el)el.value=val;};
   setInputVal('p1-name-in', S.p1name || '玩家一');
   setInputVal('p2-name-in', S.p2name || '玩家二');
@@ -1247,14 +1253,33 @@ window.addEventListener('storage',e=>{
 window.addEventListener('load',()=>{try{window.BroadcastSession?.subscribe?.(()=>renderScores());}catch(_){}});
 loadState();
 renderAll();
-// 导播页放在后台标签页或被其他窗口遮挡时，浏览器会把普通定时器降到每秒甚至每分钟一次，禁用超时就会迟迟不触发。
-// Web Worker 里的定时器不受影响：由 Worker 每 250 毫秒通知页面检查一次；只有 Worker 静默时才由普通定时器兜底。
-let banWorkerTick=0;
+// 导播页放在后台标签页或被其他窗口遮挡时，浏览器会把普通定时器降到每秒甚至每分钟一次，禁用/选择超时与 MQTT 心跳都会受影响。
+// Web Worker 里的定时器不受后台节流影响：每 250ms 驱动倒计时/超时检查，每 12 秒主动发一次 MQTT 心跳保活，防止后台断连卡死锁角。
+let banWorkerTick=0,lastKeepaliveAt=0,lastHbWriteAt=0;
+function writeDirectorHeartbeat(flags=bpLastFlags){
+  try{
+    const hbKey=(window.BP_STATE_KEY||'wuwa_bp_state')+'__director_hb';
+    localStorage.setItem(hbKey,JSON.stringify({at:Date.now(),remote:BP_REMOTE_ENABLED,owned:!!flags?.owned,ready:!!flags?.ready,connected:!!flags?.connected,frozen:!!flags?.frozen||bpConflict}));
+  }catch(_){}
+}
+function runBackgroundLoop(){
+  const now=Date.now();
+  renderCountdown();
+  checkBanTimeout();
+  if(BP_REMOTE_ENABLED&&bpAuthoritySession&&now-lastKeepaliveAt>=12000){
+    lastKeepaliveAt=now;
+    bpAuthoritySession.keepalivePing?.();
+  }
+  if(now-lastHbWriteAt>=3000){
+    lastHbWriteAt=now;
+    writeDirectorHeartbeat();
+  }
+}
 try{
   const banWorker=new Worker(URL.createObjectURL(new Blob(['setInterval(function(){postMessage(1)},250)'],{type:'text/javascript'})));
-  banWorker.onmessage=()=>{banWorkerTick=Date.now();renderCountdown();checkBanTimeout();};
+  banWorker.onmessage=()=>{banWorkerTick=Date.now();runBackgroundLoop();};
 }catch(e){}
-setInterval(()=>{if(Date.now()-banWorkerTick>1500){renderCountdown();checkBanTimeout();}},250);
+setInterval(()=>{if(Date.now()-banWorkerTick>1500){runBackgroundLoop();}},250);
 </script>
 
 <script src="broadcast-runtime.js?v=20261208wuwa63"></script>

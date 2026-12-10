@@ -904,13 +904,37 @@ body.studio-mode .stu-workspace{padding-right:164px}
 }
 #live-casters-bar{
   min-width:0;
-  max-width:340px;
+  max-width:680px;
   overflow:hidden;
-  padding:4px 8px !important;
-  gap:8px !important;
+  padding:6px 16px !important;
+  gap:12px !important;
 }
-#live-casters-bar .caster-meta strong{max-width:68px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-#live-casters-bar .caster-meta small{display:none}
+#live-casters-bar .caster-meta strong{max-width:110px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#live-casters-bar .caster-meta small{display:block;max-width:120px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.live-footer-center{
+  flex:0 0 auto;
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  min-width:0;
+}
+.live-footer-center:has(#live-casters-bar:not([hidden])) #current-live-caption{display:none!important}
+.live-footer-center #current-live-caption{
+  margin:0;
+  position:relative;
+  flex:0 0 auto;
+  padding:8px 28px !important;
+  border-radius:2px !important;
+  background:linear-gradient(180deg, rgba(16,24,40,.88) 0%, rgba(8,12,22,.92) 100%) !important;
+  border:1px solid rgba(255,255,255,.12) !important;
+  border-bottom:2px solid rgba(96,165,250,.75) !important;
+  color:#ffffff !important;
+  font-size:18px !important;
+  font-weight:800 !important;
+  letter-spacing:.08em !important;
+  box-shadow:0 4px 16px rgba(0,0,0,.45) !important;
+  white-space:nowrap;
+}
 .live-player-avatar{
   width:48px !important;height:48px !important;
   border-radius:50% !important;
@@ -1319,8 +1343,8 @@ body.studio-mode .stu-workspace{padding-right:164px}
   align-items:center !important;
   justify-content:center;
   gap:3px !important;
-  min-width:118px;
-  padding:8px 18px !important;
+  min-width:98px;
+  padding:8px 13px !important;
   border:0 !important;
   border-radius:0 !important;
   background:transparent !important;
@@ -1392,6 +1416,27 @@ body.studio-mode .stu-workspace{padding-right:164px}
 }
 
 /* 5. 比分预测 (#predict-view) */
+/* 导播工作台：BP 主导播在线监测条 + 选手头像素材库 */
+.stu-bp-director-bar{margin:0 0 12px;padding:9px 14px;border-radius:6px;font-size:13px;font-weight:700;border:1px solid rgba(56,189,248,.35);background:rgba(15,28,46,.9);color:#cde8ff}
+.stu-bp-director-bar[data-tone="ok"]{border-color:rgba(32,232,160,.45);background:rgba(16,46,38,.78);color:#86f5cb}
+.stu-bp-director-bar[data-tone="warn"]{border-color:rgba(245,158,11,.6);background:rgba(68,42,10,.82);color:#fde68a}
+.stu-bp-director-bar[data-tone="err"]{border-color:rgba(239,68,68,.65);background:rgba(76,16,24,.86);color:#fecaca}
+.stu-avatar-lib{margin-top:12px;padding:12px;border-radius:6px;background:rgba(6,13,26,.72);border:1px solid rgba(96,165,250,.22)}
+.stu-avatar-lib-head{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:6px}
+.stu-avatar-lib-head strong{font-size:13px;color:#dbeafe}
+.stu-avatar-lib-actions{display:flex;gap:6px;flex-wrap:wrap}
+.stu-avatar-lib-tip{margin:0 0 10px!important;font-size:11px!important;color:#8fa6c4!important;line-height:1.5!important}
+.stu-avatar-lib-tip code{padding:1px 5px;border-radius:3px;background:rgba(255,255,255,.08);color:#bfefff}
+.stu-avatar-lib-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(98px,1fr));gap:8px;max-height:220px;overflow-y:auto;padding-right:2px}
+.stu-avatar-lib-empty{grid-column:1/-1;font-size:12px;color:#7f96b4;padding:10px;text-align:center;border:1px dashed rgba(148,163,184,.25);border-radius:5px}
+.stu-avatar-lib-item{display:flex;flex-direction:column;align-items:center;gap:5px;padding:8px 6px;border-radius:6px;background:rgba(15,27,48,.85);border:1px solid rgba(96,165,250,.18)}
+.stu-avatar-lib-item img{width:46px;height:46px;border-radius:50%;object-fit:cover;border:1.5px solid rgba(191,239,255,.45);background:#07111f}
+.stu-avatar-lib-name{font-size:12px;font-weight:700;color:#eaf4ff;max-width:86px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.stu-avatar-lib-btns{display:flex;gap:4px;width:100%;justify-content:center}
+.stu-avatar-lib-btns .stu-mini-btn{padding:3px 6px!important;font-size:11px!important;min-height:0!important}
+.stu-avatar-lib-btns .is-a{border-color:rgba(56,189,248,.55)!important;color:#7dd3fc!important}
+.stu-avatar-lib-btns .is-b{border-color:rgba(251,113,133,.55)!important;color:#fda4af!important}
+.stu-avatar-lib-btns .is-del{padding:3px 5px!important;border-color:rgba(148,163,184,.3)!important;color:#94a3b8!important}
 #predict-view.predict-scene{
   background:
     radial-gradient(ellipse 36% 42% at 10% 88%,rgba(110,184,255,.08),transparent 54%),

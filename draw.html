@@ -1,0 +1,976 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>旧雨杯 · 独立抽签控制端</title>
+<style>
+  :root {
+    --bg-deep: #050b16;
+    --bg-panel: rgba(10, 20, 38, 0.92);
+    --bg-card: rgba(14, 28, 52, 0.88);
+    --border: rgba(125, 211, 252, 0.22);
+    --border-strong: rgba(56, 189, 248, 0.58);
+    --ice: #38bdf8;
+    --ice-light: #bae6fd;
+    --cyan: #22d3ee;
+    --gold: #f5c451;
+    --rose: #fb7185;
+    --green: #34d399;
+    --text: #f0f9ff;
+    --muted: #8ea9c9;
+    --dim: #5c7596;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  [hidden] { display: none !important; }
+  body {
+    min-height: 100vh;
+    background:
+      radial-gradient(ellipse 90% 50% at 15% -10%, rgba(56, 189, 248, 0.16), transparent 60%),
+      radial-gradient(ellipse 75% 45% at 88% 105%, rgba(14, 165, 233, 0.12), transparent 55%),
+      linear-gradient(155deg, #040913 0%, #091529 52%, #050b16 100%);
+    color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", "Noto Sans SC", system-ui, sans-serif;
+    padding: 18px 22px 32px;
+  }
+  .app { max-width: 1480px; margin: 0 auto; display: flex; flex-direction: column; gap: 16px; }
+
+  /* 顶部栏 */
+  .topbar {
+    display: flex; align-items: center; justify-content: space-between; gap: 14px; flex-wrap: wrap;
+    padding: 14px 20px; border-radius: 12px;
+    background: var(--bg-panel); border: 1px solid var(--border);
+    box-shadow: 0 10px 30px rgba(0, 0, 0, 0.4);
+  }
+  .brand { display: flex; align-items: center; gap: 14px; }
+  .brand-badge {
+    padding: 6px 12px; border-radius: 6px; font-size: 12px; font-weight: 800; letter-spacing: 2px;
+    background: linear-gradient(135deg, rgba(56, 189, 248, 0.22), rgba(34, 211, 238, 0.1));
+    border: 1px solid var(--border-strong); color: var(--ice-light);
+  }
+  .title-input {
+    background: rgba(4, 10, 22, 0.72); border: 1px solid rgba(125, 211, 252, 0.2);
+    border-radius: 6px; color: #fff; font-size: 18px; font-weight: 800; letter-spacing: 1px;
+    padding: 6px 12px; width: 280px; outline: none;
+  }
+  .title-input:focus { border-color: var(--ice); box-shadow: 0 0 0 2px rgba(56, 189, 248, 0.2); }
+  .top-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .sync-pill {
+    font-size: 12px; font-weight: 700; padding: 6px 12px; border-radius: 999px;
+    background: rgba(52, 211, 153, 0.12); border: 1px solid rgba(52, 211, 153, 0.42); color: #86efac;
+  }
+  .sync-pill.warn { background: rgba(245, 196, 81, 0.14); border-color: rgba(245, 196, 81, 0.45); color: #fde68a; }
+
+  button, select {
+    font: inherit; cursor: pointer; border-radius: 8px; transition: all 0.16s ease;
+  }
+  .btn {
+    padding: 8px 14px; font-size: 13px; font-weight: 700;
+    background: rgba(15, 30, 56, 0.9); border: 1px solid var(--border); color: var(--text);
+    text-decoration: none; display: inline-flex; align-items: center; gap: 6px;
+  }
+  .btn:hover:not(:disabled) { border-color: var(--ice); background: rgba(24, 48, 86, 0.95); }
+  .btn:disabled { opacity: 0.4; cursor: not-allowed; }
+  .btn-primary {
+    background: linear-gradient(135deg, #0284c7, #38bdf8); border-color: #7dd3fc; color: #03111f; font-weight: 900;
+    box-shadow: 0 4px 18px rgba(56, 189, 248, 0.35);
+  }
+  .btn-primary:hover:not(:disabled) { filter: brightness(1.1); transform: translateY(-1px); background: linear-gradient(135deg, #0284c7, #38bdf8); }
+  .btn-gold { background: rgba(245, 196, 81, 0.16); border-color: rgba(245, 196, 81, 0.55); color: #fde68a; }
+  .btn-danger { background: rgba(251, 113, 133, 0.12); border-color: rgba(251, 113, 133, 0.45); color: #fda4af; }
+  .select-pill {
+    padding: 8px 10px; font-size: 13px; font-weight: 700;
+    background: rgba(7, 16, 32, 0.95); border: 1px solid var(--border); color: var(--ice-light); outline: none;
+  }
+
+  /* 主体左右双栏：左侧抽签池 + 右侧 8 组对阵表 */
+  .main-grid {
+    display: grid; grid-template-columns: 410px minmax(0, 1fr); gap: 16px; align-items: start;
+  }
+  @media (max-width: 1080px) { .main-grid { grid-template-columns: 1fr; } }
+
+  .panel {
+    background: var(--bg-panel); border: 1px solid var(--border); border-radius: 14px;
+    padding: 18px; display: flex; flex-direction: column; gap: 14px;
+    box-shadow: 0 12px 32px rgba(0, 0, 0, 0.38);
+  }
+  .panel-head {
+    display: flex; align-items: center; justify-content: space-between; gap: 10px;
+    padding-bottom: 10px; border-bottom: 1px solid rgba(125, 211, 252, 0.14);
+  }
+  .panel-head h2 { font-size: 16px; font-weight: 800; letter-spacing: 1px; color: #fff; display: flex; align-items: center; gap: 8px; }
+  .count-chip {
+    font-size: 12px; font-weight: 700; padding: 2px 10px; border-radius: 999px;
+    background: rgba(56, 189, 248, 0.14); border: 1px solid rgba(56, 189, 248, 0.35); color: var(--ice-light);
+  }
+
+  /* 抽签聚光灯 */
+  .draw-stage {
+    position: relative; overflow: hidden; border-radius: 12px; padding: 18px 16px;
+    background: linear-gradient(145deg, rgba(12, 28, 56, 0.96), rgba(6, 14, 30, 0.98));
+    border: 1px solid rgba(56, 189, 248, 0.34); text-align: center;
+    display: flex; flex-direction: column; align-items: center; gap: 8px;
+  }
+  .draw-stage.rolling {
+    border-color: var(--gold); box-shadow: 0 0 28px rgba(245, 196, 81, 0.25);
+  }
+  .stage-sub { font-size: 12px; font-weight: 700; letter-spacing: 2px; color: var(--muted); }
+  .stage-name {
+    font-size: 32px; font-weight: 900; letter-spacing: 2px; color: #fff; min-height: 44px;
+    display: flex; align-items: center; justify-content: center; gap: 10px;
+    text-shadow: 0 2px 18px rgba(56, 189, 248, 0.45);
+  }
+  .draw-stage.rolling .stage-name { color: var(--gold); }
+  .draw-cta-row { display: grid; grid-template-columns: 1fr auto; gap: 8px; width: 100%; }
+  .draw-cta-big {
+    padding: 13px 18px; font-size: 16px; border-radius: 10px; justify-content: center;
+  }
+  .draw-sub-btns { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; width: 100%; }
+  .draw-sub-btns .btn { justify-content: center; font-size: 12px; padding: 7px 8px; }
+
+  /* 抽签池卡片列表 */
+  .pool-hint { font-size: 12px; color: var(--muted); line-height: 1.5; }
+  .pool-grid {
+    display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px;
+    max-height: 360px; overflow-y: auto; padding-right: 4px;
+  }
+  .pool-chip {
+    display: flex; align-items: center; justify-content: space-between; gap: 6px;
+    padding: 9px 11px; border-radius: 9px; cursor: grab; user-select: none;
+    background: var(--bg-card); border: 1px solid rgba(125, 211, 252, 0.22);
+    transition: all 0.16s;
+  }
+  .pool-chip:hover { border-color: var(--ice); background: rgba(20, 44, 78, 0.95); transform: translateY(-1px); }
+  .pool-chip.selected-pool { border-color: var(--gold); box-shadow: 0 0 0 2px rgba(245, 196, 81, 0.28); }
+  .pool-chip-name { font-size: 14px; font-weight: 800; color: #fff; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .pool-empty {
+    grid-column: 1 / -1; text-align: center; padding: 24px 12px; font-size: 13px; color: var(--dim);
+    border: 1px dashed rgba(125, 211, 252, 0.2); border-radius: 10px;
+  }
+
+  /* 标签颜色 */
+  .tag-pill {
+    flex-shrink: 0; font-size: 11px; font-weight: 800; padding: 2px 7px; border-radius: 999px;
+    background: rgba(56, 189, 248, 0.14); border: 1px solid rgba(56, 189, 248, 0.36); color: #bae6fd;
+  }
+  .tag-pill.is-seed {
+    background: rgba(245, 196, 81, 0.18); border-color: rgba(245, 196, 81, 0.58); color: #fde68a;
+  }
+
+  /* 编辑名单折叠 */
+  details.roster-editor {
+    border: 1px solid rgba(125, 211, 252, 0.18); border-radius: 10px; padding: 10px 12px;
+    background: rgba(5, 12, 26, 0.72);
+  }
+  details.roster-editor summary {
+    cursor: pointer; font-size: 13px; font-weight: 800; color: var(--ice-light); user-select: none;
+  }
+  .roster-textarea {
+    width: 100%; min-height: 170px; margin-top: 10px; padding: 10px 12px; border-radius: 8px;
+    background: rgba(3, 8, 18, 0.92); border: 1px solid rgba(125, 211, 252, 0.24);
+    color: #fff; font: 13px/1.6 ui-monospace, SFMono-Regular, "PingFang SC", monospace; outline: none; resize: vertical;
+  }
+  .roster-textarea:focus { border-color: var(--ice); }
+  .roster-actions { display: flex; gap: 8px; margin-top: 10px; flex-wrap: wrap; }
+
+  /* 右侧 8 组对阵列表 */
+  .ops-banner {
+    display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap;
+    padding: 10px 14px; border-radius: 10px; font-size: 13px; line-height: 1.5;
+    background: rgba(56, 189, 248, 0.08); border: 1px solid rgba(56, 189, 248, 0.24); color: var(--ice-light);
+  }
+  .ops-banner.selecting {
+    background: rgba(245, 196, 81, 0.14); border-color: rgba(245, 196, 81, 0.55); color: #fef08a; font-weight: 700;
+  }
+  .groups-grid {
+    display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px;
+  }
+  @media (max-width: 820px) { .groups-grid { grid-template-columns: 1fr; } }
+
+  .group-card {
+    background: linear-gradient(180deg, rgba(13, 26, 48, 0.92), rgba(8, 17, 34, 0.96));
+    border: 1px solid rgba(125, 211, 252, 0.2); border-radius: 12px; padding: 12px 13px;
+    display: flex; flex-direction: column; gap: 9px;
+  }
+  .group-head {
+    display: flex; align-items: center; justify-content: space-between; font-size: 12px; font-weight: 800;
+    color: var(--muted); letter-spacing: 1.5px;
+  }
+  .group-head strong { color: var(--ice-light); font-size: 13px; }
+  .match-slots { display: flex; flex-direction: column; gap: 7px; }
+
+  .slot-box {
+    display: flex; align-items: center; gap: 10px; min-height: 50px; padding: 7px 10px;
+    border-radius: 9px; position: relative; transition: all 0.16s ease;
+    background: rgba(5, 12, 25, 0.78); border: 1.5px dashed rgba(125, 211, 252, 0.22);
+    cursor: pointer; user-select: none;
+  }
+  .slot-box.side-a { border-left: 3px solid var(--ice); }
+  .slot-box.side-b { border-left: 3px solid var(--rose); }
+  .slot-box.filled {
+    border-style: solid; border-color: rgba(125, 211, 252, 0.34);
+    background: linear-gradient(90deg, rgba(18, 38, 70, 0.92), rgba(11, 23, 44, 0.92));
+    cursor: grab;
+  }
+  .slot-box.filled.side-b { border-color: rgba(251, 113, 133, 0.34); }
+  .slot-box.is-target {
+    border-style: solid; border-color: var(--cyan); box-shadow: 0 0 0 2px rgba(34, 211, 238, 0.24);
+  }
+  .slot-box.is-selected {
+    border-style: solid; border-color: var(--gold) !important;
+    box-shadow: 0 0 0 2px rgba(245, 196, 81, 0.38), 0 4px 18px rgba(245, 196, 81, 0.18);
+    background: rgba(52, 40, 14, 0.45);
+  }
+  .slot-box.drag-over {
+    border-style: solid; border-color: #fff !important;
+    background: rgba(56, 189, 248, 0.22); transform: scale(1.015);
+  }
+  .slot-box.just-landed { animation: slotFlash 0.65s ease; }
+  @keyframes slotFlash {
+    0% { box-shadow: 0 0 0 3px rgba(56, 189, 248, 0.8), 0 0 26px rgba(56, 189, 248, 0.65); }
+    100% { box-shadow: none; }
+  }
+
+  .slot-idx {
+    width: 28px; text-align: center; font-size: 11px; font-weight: 800; color: var(--dim);
+    font-variant-numeric: tabular-nums; flex-shrink: 0;
+  }
+  .slot-side-badge {
+    font-size: 10px; font-weight: 900; padding: 2px 6px; border-radius: 4px; flex-shrink: 0;
+  }
+  .slot-side-badge.a { background: rgba(56, 189, 248, 0.16); color: #7dd3fc; }
+  .slot-side-badge.b { background: rgba(251, 113, 133, 0.16); color: #fda4af; }
+  .slot-main { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; }
+  .slot-name { font-size: 15px; font-weight: 800; color: #fff; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .slot-empty-text { font-size: 13px; color: var(--dim); }
+  .slot-tools { display: flex; align-items: center; gap: 4px; flex-shrink: 0; }
+  .micro-btn {
+    width: 26px; height: 26px; border-radius: 6px; padding: 0;
+    display: inline-flex; align-items: center; justify-content: center;
+    font-size: 12px; font-weight: 800;
+    background: rgba(6, 14, 28, 0.88); border: 1px solid rgba(125, 211, 252, 0.25); color: var(--ice-light);
+  }
+  .micro-btn:hover:not(:disabled) { border-color: var(--ice); background: rgba(56, 189, 248, 0.2); color: #fff; }
+  .micro-btn.is-back { border-color: rgba(251, 113, 133, 0.35); color: #fda4af; }
+  .micro-btn.is-back:hover { background: rgba(251, 113, 133, 0.22); color: #fff; }
+  .micro-btn:disabled { opacity: 0.28; cursor: not-allowed; }
+
+  #toast {
+    position: fixed; bottom: 22px; left: 50%; transform: translateX(-50%);
+    padding: 9px 22px; border-radius: 999px; background: rgba(56, 189, 248, 0.96);
+    color: #04101d; font-size: 13px; font-weight: 900; opacity: 0; pointer-events: none;
+    transition: opacity 0.22s; z-index: 9999; box-shadow: 0 6px 24px rgba(0, 0, 0, 0.45);
+  }
+  #toast.show { opacity: 1; }
+</style>
+<script src="./mqtt.min.js" onerror="0"></script>
+<script src="./sync-security.js" onerror="0"></script>
+<script src="./sync-config.js" onerror="0"></script>
+<script src="./draw-sync.js" onerror="0"></script>
+</head>
+<body>
+<div class="app">
+  <header class="topbar">
+    <div class="brand">
+      <span class="brand-badge">独立抽签应用</span>
+      <input id="draw-title-in" class="title-input" value="旧雨杯 S2 · 16 强正赛抽签" maxlength="40" aria-label="抽签标题">
+    </div>
+    <div class="top-actions">
+      <select id="group-count-select" class="select-pill" aria-label="对阵组数">
+        <option value="8" selected>8 组对阵（16 强）</option>
+        <option value="4">4 组对阵（8 强）</option>
+        <option value="6">6 组对阵（12 人）</option>
+        <option value="9">9 组对阵（18 人）</option>
+      </select>
+      <label class="btn" style="gap:6px;font-weight:700;"><input id="sfx-toggle" type="checkbox" checked> 抽签音效</label>
+      <button type="button" class="btn" id="btn-copy-result">📋 复制对阵结果</button>
+      <a class="btn btn-gold" id="btn-open-obs" href="draw_obs.html" target="jiuyu-draw-obs">📺 打开 OBS 播出页 ↗</a>
+      <span class="sync-pill" id="sync-status">● 本机实时同步</span>
+    </div>
+  </header>
+
+  <div class="main-grid">
+    <!-- 左侧：抽签池与控制 -->
+    <section class="panel" aria-label="抽签池">
+      <div class="panel-head">
+        <h2>🎲 抽签池（待抽选手）</h2>
+        <span class="count-chip" id="pool-count-chip">剩余 16 人</span>
+      </div>
+
+      <div class="draw-stage" id="draw-stage">
+        <div class="stage-sub" id="stage-sub">点击下方按钮随机抽取 · 将落位至 #01（第 1 组 A）</div>
+        <div class="stage-name" id="stage-name">准备抽签</div>
+      </div>
+
+      <div class="draw-cta-row">
+        <button type="button" class="btn btn-primary draw-cta-big" id="btn-draw-one">🎲 随机抽取下一位</button>
+        <button type="button" class="btn" id="btn-draw-all" title="把抽签池里剩余选手一次随机填满空位">⚡ 一键抽完</button>
+      </div>
+      <div class="draw-sub-btns">
+        <button type="button" class="btn" id="btn-undo" disabled>↺ 撤回上一签</button>
+        <button type="button" class="btn" id="btn-return-all">↩ 全部退回池中</button>
+        <button type="button" class="btn btn-danger" id="btn-reset-default">重置示例名单</button>
+      </div>
+
+      <p class="pool-hint">提示：点击池中选手再点右侧任意格即可放入（双击直接放入下一空位，或直接拖拽）；标签（如「直邀 / A组」）仅作视觉提醒，不做任何程序限制。</p>
+      <div class="pool-grid" id="pool-grid"></div>
+
+      <details class="roster-editor" id="roster-editor">
+        <summary>✏️ 编辑抽签池名单（每行：选手名 或 选手名 | 标签）</summary>
+        <textarea class="roster-textarea" id="roster-textarea" spellcheck="false" placeholder="每行一位选手，可用 | 附加提醒标签，例如：&#10;旧雨 | 直邀&#10;千狐 | A组"></textarea>
+        <div class="roster-actions">
+          <button type="button" class="btn btn-primary" id="btn-apply-roster">保存名单并清空重抽</button>
+          <button type="button" class="btn" id="btn-append-roster">仅补充新选手进池</button>
+        </div>
+      </details>
+    </section>
+
+    <!-- 右侧：8 组对阵列表 -->
+    <section class="panel" aria-label="对阵列表">
+      <div class="panel-head">
+        <h2>📋 对阵列表（支持拖拽 / 点选互换 / 上下顺延）</h2>
+        <span class="count-chip" id="slots-count-chip">已落位 0 / 16</span>
+      </div>
+
+      <div class="ops-banner" id="ops-banner">
+        <span id="ops-banner-text">自由调位模式：直接【拖拽】任意选手到其他格互换/移动，或【点选两格】互换；点击每格右侧 ↑ / ↓ 可直接上下顺延，× 退回抽签池。</span>
+        <button type="button" class="btn" id="btn-cancel-select" hidden style="padding:4px 10px;font-size:12px;">取消选中</button>
+      </div>
+
+      <div class="groups-grid" id="groups-grid"></div>
+    </section>
+  </div>
+</div>
+<div id="toast" role="status"></div>
+
+<script>
+(function(){
+  'use strict';
+  const STORAGE_KEY = 'jiuyu_draw16_state::' + (window.SYNC_CHANNEL || 'local');
+  const BUS_NAME = 'jiuyu_draw16_bus::' + (window.SYNC_CHANNEL || 'local');
+  let bus = null;
+  try { if (typeof BroadcastChannel === 'function') bus = new BroadcastChannel(BUS_NAME); } catch (_) {}
+
+  const DEFAULT_ROSTER = [
+    { name: '直邀选手 1', tag: '直邀' },
+    { name: '直邀选手 2', tag: '直邀' },
+    { name: '直邀选手 3', tag: '直邀' },
+    { name: '直邀选手 4', tag: '直邀' },
+    { name: 'A组 1号', tag: 'A组' },
+    { name: 'A组 2号', tag: 'A组' },
+    { name: 'B组 1号', tag: 'B组' },
+    { name: 'B组 2号', tag: 'B组' },
+    { name: 'C组 1号', tag: 'C组' },
+    { name: 'C组 2号', tag: 'C组' },
+    { name: 'D组 1号', tag: 'D组' },
+    { name: 'D组 2号', tag: 'D组' },
+    { name: 'E组 1号', tag: 'E组' },
+    { name: 'E组 2号', tag: 'E组' },
+    { name: 'F组 1号', tag: 'F组' },
+    { name: 'F组 2号', tag: 'F组' },
+  ];
+
+  function uid() { return 'p_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 7); }
+  function makeDefaultState(groupCount = 8, title = '旧雨杯 S2 · 16 强正赛抽签') {
+    const count = Math.max(2, Math.min(16, Number(groupCount) || 8));
+    return {
+      version: 1,
+      group: '16',
+      title,
+      groupCount: count,
+      pool: DEFAULT_ROSTER.slice(0, count * 2).map(x => ({ id: uid(), name: x.name, tag: x.tag })),
+      slots: Array(count * 2).fill(null),
+      history: [],
+      lastRevealed: null,
+      updatedAt: Date.now(),
+    };
+  }
+
+  function normalizeState(raw) {
+    if (!raw || typeof raw !== 'object') return makeDefaultState();
+    const gc = Math.max(2, Math.min(16, Number(raw.groupCount) || 8));
+    const total = gc * 2;
+    const normPlayer = p => p && typeof p.name === 'string' && p.name.trim()
+      ? { id: String(p.id || uid()), name: p.name.trim().slice(0, 32), tag: String(p.tag || '').trim().slice(0, 14) }
+      : null;
+    const slots = Array.from({ length: total }, (_, i) => normPlayer(Array.isArray(raw.slots) ? raw.slots[i] : null));
+    const pool = (Array.isArray(raw.pool) ? raw.pool : []).map(normPlayer).filter(Boolean);
+    const history = (Array.isArray(raw.history) ? raw.history : []).filter(h => h && Number.isInteger(h.slotIdx) && h.player?.id);
+    return {
+      version: 1,
+      group: '16',
+      title: typeof raw.title === 'string' && raw.title.trim() ? raw.title.trim().slice(0, 40) : '旧雨杯 S2 · 16 强正赛抽签',
+      groupCount: gc,
+      pool,
+      slots,
+      history,
+      lastRevealed: raw.lastRevealed && raw.lastRevealed.player ? raw.lastRevealed : null,
+      updatedAt: Number(raw.updatedAt) || Date.now(),
+    };
+  }
+
+  let state = (() => {
+    try {
+      const saved = localStorage.getItem(STORAGE_KEY);
+      if (saved) return normalizeState(JSON.parse(saved));
+    } catch (_) {}
+    return makeDefaultState();
+  })();
+
+  let isRolling = false;
+  let selectedSlotIdx = null;   // 已选中准备互换/移动的格子
+  let selectedPoolId = null;    // 已选中准备放入空位的抽签池选手
+  let targetEmptyIdx = null;    // 指定下一签落位空位
+  let dragPayload = null;       // { kind: 'slot'|'pool', idx, id }
+  let justLandedIdx = null;
+  let remoteSync = null;
+
+  // ── 轻量音效 ──
+  let audioCtx = null;
+  function playTone(freq, dur, gain = 0.08, type = 'sine') {
+    if (!document.getElementById('sfx-toggle')?.checked) return;
+    try {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) return;
+      if (!audioCtx) audioCtx = new AC();
+      if (audioCtx.state === 'suspended') audioCtx.resume().catch(() => {});
+      const osc = audioCtx.createOscillator(), g = audioCtx.createGain();
+      osc.type = type; osc.frequency.value = freq;
+      g.gain.setValueAtTime(gain, audioCtx.currentTime);
+      g.gain.exponentialRampToValueAtTime(0.0001, audioCtx.currentTime + dur);
+      osc.connect(g); g.connect(audioCtx.destination);
+      osc.start(); osc.stop(audioCtx.currentTime + dur);
+    } catch (_) {}
+  }
+
+  function showToast(msg) {
+    const t = document.getElementById('toast');
+    t.textContent = msg; t.classList.add('show');
+    clearTimeout(t._tid);
+    t._tid = setTimeout(() => t.classList.remove('show'), 2200);
+  }
+
+  function esc(str) {
+    return String(str || '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+  }
+
+  function isSeedTag(tag) { return /直邀|种子|冠|亚|季|殿/.test(String(tag || '')); }
+
+  function slotLabel(idx) {
+    const g = Math.floor(idx / 2) + 1;
+    const side = idx % 2 === 0 ? 'A' : 'B';
+    return `#${String(idx + 1).padStart(2, '0')}（第 ${g} 组 ${side}）`;
+  }
+
+  function nextEmptySlot() {
+    if (Number.isInteger(targetEmptyIdx) && targetEmptyIdx >= 0 && targetEmptyIdx < state.slots.length && !state.slots[targetEmptyIdx]) {
+      return targetEmptyIdx;
+    }
+    return state.slots.findIndex(s => !s);
+  }
+
+  function publishEvent(ev) {
+    try { bus?.postMessage({ type: 'jiuyu-draw16-event', event: ev }); } catch (_) {}
+    try { remoteSync?.publishEvent?.(ev); } catch (_) {}
+  }
+
+  function saveAndSync(extraEvent = null) {
+    state.updatedAt = Date.now();
+    try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch (_) {}
+    try { bus?.postMessage({ type: 'jiuyu-draw16-state', state }); } catch (_) {}
+    try { remoteSync?.publishState?.(state); } catch (_) {}
+    if (extraEvent) publishEvent(extraEvent);
+    renderAll();
+  }
+
+  function syncRosterTextarea() {
+    const ta = document.getElementById('roster-textarea');
+    if (!ta || document.activeElement === ta) return;
+    const all = [...state.slots.filter(Boolean), ...state.pool];
+    ta.value = all.map(p => p.tag ? `${p.name} | ${p.tag}` : p.name).join('\n');
+  }
+
+  function renderAll() {
+    const titleIn = document.getElementById('draw-title-in');
+    if (titleIn && document.activeElement !== titleIn) titleIn.value = state.title;
+    const gcSel = document.getElementById('group-count-select');
+    if (gcSel) gcSel.value = String(state.groupCount);
+
+    const total = state.slots.length;
+    const filled = state.slots.filter(Boolean).length;
+    document.getElementById('pool-count-chip').textContent = `剩余 ${state.pool.length} 人`;
+    document.getElementById('slots-count-chip').textContent = `已落位 ${filled} / ${total}`;
+
+    const nextIdx = nextEmptySlot();
+    const canDraw = !isRolling && state.pool.length > 0 && nextIdx >= 0;
+    document.getElementById('btn-draw-one').disabled = !canDraw;
+    document.getElementById('btn-draw-all').disabled = !canDraw;
+    document.getElementById('btn-undo').disabled = isRolling || state.history.length === 0;
+    document.getElementById('btn-return-all').disabled = isRolling || filled === 0;
+
+    if (!isRolling) {
+      const subEl = document.getElementById('stage-sub');
+      const nameEl = document.getElementById('stage-name');
+      if (state.lastRevealed && state.lastRevealed.player) {
+        const lr = state.lastRevealed;
+        subEl.textContent = nextIdx >= 0
+          ? `上一签：${slotLabel(lr.slotIdx)} · 下一签落位：${slotLabel(nextIdx)}`
+          : `全部 ${total} 个席位已落位（可继续自由拖拽调位）`;
+        nameEl.innerHTML = `${esc(lr.player.name)}${lr.player.tag ? `<span class="tag-pill ${isSeedTag(lr.player.tag)?'is-seed':''}">${esc(lr.player.tag)}</span>` : ''}`;
+      } else {
+        subEl.textContent = nextIdx >= 0 ? `下一签将落位至 ${slotLabel(nextIdx)}` : '对阵表已满';
+        nameEl.textContent = state.pool.length ? '准备抽签' : '抽签池为空';
+      }
+    }
+
+    // 选中提示条
+    const banner = document.getElementById('ops-banner');
+    const bannerText = document.getElementById('ops-banner-text');
+    const cancelBtn = document.getElementById('btn-cancel-select');
+    if (selectedSlotIdx !== null && state.slots[selectedSlotIdx]) {
+      const p = state.slots[selectedSlotIdx];
+      banner.classList.add('selecting');
+      bannerText.textContent = `已选中「${p.name}」${slotLabel(selectedSlotIdx)}：请点击任意其他格子进行互换/移动，或点击左侧抽签池将其退回。`;
+      cancelBtn.hidden = false;
+    } else if (selectedPoolId) {
+      const p = state.pool.find(x => x.id === selectedPoolId);
+      if (p) {
+        banner.classList.add('selecting');
+        bannerText.textContent = `已选中池中选手「${p.name}」：请点击右侧任意格子将其放入（若目标格已有选手，原选手会自动退回抽签池）。`;
+        cancelBtn.hidden = false;
+      } else { selectedPoolId = null; }
+    } else {
+      banner.classList.remove('selecting');
+      bannerText.textContent = '自由调位模式：直接【拖拽】任意选手到其他格互换/移动，或【点选两格】互换；点击每格右侧 ↑ / ↓ 可直接上下顺延，× 退回抽签池。';
+      cancelBtn.hidden = true;
+    }
+
+    // 渲染左侧抽签池
+    const poolGrid = document.getElementById('pool-grid');
+    if (!state.pool.length) {
+      poolGrid.innerHTML = '<div class="pool-empty">抽签池已全部抽完（点右侧选手「×」可退回池中）</div>';
+    } else {
+      poolGrid.innerHTML = state.pool.map(p => `
+        <div class="pool-chip ${selectedPoolId === p.id ? 'selected-pool' : ''}" draggable="true" data-pool-id="${esc(p.id)}">
+          <span class="pool-chip-name">${esc(p.name)}</span>
+          ${p.tag ? `<span class="tag-pill ${isSeedTag(p.tag)?'is-seed':''}">${esc(p.tag)}</span>` : ''}
+        </div>
+      `).join('');
+    }
+
+    // 渲染右侧对阵表
+    const groupsGrid = document.getElementById('groups-grid');
+    let gh = '';
+    for (let g = 0; g < state.groupCount; g++) {
+      const iA = g * 2, iB = g * 2 + 1;
+      gh += `<article class="group-card">
+        <div class="group-head"><strong>第 ${g + 1} 组对阵</strong><span>MATCH ${String(g + 1).padStart(2, '0')}</span></div>
+        <div class="match-slots">
+          ${renderSlotHtml(iA, 'a', nextIdx)}
+          ${renderSlotHtml(iB, 'b', nextIdx)}
+        </div>
+      </article>`;
+    }
+    groupsGrid.innerHTML = gh;
+    syncRosterTextarea();
+    bindDynamicEvents();
+  }
+
+  function renderSlotHtml(idx, side, nextIdx) {
+    const p = state.slots[idx];
+    const cls = [
+      'slot-box',
+      'side-' + side,
+      p ? 'filled' : 'empty',
+      !p && idx === nextIdx ? 'is-target' : '',
+      selectedSlotIdx === idx ? 'is-selected' : '',
+      justLandedIdx === idx ? 'just-landed' : '',
+    ].filter(Boolean).join(' ');
+    const num = String(idx + 1).padStart(2, '0');
+    const sideLbl = side === 'a' ? 'A' : 'B';
+    if (!p) {
+      return `<div class="${cls}" data-slot-idx="${idx}">
+        <span class="slot-idx">#${num}</span>
+        <span class="slot-side-badge ${side}">${sideLbl}</span>
+        <div class="slot-main"><span class="slot-empty-text">${idx === nextIdx ? '下一签落位（可点其他空位指定）' : '空位 · 可拖入或点击指定落位'}</span></div>
+      </div>`;
+    }
+    return `<div class="${cls}" draggable="true" data-slot-idx="${idx}">
+      <span class="slot-idx">#${num}</span>
+      <span class="slot-side-badge ${side}">${sideLbl}</span>
+      <div class="slot-main">
+        <span class="slot-name">${esc(p.name)}</span>
+        ${p.tag ? `<span class="tag-pill ${isSeedTag(p.tag)?'is-seed':''}">${esc(p.tag)}</span>` : ''}
+      </div>
+      <div class="slot-tools">
+        <button type="button" class="micro-btn" data-move-up="${idx}" ${idx === 0 ? 'disabled' : ''} title="上移一格（与上一格互换）">↑</button>
+        <button type="button" class="micro-btn" data-move-down="${idx}" ${idx === state.slots.length - 1 ? 'disabled' : ''} title="下移 / 顺延一格（与下一格互换）">↓</button>
+        <button type="button" class="micro-btn is-back" data-return-slot="${idx}" title="退回抽签池">×</button>
+      </div>
+    </div>`;
+  }
+
+  function swapOrMoveSlots(fromIdx, toIdx) {
+    if (fromIdx === toIdx || fromIdx < 0 || toIdx < 0 || fromIdx >= state.slots.length || toIdx >= state.slots.length) return;
+    const a = state.slots[fromIdx], b = state.slots[toIdx];
+    if (!a && !b) return;
+    state.slots[fromIdx] = b;
+    state.slots[toIdx] = a;
+    selectedSlotIdx = null;
+    selectedPoolId = null;
+    justLandedIdx = toIdx;
+    playTone(540, 0.08, 0.06, 'triangle');
+    saveAndSync({ type: 'move', fromIdx, toIdx });
+    showToast(b ? `已互换「${a?.name || ''}」↔「${b.name}」` : `已将「${a.name}」移至 ${slotLabel(toIdx)}`);
+    setTimeout(() => { justLandedIdx = null; }, 700);
+  }
+
+  function placePoolIntoSlot(poolId, slotIdx) {
+    const pIdx = state.pool.findIndex(x => x.id === poolId);
+    if (pIdx < 0 || slotIdx < 0 || slotIdx >= state.slots.length) return;
+    const [player] = state.pool.splice(pIdx, 1);
+    const existing = state.slots[slotIdx];
+    if (existing) state.pool.unshift(existing);
+    state.slots[slotIdx] = player;
+    state.history.push({ player, slotIdx });
+    state.lastRevealed = { player, slotIdx, at: Date.now() };
+    selectedPoolId = null;
+    selectedSlotIdx = null;
+    if (targetEmptyIdx === slotIdx) targetEmptyIdx = null;
+    justLandedIdx = slotIdx;
+    playTone(680, 0.14, 0.08, 'triangle');
+    saveAndSync({ type: 'reveal', player, slotIdx });
+    showToast(`已放入「${player.name}」→ ${slotLabel(slotIdx)}`);
+    setTimeout(() => { justLandedIdx = null; }, 700);
+  }
+
+  function returnSlotToPool(slotIdx) {
+    const p = state.slots[slotIdx];
+    if (!p) return;
+    state.slots[slotIdx] = null;
+    state.pool.push(p);
+    state.history = state.history.filter(h => h.player?.id !== p.id);
+    if (selectedSlotIdx === slotIdx) selectedSlotIdx = null;
+    playTone(320, 0.08, 0.06);
+    saveAndSync({ type: 'return', player: p, slotIdx });
+    showToast(`已将「${p.name}」退回抽签池`);
+  }
+
+  function bindDynamicEvents() {
+    document.querySelectorAll('[data-pool-id]').forEach(el => {
+      const id = el.dataset.poolId;
+      el.onclick = () => {
+        if (isRolling) return;
+        if (selectedSlotIdx !== null) {
+          placePoolIntoSlot(id, selectedSlotIdx);
+          return;
+        }
+        selectedPoolId = selectedPoolId === id ? null : id;
+        renderAll();
+      };
+      el.ondblclick = () => {
+        if (isRolling) return;
+        const idx = nextEmptySlot();
+        if (idx >= 0) placePoolIntoSlot(id, idx);
+      };
+      el.ondragstart = e => {
+        dragPayload = { kind: 'pool', id };
+        e.dataTransfer?.setData('text/plain', 'pool:' + id);
+      };
+      el.ondragend = () => { dragPayload = null; };
+    });
+
+    document.querySelectorAll('[data-move-up]').forEach(btn => {
+      btn.onclick = e => {
+        e.stopPropagation();
+        if (isRolling) return;
+        const idx = Number(btn.dataset.moveUp);
+        if (idx > 0) swapOrMoveSlots(idx, idx - 1);
+      };
+    });
+    document.querySelectorAll('[data-move-down]').forEach(btn => {
+      btn.onclick = e => {
+        e.stopPropagation();
+        if (isRolling) return;
+        const idx = Number(btn.dataset.moveDown);
+        if (idx < state.slots.length - 1) swapOrMoveSlots(idx, idx + 1);
+      };
+    });
+    document.querySelectorAll('[data-return-slot]').forEach(btn => {
+      btn.onclick = e => {
+        e.stopPropagation();
+        if (isRolling) return;
+        returnSlotToPool(Number(btn.dataset.returnSlot));
+      };
+    });
+
+    document.querySelectorAll('[data-slot-idx]').forEach(box => {
+      const idx = Number(box.dataset.slotIdx);
+      box.onclick = () => {
+        if (isRolling) return;
+        if (selectedPoolId) {
+          placePoolIntoSlot(selectedPoolId, idx);
+          return;
+        }
+        if (selectedSlotIdx !== null) {
+          if (selectedSlotIdx === idx) { selectedSlotIdx = null; renderAll(); return; }
+          swapOrMoveSlots(selectedSlotIdx, idx);
+          return;
+        }
+        if (state.slots[idx]) {
+          selectedSlotIdx = idx;
+          renderAll();
+        } else {
+          targetEmptyIdx = idx;
+          renderAll();
+          showToast(`已指定下一签落位：${slotLabel(idx)}`);
+        }
+      };
+      box.ondragstart = e => {
+        if (!state.slots[idx] || isRolling) { e.preventDefault(); return; }
+        dragPayload = { kind: 'slot', idx };
+        e.dataTransfer?.setData('text/plain', 'slot:' + idx);
+      };
+      box.ondragend = () => {
+        dragPayload = null;
+        document.querySelectorAll('.drag-over').forEach(n => n.classList.remove('drag-over'));
+      };
+      box.ondragover = e => {
+        if (!dragPayload || isRolling) return;
+        e.preventDefault();
+        box.classList.add('drag-over');
+      };
+      box.ondragleave = () => box.classList.remove('drag-over');
+      box.ondrop = e => {
+        e.preventDefault();
+        box.classList.remove('drag-over');
+        if (!dragPayload || isRolling) return;
+        if (dragPayload.kind === 'slot') swapOrMoveSlots(dragPayload.idx, idx);
+        else if (dragPayload.kind === 'pool') placePoolIntoSlot(dragPayload.id, idx);
+        dragPayload = null;
+      };
+    });
+  }
+
+  // 允许将右侧选手拖到抽签池区域直接退回
+  const poolGridEl = document.getElementById('pool-grid');
+  poolGridEl.ondragover = e => { if (dragPayload?.kind === 'slot') e.preventDefault(); };
+  poolGridEl.ondrop = e => {
+    e.preventDefault();
+    if (dragPayload?.kind === 'slot') returnSlotToPool(dragPayload.idx);
+    dragPayload = null;
+  };
+  poolGridEl.onclick = e => {
+    if (e.target === poolGridEl && selectedSlotIdx !== null) returnSlotToPool(selectedSlotIdx);
+  };
+
+  function drawOneAnimated() {
+    const slotIdx = nextEmptySlot();
+    if (isRolling || !state.pool.length || slotIdx < 0) return;
+    selectedSlotIdx = null; selectedPoolId = null;
+    isRolling = true;
+    const stage = document.getElementById('draw-stage');
+    const subEl = document.getElementById('stage-sub');
+    const nameEl = document.getElementById('stage-name');
+    stage.classList.add('rolling');
+    subEl.textContent = `正在抽取 ${slotLabel(slotIdx)} ...`;
+    renderAll();
+
+    const poolSnapshot = state.pool.slice();
+    const pickIndex = Math.floor(Math.random() * poolSnapshot.length);
+    const chosen = poolSnapshot[pickIndex];
+    publishEvent({ type: 'rolling', slotIdx, candidates: poolSnapshot.map(p => p.name) });
+
+    let step = 0;
+    const totalTicks = 14;
+    function tick() {
+      step++;
+      const sample = poolSnapshot[Math.floor(Math.random() * poolSnapshot.length)];
+      nameEl.textContent = sample.name;
+      playTone(360 + step * 24, 0.045, 0.04, 'sine');
+      if (step < totalTicks) {
+        setTimeout(tick, 45 + step * 8);
+      } else {
+        isRolling = false;
+        stage.classList.remove('rolling');
+        const realIdx = state.pool.findIndex(x => x.id === chosen.id);
+        if (realIdx >= 0) state.pool.splice(realIdx, 1);
+        state.slots[slotIdx] = chosen;
+        state.history.push({ player: chosen, slotIdx });
+        state.lastRevealed = { player: chosen, slotIdx, at: Date.now() };
+        if (targetEmptyIdx === slotIdx) targetEmptyIdx = null;
+        justLandedIdx = slotIdx;
+        playTone(660, 0.14, 0.09, 'triangle');
+        setTimeout(() => playTone(880, 0.22, 0.08, 'triangle'), 95);
+        saveAndSync({ type: 'reveal', player: chosen, slotIdx });
+        setTimeout(() => { justLandedIdx = null; }, 750);
+      }
+    }
+    tick();
+  }
+
+  function drawAllRemaining() {
+    if (isRolling || !state.pool.length) return;
+    const shuffled = state.pool.slice();
+    for (let i = shuffled.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [shuffled[i], shuffled[j]] = [shuffled[j], shuffled[i]];
+    }
+    let placed = 0;
+    for (let i = 0; i < state.slots.length && shuffled.length; i++) {
+      if (!state.slots[i]) {
+        const p = shuffled.shift();
+        state.slots[i] = p;
+        state.history.push({ player: p, slotIdx: i });
+        state.lastRevealed = { player: p, slotIdx: i, at: Date.now() };
+        placed++;
+      }
+    }
+    state.pool = shuffled;
+    selectedSlotIdx = null; selectedPoolId = null; targetEmptyIdx = null;
+    playTone(780, 0.18, 0.08, 'triangle');
+    saveAndSync({ type: 'batch' });
+    showToast(`已一次性随机抽完剩余 ${placed} 位选手`);
+  }
+
+  function parseRosterLines(text) {
+    return String(text || '').split(/\r?\n/).map(l => l.trim()).filter(Boolean).map(line => {
+      const [namePart, tagPart] = line.split(/[|｜]/).map(s => s.trim());
+      return namePart ? { id: uid(), name: namePart.slice(0, 32), tag: (tagPart || '').slice(0, 14) } : null;
+    }).filter(Boolean);
+  }
+
+  // 顶部与按钮事件
+  document.getElementById('draw-title-in').oninput = e => {
+    state.title = e.target.value.trim() || '旧雨杯 S2 · 16 强正赛抽签';
+    saveAndSync();
+  };
+  document.getElementById('group-count-select').onchange = e => {
+    const gc = Math.max(2, Math.min(16, Number(e.target.value) || 8));
+    const total = gc * 2;
+    const removed = state.slots.slice(total).filter(Boolean);
+    state.groupCount = gc;
+    state.slots = Array.from({ length: total }, (_, i) => state.slots[i] || null);
+    if (removed.length) state.pool.push(...removed);
+    selectedSlotIdx = null; targetEmptyIdx = null;
+    saveAndSync();
+    showToast(`已调整为 ${gc} 组对阵（共 ${total} 席）`);
+  };
+  document.getElementById('btn-draw-one').onclick = drawOneAnimated;
+  document.getElementById('btn-draw-all').onclick = drawAllRemaining;
+  document.getElementById('btn-undo').onclick = () => {
+    if (isRolling || !state.history.length) return;
+    const last = state.history.pop();
+    const curIdx = state.slots.findIndex(s => s && s.id === last.player.id);
+    if (curIdx >= 0) {
+      const p = state.slots[curIdx];
+      state.slots[curIdx] = null;
+      state.pool.unshift(p);
+      state.lastRevealed = state.history.length ? { ...state.history[state.history.length - 1], at: Date.now() } : null;
+      saveAndSync({ type: 'undo', slotIdx: curIdx });
+      showToast(`已撤回「${p.name}」回抽签池`);
+    }
+  };
+  document.getElementById('btn-return-all').onclick = () => {
+    if (isRolling) return;
+    const filled = state.slots.filter(Boolean);
+    if (!filled.length) return;
+    if (!confirm('确定将右侧全部已抽选手退回抽签池重新抽取？')) return;
+    state.pool = [...filled, ...state.pool];
+    state.slots = Array(state.groupCount * 2).fill(null);
+    state.history = [];
+    state.lastRevealed = null;
+    selectedSlotIdx = null; selectedPoolId = null; targetEmptyIdx = null;
+    saveAndSync({ type: 'reset' });
+    showToast('已全部退回抽签池');
+  };
+  document.getElementById('btn-reset-default').onclick = () => {
+    if (isRolling) return;
+    if (!confirm('确定恢复默认 16 强示例名单（4 位直邀 + A–F 组 12 人）并清空当前对阵？')) return;
+    state = makeDefaultState(state.groupCount, state.title);
+    selectedSlotIdx = null; selectedPoolId = null; targetEmptyIdx = null;
+    saveAndSync({ type: 'reset' });
+    showToast('已重置为示例名单');
+  };
+  document.getElementById('btn-apply-roster').onclick = () => {
+    const items = parseRosterLines(document.getElementById('roster-textarea').value);
+    if (!items.length) { showToast('名单为空，请每行至少填写一位选手姓名'); return; }
+    state.pool = items;
+    state.slots = Array(state.groupCount * 2).fill(null);
+    state.history = [];
+    state.lastRevealed = null;
+    selectedSlotIdx = null; selectedPoolId = null; targetEmptyIdx = null;
+    saveAndSync({ type: 'reset' });
+    showToast(`已导入 ${items.length} 位选手并清空重抽`);
+  };
+  document.getElementById('btn-append-roster').onclick = () => {
+    const items = parseRosterLines(document.getElementById('roster-textarea').value);
+    const existingNames = new Set([...state.pool, ...state.slots.filter(Boolean)].map(x => x.name));
+    const fresh = items.filter(x => !existingNames.has(x.name));
+    if (!fresh.length) { showToast('没有检测到新的选手名称'); return; }
+    state.pool.push(...fresh);
+    saveAndSync();
+    showToast(`已追加 ${fresh.length} 位新选手进入抽签池`);
+  };
+  document.getElementById('btn-cancel-select').onclick = () => {
+    selectedSlotIdx = null; selectedPoolId = null; renderAll();
+  };
+  document.getElementById('btn-copy-result').onclick = async () => {
+    const lines = [state.title];
+    for (let g = 0; g < state.groupCount; g++) {
+      const a = state.slots[g * 2], b = state.slots[g * 2 + 1];
+      const fmt = p => p ? (p.tag ? `${p.name}(${p.tag})` : p.name) : '待定';
+      lines.push(`第 ${g + 1} 组：${fmt(a)}  VS  ${fmt(b)}`);
+    }
+    const text = lines.join('\n');
+    try {
+      await navigator.clipboard.writeText(text);
+      showToast('已复制全部对阵结果到剪贴板');
+    } catch (_) {
+      prompt('请复制以下对阵结果：', text);
+    }
+  };
+
+  // 打开 OBS 播出页链接透传频道参数
+  try {
+    const obsLink = document.getElementById('btn-open-obs');
+    if (obsLink && window.SyncConfig?.url) obsLink.href = window.SyncConfig.url('draw_obs.html');
+  } catch (_) {}
+
+  // 可选：接入加密 MQTT 远程同步（在 01/04 角色包内自动启用，单独离线打开时自动静默跳过）
+  if (window.DrawSync && typeof window.DrawSync.connect === 'function' && window.SYNC_CHANNEL && !String(window.SYNC_CHANNEL).includes('填入') && window.SYNC_AUTH) {
+    const pill = document.getElementById('sync-status');
+    remoteSync = window.DrawSync.connect('16', {
+      onState: incoming => {
+        if (incoming && Array.isArray(incoming.slots) && Number(incoming.updatedAt) > Number(state.updatedAt || 0)) {
+          state = normalizeState(incoming);
+          renderAll();
+        }
+      },
+      onStatus: (kind, text) => {
+        if (!pill) return;
+        pill.textContent = '● ' + text;
+        pill.classList.toggle('warn', kind !== 'ok');
+      },
+    });
+  }
+
+  // 空格快捷抽签（非输入框焦点时）
+  document.addEventListener('keydown', e => {
+    if (e.code === 'Space' && !e.target?.closest?.('input,textarea,select,button')) {
+      e.preventDefault();
+      drawOneAnimated();
+    }
+  });
+
+  renderAll();
+  try {
+    if (!localStorage.getItem(STORAGE_KEY)) {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+      if (bus) bus.postMessage({ type: 'jiuyu-draw16-state', state });
+    }
+  } catch (_) {}
+})();
+</script>
+</body>
+</html>

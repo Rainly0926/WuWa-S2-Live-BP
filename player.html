@@ -432,7 +432,7 @@ function publishPendingState(done = () => {}){
       if(!owner||!Number.isFinite(next?._sentAt)){bpClockOffset=0;return;}
       if(meta?.live){
         const diff=next._sentAt-Date.now();
-        bpClockOffset=Math.abs(diff)>2000?diff:0;
+        bpClockOffset=Math.abs(diff)>150?diff:0;
         try{if(typeof sessionStorage!=='undefined')sessionStorage.setItem(clockCacheKey,JSON.stringify({owner,offset:bpClockOffset}));}catch(_){}
       }else{
         bpClockOffset=readCachedClockOffset(owner);
@@ -585,8 +585,11 @@ function choosePlayer(p){
   renderAll();
 }
 
+function isTurnExpired(cur=seqFor(S.mode)[S.step]){
+  return !S.done&&(cur?.phase==='ban'||cur?.phase==='pick')&&Number.isFinite(S.timerStart)&&S.timerStart>0&&Number.isFinite(S.timerDuration)&&S.timerDuration>0&&bpNow()>=S.timerStart+S.timerDuration*1000;
+}
 function isBanExpired(cur=seqFor(S.mode)[S.step]){
-  return !S.done&&cur?.phase==='ban'&&Number.isFinite(S.timerStart)&&S.timerStart>0&&Number.isFinite(S.timerDuration)&&S.timerDuration>0&&bpNow()>=S.timerStart+S.timerDuration*1000;
+  return isTurnExpired(cur);
 }
 
 function isCharUsed(name){
@@ -621,11 +624,11 @@ function selectHero(name){
   const seq = seqFor(S.mode);
   const isMyTurn = !S.done && S.step < seq.length && seq[S.step].player === myPlayer;
   if(!isMyTurn) return;
-  if(isBanExpired(seq[S.step])){
+  if(isTurnExpired(seq[S.step])){
     selectedHero=null;
     document.getElementById('lock-btn').disabled=true;
     syncSelectedThumb();
-    showToast('禁用时间已到，等待后台随机禁用');
+    showToast(seq[S.step].phase==='pick'?'选择时间已到，等待后台随机选角':'禁用时间已到，等待后台随机禁用');
     return;
   }
 
@@ -644,7 +647,7 @@ function confirmLock(){
   if(isCharUsed(selectedHero.name)){selectedHero=null;renderAll();showToast('角色已被使用，请重新选择');return;}
   const seq=seqFor(S.mode),cur=seq[S.step];
   if(S.done||!cur||cur.player!==myPlayer)return;
-  if(isBanExpired(cur)){document.getElementById('lock-btn').disabled=true;showToast('禁用时间已到，等待后台随机禁用');return;}
+  if(isTurnExpired(cur)){document.getElementById('lock-btn').disabled=true;showToast(cur.phase==='pick'?'选择时间已到，等待后台随机选角':'禁用时间已到，等待后台随机禁用');return;}
   if(bpAuthoritySession){
     if(bpAuthoritySession.submit(myPlayer,selectedHero)){
       document.getElementById('lock-btn').disabled=true;
@@ -758,21 +761,25 @@ function renderTimer(){
   const timerNode = document.getElementById('ph-timer-num');
 
   if(S.timerStart && S.timerDuration > 0 && !isDone){
-    const rem = Math.max(0, Math.ceil(S.timerDuration - (bpNow() - S.timerStart)/1000));
+    const elapsed = Math.max(0, (bpNow() - S.timerStart) / 1000);
+    const rem = Math.max(0, Math.min(S.timerDuration, Math.ceil(S.timerDuration - elapsed)));
     timerNode.textContent = rem + 's';
     timerNode.style.color = rem <= 10 ? '#ff3366' : 'var(--blue-team)';
   } else {
     timerNode.textContent = '∞';
   }
 
-  const banExpired = isMyTurn && isBanExpired(cur);
+  const turnExpired = isMyTurn && isTurnExpired(cur);
   const lockBtn = document.getElementById('lock-btn');
-  if(banExpired){
+  if(turnExpired){
     if(lockBtn) lockBtn.disabled = true;
     const overdue = Math.max(0, Math.floor((bpNow() - (S.timerStart + S.timerDuration * 1000)) / 1000));
+    const isPick = cur?.phase === 'pick';
+    const actName = isPick ? '选择' : '禁用';
+    const autoName = isPick ? '随机选角' : '随机禁用';
     document.getElementById('pab-phase-hint').textContent = overdue >= 15
-      ? '禁用时间已到（已等待 ' + overdue + ' 秒），请等待主导播自动禁用；若长时间未动，请联系导播确认是否已点击「成为／接管主导播」或「重置整场 BP」。'
-      : '禁用时间已到（已等待 ' + overdue + ' 秒），请等待后台自动随机禁用；若超过 10 秒仍无变化，请立即联系导播。';
+      ? actName + '时间已到（已等待 ' + overdue + ' 秒），请等待主导播自动' + autoName + '；若长时间未动，请联系导播确认是否已点击「成为／接管主导播」或「重置整场 BP」。'
+      : actName + '时间已到（已等待 ' + overdue + ' 秒），请等待后台自动' + autoName + '；若超过 10 秒仍无变化，请立即联系导播。';
   }else if(isMyTurn && lockBtn){
     lockBtn.disabled = !selectedHero || !!bpAuthoritySession?.hasPendingCommand?.();
   }else if(lockBtn){

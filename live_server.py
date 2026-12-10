@@ -617,8 +617,34 @@ class Handler(SimpleHTTPRequestHandler):
 
     def do_GET(self):
         if not self.local_request():self.send_error(403);return
-        if self.path=='/api/health':self.json_response(200,{'service':'jiuyu-live','project_id':PROJECT_ID,'server_version':SERVER_VERSION,'runtime_id':RUNTIME_ID,'supports':['bilibili','hls','mp4','webm']});return
-        match=re.fullmatch(r'/api/video/([a-f0-9]{40})\.(?:m3u8|bin)',urlsplit(self.path).path)
+        req_path = urlsplit(self.path).path
+        if req_path=='/api/health':self.json_response(200,{'service':'jiuyu-live','project_id':PROJECT_ID,'server_version':SERVER_VERSION,'runtime_id':RUNTIME_ID,'supports':['bilibili','hls','mp4','webm']});return
+        if req_path=='/api/player-avatars':
+            root_dir = Path(self.directory).resolve()
+            players_dir = (root_dir / 'images' / 'players').resolve()
+            items = []
+            try:
+                if players_dir.is_dir() and players_dir.is_relative_to(root_dir):
+                    for entry in sorted(players_dir.iterdir(), key=lambda p: p.name.lower()):
+                        if entry.name.startswith('.'):
+                            continue
+                        if entry.suffix.lower() not in ('.png', '.jpg', '.jpeg', '.webp'):
+                            continue
+                        resolved = entry.resolve()
+                        if not resolved.is_file() or not resolved.is_relative_to(players_dir):
+                            continue
+                        if resolved.stat().st_size > 12 * 1024 * 1024:
+                            continue
+                        items.append({
+                            'name': entry.stem,
+                            'file': entry.name,
+                            'url': './images/players/' + quote(entry.name),
+                        })
+            except OSError:
+                items = []
+            self.json_response(200, {'folder': 'images/players', 'items': items})
+            return
+        match=re.fullmatch(r'/api/video/([a-f0-9]{40})\.(?:m3u8|bin)',req_path)
         if not match:
             if self.path.startswith('/api/'):self.json_response(404,{'error':'接口不存在'});return
             # Keep dependency runtimes, caches, and dotfiles out of static serving.

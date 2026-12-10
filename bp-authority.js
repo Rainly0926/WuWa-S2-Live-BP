@@ -120,7 +120,7 @@
    const ownPool=cur.player===1?['p1picks']:['p2picks'];
    const used=(decider?ownPool:['p1bans','p2bans','p1picks','p2picks']).some(k=>(state[k]||[]).some(c=>(typeof c==='string'?c:c?.name)===name));
    if(!hero||used){commandResult(command,false,'角色无效或已被使用');return;}
-   if(cur.phase==='ban'&&Number.isFinite(state.timerStart)&&state.timerStart>0&&state.timerDuration>0&&Date.now()>=state.timerStart+state.timerDuration*1000){commandResult(command,false,'禁用时间已到，请等待主导播');return;}
+   if((cur.phase==='ban'||cur.phase==='pick')&&Number.isFinite(state.timerStart)&&state.timerStart>0&&state.timerDuration>0&&Date.now()>=state.timerStart+state.timerDuration*1000){commandResult(command,false,cur.phase==='ban'?'禁用时间已到，请等待主导播':'选择时间已到，请等待主导播');return;}
    const next=copy(state),arr='p'+player+(cur.phase==='ban'?'bans':'picks');
    next[arr]=[...(next[arr]||[]),copy(hero)];next.bpTimeline=[...(Array.isArray(next.bpTimeline)?next.bpTimeline:[]),{step:state.step,player,phase:cur.phase,char:copy(hero),operationId:command.id}];
    next.step++;next.done=next.step>=seq.length;next.timerStart=Date.now();commandResult(command,true,'已锁定',next);
@@ -183,7 +183,7 @@
    wantOwner=!!asOwner;
    const old=client;client=null;old?.end?.(true);ready=false;owned=false;lastRemote=null;
    let transport;
-   try{transport=o.mqtt.connect(o.broker,{clientId:asOwner?directorClientId(channel):'jyb_bp_watch_'+Math.random().toString(36).slice(2),reconnectPeriod:0,clean:true,resubscribe:false,keepalive:20});}
+   try{transport=o.mqtt.connect(o.broker,{clientId:asOwner?directorClientId(channel):'jyb_bp_watch_'+Math.random().toString(36).slice(2),reconnectPeriod:0,clean:true,resubscribe:false,keepalive:45});}
    catch(e){status(asOwner?'● 同步连接失败，请检查网络后恢复主导播':'● 同步连接失败，正在重试');if(!asOwner)scheduleWatchReconnect();return;}
    client=transport;o.onClient?.(client);
    transport.on('connect',()=>{
@@ -282,6 +282,14 @@
    },
    discardPending(){try{storage.removeItem(commandKeyFor(pendingCommand?.player||currentPlayer));pendingCommand=null;status('● 已清除本机待确认请求，请核对当前回合后重新选择');return true;}catch(e){status('● 本地存储不可用，请修复后刷新');return false;}},
    hasPendingCommand:()=>!!pendingCommand,
+   keepalivePing(){
+    if(!client||!client.connected)return false;
+    try{
+     if(typeof client.ping==='function'){client.ping();return true;}
+     if(typeof client._sendPacket==='function'){client._sendPacket({cmd:'pingreq'});return true;}
+    }catch(_){}
+    return false;
+   },
    resolve(candidate){return commit(candidate,{arbitration:true});}
   };
  }

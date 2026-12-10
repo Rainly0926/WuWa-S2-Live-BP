@@ -1,7 +1,7 @@
 (function(root){
  'use strict';
  function connect(group,handlers){
-  if(group!=='A'&&group!=='B')throw new Error('Invalid draw group');
+  if(group!=='A'&&group!=='B'&&group!=='16')throw new Error('Invalid draw group');
   handlers=handlers||{};
   const stateKey='jiuyu_draw'+(root.SYNC_STORAGE_SCOPE||'__v3_local')+'_'+group;
   const eventKey=stateKey+'_event',channel=root.SYNC_CHANNEL;
@@ -12,7 +12,7 @@
    if(!raw||raw.length>100000)return;
    try{const data=JSON.parse(String(raw));if(!data||typeof data!=='object')return;
     if(isEvent){if(handlers.onEvent)handlers.onEvent(data);}
-    else if(data.group===group&&Array.isArray(data.players)&&Array.isArray(data.drawn)){
+    else if(data.group===group&&((group==='16'&&Array.isArray(data.slots))||(Array.isArray(data.players)&&Array.isArray(data.drawn)))){
      if(handlers.onState)handlers.onState(data);
     }
    }catch(e){}

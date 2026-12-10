@@ -26,8 +26,8 @@
   }
   const p1=topic===channel+'_bp_cmd_p1',p2=topic===channel+'_bp_cmd_p2';
   if(p1||p2)return !options.retain&&(data._bpCommand===true||data._bpPreview===true)&&data.player===(p1?1:2)&&(role==='director'||role===(p1?'a':'b'))&&typeof data.id==='string'&&data.id.length>0&&data.id.length<160;
-  if(topic===channel+'/draw_A'||topic===channel+'/draw_B'){if(pureProbe(data,'_drawSyncProbe'))return !options.retain;return role==='director'&&!('_drawSyncProbe' in data);}
-  if(topic===channel+'/draw_A/event'||topic===channel+'/draw_B/event')return role==='director'&&!('_drawSyncProbe' in data);
+  if(topic===channel+'/draw_A'||topic===channel+'/draw_B'||topic===channel+'/draw_16'){if(pureProbe(data,'_drawSyncProbe'))return !options.retain;return role==='director'&&!('_drawSyncProbe' in data);}
+  if(topic===channel+'/draw_A/event'||topic===channel+'/draw_B/event'||topic===channel+'/draw_16/event')return role==='director'&&!('_drawSyncProbe' in data);
   const sender=topic===channel+'_stream_p1'?1:topic===channel+'_stream_p2'?2:0;
   const receiver=topic===channel+'_stream_obs_p1'?1:topic===channel+'_stream_obs_p2'?2:0;
   if(options.retain&&(sender||receiver))return false;
@@ -93,7 +93,7 @@
     if(typeof setTimeout==='function')setTimeout(()=>{if(!ended)for(const fn of handlers.get('error')||[])fn(error);},0);return failed;
    }
    const transport=connect(url,settings),messages=new Set(),seen=new Set();let outgoing=Promise.resolve(),incoming=Promise.resolve(),ended=false,generation=0;
-   const client={get connected(){return !ended&&transport.connected;},on(name,fn){if(name==='message')messages.add(fn);else transport.on(name,fn);return client;},subscribe(...args){transport.subscribe(...args);return client;},publish(topic,payload,opts,callback){
+   const client={get connected(){return !ended&&transport.connected;},on(name,fn){if(name==='message')messages.add(fn);else transport.on(name,fn);return client;},subscribe(...args){transport.subscribe(...args);return client;},ping(){if(!ended&&transport.connected&&typeof transport._sendPacket==='function'){try{transport._sendPacket({cmd:'pingreq'});}catch(_){}}return client;},publish(topic,payload,opts,callback){
     if(typeof opts==='function'){callback=opts;opts={};}opts=opts||{};const current=generation;
     outgoing=outgoing.then(async()=>{try{const wire=await seal(topic,payload,opts,auth,channel);if(ended||current!==generation||!transport.connected)throw Error('同步连接已改变，请重新提交');transport.publish(topic,wire,opts,callback);}catch(e){callback?.(e);}});return client;
    },end(...args){ended=true;generation++;transport.end(...args);return client;}};

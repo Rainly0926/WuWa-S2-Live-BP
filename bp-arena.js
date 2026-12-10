@@ -15,9 +15,9 @@
     if(!root.document)return;
     const d=root.document,view=describe(state,sequence),status=d.getElementById('arena-action');
     if(status){status.textContent=view.label;status.title=view.label;status.dataset.side=view.player||'';}
-    const mode=d.getElementById('arena-mode');if(mode)mode.textContent=String(state.mode).startsWith('decider_')?'DECIDER BP':state.mode==='pick_only'?'PICK ONLY':'BAN & PICK';
-    const rule=d.getElementById('arena-rule');if(rule)rule.textContent=String(state.mode).startsWith('decider_')?'9 PICKS · 3 ROUNDS':state.mode==='pick_only'?'9 PICKS':'9 PICKS · 4 BANS';
-    d.body.dataset.bpMode=(String(state.mode).startsWith('decider_')?'pick_only':state.mode)||'ban_pick';
+    const mode=d.getElementById('arena-mode');if(mode)mode.textContent=String(state.mode).startsWith('decider_')?'DECIDER BP':'BAN & PICK';
+    const rule=d.getElementById('arena-rule');if(rule)rule.textContent=String(state.mode).startsWith('decider_')?'9 PICKS · 3 ROUNDS':'9 PICKS · 4 BANS';
+    d.body.dataset.bpMode=(String(state.mode).startsWith('decider_')?'pick_only':'ban_pick');
     let show={};try{show=JSON.parse(root.localStorage.getItem(root.BROADCAST_STATE_KEY||'jiuyu_broadcast_v2')||'{}');}catch(e){}
     for(const p of [1,2]){
       const name=String(state['p'+p+'name']||'玩家'+(p===1?'一':'二'));
@@ -29,6 +29,35 @@
       img.dataset.source=value;img.hidden=true;
       img.onload=()=>{img.hidden=false;};img.onerror=()=>{img.hidden=true;};
       if(value)img.src=value;else img.removeAttribute('src');
+    }
+    const castersHost=d.getElementById('bp-casters-bar');
+    if(castersHost){
+      const active=(Array.isArray(show?.casters)?show.casters:[]).filter(c=>c&&c.enabled);
+      const ck=JSON.stringify(active);
+      if(castersHost.dataset.k!==ck){
+        castersHost.dataset.k=ck;
+        castersHost.hidden=active.length===0;
+        d.body.classList?.toggle?.('has-bp-casters',active.length>0);
+        castersHost.replaceChildren();
+        if(active.length){
+          const tag=d.createElement('span');tag.className='bp-casters-tag';tag.textContent='本期解说';
+          const list=d.createElement('div');list.className='bp-casters-list';
+          for(const c of active){
+            const chip=d.createElement('div');chip.className='bp-caster-chip';
+            const av=d.createElement('div');av.className='bp-caster-avatar';
+            const ini=d.createElement('span');ini.textContent=Array.from(c.name||'解').slice(0,1).join('');
+            av.append(ini);
+            const src=root.BroadcastModel?.safeAvatar(c.avatar)||'';
+            if(src){const img=d.createElement('img');img.alt=c.name||'解说';img.src=src;img.onerror=()=>img.remove();av.append(img);}
+            const meta=d.createElement('div');meta.className='bp-caster-meta';
+            const nm=d.createElement('strong');nm.textContent=c.name||'本期解说';
+            meta.append(nm);
+            if(c.handle){const hd=d.createElement('small');hd.textContent=c.handle;meta.append(hd);}
+            chip.append(av,meta);list.append(chip);
+          }
+          castersHost.append(tag,list);
+        }
+      }
     }
   }
   function updateMarkup(element,markup){if(element._bpMarkup===markup)return false;element.innerHTML=markup;element._bpMarkup=markup;return true;}

@@ -27,7 +27,7 @@ function boot(page,{initial=base(),channel='',role=page==='player.html'?'a':'dir
 test('R02 cancel mode switch leaves memory, sequence, storage and publication untouched',()=>{
  const s=base({step:1,p1bans:[{name:'今汐'}],bpTimeline:[{step:0,player:1,phase:'ban',char:{name:'今汐'}}]});
  const b=boot('control.html',{initial:s,confirm:()=>false});const before=b.state(),raw=b.data.get(b.key),seq=b.run('JSON.stringify(SEQ)');
- b.run('setMode("pick_only")');assert.deepEqual(b.state(),before);assert.equal(b.data.get(b.key),raw);assert.equal(b.run('JSON.stringify(SEQ)'),seq);assert.equal(b.published.length,0);
+ b.run('setMode("decider_p1first")');assert.deepEqual(b.state(),before);assert.equal(b.data.get(b.key),raw);assert.equal(b.run('JSON.stringify(SEQ)'),seq);assert.equal(b.published.length,0);
 });
 for(const page of ['control.html','player.html'])test(`R10 ${page} failed storage leaves BP uncommitted and later save cannot leak it`,()=>{
  const b=boot(page);if(page==='control.html')b.run('selectChar("今汐")');else b.run('choosePlayer(1);selectHero("今汐")');
@@ -249,7 +249,7 @@ test('retained handshake and retained replay do not poison player or obs clock o
 test('control.html read-only operator controls notify instead of silently ignoring, and syncNames updates p2name',()=>{
  const c=boot('control.html',{channel:'fix_readonly_notify'});
  c.handshake(base({_authority:{owner:'other-director',term:1},_revision:1,_bpVersion:0}));
- const actions=['setMode("pick_only")','syncNames()','setTimerDur(30)','selectCharUI("今汐")','randomPick()','skipAction()','resetBP()','adjScore(1,1)','saveHolo()','defeatEnemy()','challengerDied()','resetHolo()'];
+ const actions=['setMode("decider_p1first")','syncNames()','setTimerDur(30)','selectCharUI("今汐")','randomPick()','skipAction()','resetBP()','adjScore(1,1)','saveHolo()','defeatEnemy()','challengerDied()','resetHolo()'];
  for(const expr of actions){
   c.element('toast').textContent='';
   c.run('lastNotCommitted=0;'+expr);

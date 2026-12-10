@@ -7,5 +7,13 @@
 <li><a href="docs/比赛使用指南/03-观众与OBS播出说明.html">OBS 须知</a></li>
 <li id="rehearsal"><a href="docs/比赛使用指南/00-开赛前演练.html">上线前联合确认与彩排清单</a></li>
 </ul>
+<h2>最新规则与选手头像素材速查</h2>
+<ul>
+<li><strong>选手头像素材添加与一键切换</strong>：把选手图片（PNG/JPG/WebP，建议用选手昵称命名如 <code>千狐.png</code>）放进 <code>images/players/</code> 文件夹，在「导播工作台」左侧【选手头像素材库】点「刷新文件夹」，或点「批量导入素材」一次选多张；点击每张头像下方的「设A / 设B」即可一键切换并自动压缩同步到远端 OBS。</li>
+<li><strong>BP 赛制（仅留 2 种模式）</strong>：常规 BP 为 4 禁 9 选（第一轮禁 A1→B1→A1→B1、选 B1→A2→B2→A2→B1；第二轮禁 B1→A1→B1→A1、选 A1→B2→A2→B2→A2→B1）；决胜局仅留左侧 A 方先选（每次连选 3 人、允许镜像、无禁用）。</li>
+<li><strong>倒计时规则</strong>：禁用和选择阶段倒计时归零后均会自动随机禁用／随机选角，并修复跨机时间差跳秒问题（严格不超过设定秒数）。导播页已内置后台保活心跳，仍建议保持打开。</li>
+<li><strong>画面布局</strong>：BP 页与实况页顶部正中展示双方选手与大比分，底部正中展示本期解说（1–3 位头像、昵称与抖音号）。</li>
+<li><strong>独立抽签应用</strong>：使用独立抽签页 <a data-console-link="draw.html" href="draw.html">16 强抽签控制（draw.html）</a> 与 <a data-console-link="draw_obs.html" href="draw_obs.html">抽签 OBS 播出页（draw_obs.html）</a>，左侧抽签池随机抽取，右侧 8 组对阵支持拖拽、点选互换与上下顺延调位。</li>
+</ul>
 <p><code>127.0.0.1</code> 是当前电脑，每台电脑各自启动自己的目录；端口以本次入口为准。全员同一频道与同次打包密钥，OBS 从自己电脑的入口重新复制完整地址。正式比赛和跨机彩排不使用 <code>local=1</code>。</p>
 <p>Windows 实机、正式 OBS、真实 HLS 两小时、跨网络投屏与抽签仍须按指南现场验收。源码开发启动方式见工程根 README，和工作人员角色包入口分开使用。</p><footer>请完整保留本目录。分发版本：2026.12.08-wuwa63 · 2026-12-08</footer></main><script src="console-ui.js"></script></html>

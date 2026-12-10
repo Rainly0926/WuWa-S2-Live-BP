@@ -20,27 +20,27 @@ test('选手确认禁用记录原步骤和选手，重复提交不增加角色�
  b.run('confirmLock()');assert.deepEqual(b.state(),s);assert.equal(b.el('lock-btn').disabled,true);
 });
 test('选手两手选择被同次轮询合并时，出场为最后确认角色',()=>{
- const b=boot({mode:'pick_only'});const first=b.lock(2,'今汐'),previous=arena.actionSince(null,first).counts;
- b.lock(1,'长离');const last=b.lock(2,'吟霖');
+ const b=boot({mode:'decider_p1first'});const first=b.lock(1,'今汐'),previous=arena.actionSince(null,first).counts;
+ b.lock(1,'长离');const last=b.lock(1,'吟霖');
  assert.equal(last.step,3);
- assert.equal(arena.actionSince(previous,last).action.char.name,'吟霖');assert.equal(arena.actionSince(previous,last).action.type,'pick-p2');
+ assert.equal(arena.actionSince(previous,last).action.char.name,'吟霖');assert.equal(arena.actionSince(previous,last).action.type,'pick-p1');
  assert.equal(last.bpTimeline.length,3);
- assert.deepEqual(last.bpTimeline.map(e=>[e.step,e.player,e.phase,e.char.name]),[[0,2,'pick','今汐'],[1,1,'pick','长离'],[2,2,'pick','吟霖']]);
+ assert.deepEqual(last.bpTimeline.map(e=>[e.step,e.player,e.phase,e.char.name]),[[0,1,'pick','今汐'],[1,1,'pick','长离'],[2,1,'pick','吟霖']]);
 });
 test('载入旧时间线后继续确认保留历史；非法时间线恢复为可追加数组',()=>{
- const first={step:0,player:2,phase:'pick',char:{name:'今汐'}};
+ const first={step:0,player:1,phase:'pick',char:{name:'今汐'}};
  for(const timeline of [[first],{old:true}]){
-  const b=boot({mode:'pick_only',step:1,p2picks:[{name:'今汐'}],bpTimeline:timeline});const s=b.lock(1,'长离');
+  const b=boot({mode:'decider_p1first',step:1,p1picks:[{name:'今汐'}],bpTimeline:timeline});const s=b.lock(1,'长离');
   assert.ok(Array.isArray(s.bpTimeline));assert.equal(s.bpTimeline.at(-1).step,1);assert.equal(s.bpTimeline.at(-1).char.name,'长离');
   if(Array.isArray(timeline)){assert.equal(s.bpTimeline.length,2);assert.deepEqual(s.bpTimeline[0],first);}
  }
 });
 test('选手页拒绝错误回合和完成后的确认，不添加角色或事件',()=>{
- const b=boot({mode:'pick_only'});b.run('choosePlayer(1);selectHero("长离");confirmLock();');assert.deepEqual(b.state(),{mode:'pick_only'});
- const done=boot({mode:'pick_only',done:true,step:18});done.run('choosePlayer(2);selectHero("今汐");confirmLock();');assert.deepEqual(done.state(),{mode:'pick_only',done:true,step:18});
+ const b=boot({mode:'decider_p1first'});b.run('choosePlayer(2);selectHero("长离");confirmLock();');assert.deepEqual(b.state(),{mode:'decider_p1first'});
+ const done=boot({mode:'decider_p1first',done:true,step:18});done.run('choosePlayer(1);selectHero("今汐");confirmLock();');assert.deepEqual(done.state(),{mode:'decider_p1first',done:true,step:18});
 });
-test('选手页保留26步禁选和18步仅选，每边9选4禁规则',()=>{
- const b=boot();const counts=b.run('JSON.stringify([seqFor("ban_pick"),seqFor("pick_only")].map(seq=>({length:seq.length,picks:[1,2].map(p=>seq.filter(x=>x.phase==="pick"&&x.player===p).length),bans:[1,2].map(p=>seq.filter(x=>x.phase==="ban"&&x.player===p).length)})))');
+test('选手页保留26步常规BP和18步决胜局（左侧先选），每边9选4禁/9选0禁规则',()=>{
+ const b=boot();const counts=b.run('JSON.stringify([seqFor("ban_pick"),seqFor("decider_p1first")].map(seq=>({length:seq.length,picks:[1,2].map(p=>seq.filter(x=>x.phase==="pick"&&x.player===p).length),bans:[1,2].map(p=>seq.filter(x=>x.phase==="ban"&&x.player===p).length)})))');
  assert.deepEqual(JSON.parse(counts),[{length:26,picks:[9,9],bans:[4,4]},{length:18,picks:[9,9],bans:[0,0]}]);
 });
 

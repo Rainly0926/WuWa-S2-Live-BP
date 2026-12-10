@@ -975,7 +975,7 @@ html, body {
       if(!owner || !Number.isFinite(incoming?._sentAt)){ window._bpObsClockOffset = 0; return; }
       if(isLive){
         const diff = incoming._sentAt - Date.now();
-        const offset = Math.abs(diff) > 2000 ? diff : 0;
+        const offset = Math.abs(diff) > 150 ? diff : 0;
         window._bpObsClockOffset = offset;
         try{ if(typeof sessionStorage !== 'undefined') sessionStorage.setItem(clockCacheKey, JSON.stringify({ owner, offset })); }catch(_){}
       }else{
@@ -1427,6 +1427,81 @@ html,body{background:#080a0f!important}
 #sponsor-bar .sp-item .sp-sub{color:#c2cfe2!important;font-size:15px!important;font-weight:500!important;letter-spacing:.6px!important}
 #sponsor-bar .sp-sep{width:1px!important;height:24px!important;background:rgba(255,255,255,.22)!important}
 
+/* ===== 2. 顶部正中：选手与大比分居中突显；底部正中：本期解说居中展示（与赞助条零重叠） ===== */
+#arena-topline{top:10px!important;gap:10px!important}
+.arena-format-caption{font-size:15px!important;letter-spacing:3px!important;color:#9eb3cf!important;font-weight:700!important}
+#arena-mode{font-size:11px!important;padding:2px 8px!important;letter-spacing:1.4px!important}
+.team-header-box{
+  top:42px!important;height:66px!important;width:430px!important;
+  padding:0 16px!important;border-bottom:0!important;background:transparent!important;
+  gap:12px!important;z-index:26!important;
+}
+.team-header-box.blue{left:auto!important;right:calc(50% + 92px)!important;flex-direction:row-reverse!important;text-align:right!important;justify-content:flex-start!important}
+.team-header-box.red{right:auto!important;left:calc(50% + 92px)!important;flex-direction:row!important;text-align:left!important;justify-content:flex-start!important}
+.team-header-box.blue .team-text-meta{flex-direction:row-reverse!important;justify-content:flex-start!important;gap:10px!important;max-width:340px!important}
+.team-header-box.red .team-text-meta{flex-direction:row!important;justify-content:flex-start!important;gap:10px!important;max-width:340px!important}
+.team-logo-wrap,.team-logo-wrap.red{width:46px!important;height:46px!important;flex:0 0 46px!important;border-width:2px!important}
+.team-player-name{font-size:26px!important;max-width:280px!important;font-weight:800!important;line-height:1.2!important}
+.bt-score-board{
+  position:fixed!important;top:44px!important;left:50%!important;transform:translateX(-50%)!important;
+  height:60px!important;min-width:148px!important;padding:0 22px!important;z-index:27!important;
+  display:flex!important;align-items:center!important;justify-content:center!important;
+  background:linear-gradient(180deg,rgba(16,24,42,.94) 0%,rgba(8,12,22,.96) 100%)!important;
+  border:1px solid rgba(255,255,255,.16)!important;border-radius:3px!important;
+  box-shadow:0 8px 24px rgba(0,0,0,.5)!important;
+}
+.bt-score-board::after{
+  content:'';position:absolute;left:0;right:0;bottom:0;height:2px;
+  background:linear-gradient(90deg,#3b82f6 0%,#3b82f6 48%,rgba(255,255,255,.35) 50%,#f43f5e 52%,#f43f5e 100%);
+}
+.bt-score-digits{font:900 38px var(--font-title)!important;line-height:1!important;gap:12px!important;letter-spacing:1px!important}
+.bt-score-divider{font-size:28px!important;opacity:.55!important}
+
+/* 移走选手抬头后，y=130..232 留给两侧 4 禁区与中央回合/倒计时，视觉更清爽大气 */
+.ban-section-tray,#p2-panel .ban-section-tray{top:164px!important;height:46px!important;width:450px!important;gap:14px!important}
+.ban-section-tray{left:320px!important}
+#p2-panel .ban-section-tray{left:auto!important;right:320px!important}
+.ban-tray-lbl{width:76px!important;flex-basis:76px!important;font-size:13px!important;font-weight:700!important;letter-spacing:1.5px!important}
+.ban-cards-grid{flex:0 0 326px!important;height:44px!important;gap:8px!important}
+.es-ban-slot{width:74px!important;flex:0 0 74px!important;height:44px!important}
+.es-ban-slot.empty span{font-size:11px!important}
+#bottom{top:134px!important;height:96px!important}
+#arena-action{font-size:14px!important;font-weight:700!important;height:28px!important}
+#bp-timer-widget{top:32px!important}
+
+/* 底部正中：本期解说条（有解说时居于 968..1020px，赞助条紧贴下方 1026..1072px，与 958px 锁定条及 1080px 底边零重叠） */
+#bp-casters-bar{
+  position:absolute;left:50%;top:968px;transform:translateX(-50%);
+  height:52px;max-width:1280px;padding:0 22px;z-index:26;
+  display:flex;align-items:center;justify-content:center;gap:16px;
+  background:linear-gradient(180deg,rgba(14,22,38,.94) 0%,rgba(8,13,24,.96) 100%);
+  border:1px solid rgba(255,255,255,.14);border-radius:4px;
+  box-shadow:0 6px 24px rgba(0,0,0,.48);
+  white-space:nowrap;
+}
+#bp-casters-bar[hidden]{display:none!important}
+.bp-casters-tag{
+  font:800 13px var(--font-body);letter-spacing:2.5px;color:#9eb8d8;
+  padding-right:14px;border-right:1px solid rgba(255,255,255,.16);flex-shrink:0;
+}
+.bp-casters-list{display:flex;align-items:center;gap:22px}
+.bp-caster-chip{display:flex;align-items:center;gap:10px}
+.bp-caster-avatar{
+  position:relative;width:36px;height:36px;border-radius:50%;overflow:hidden;flex-shrink:0;
+  border:1.5px solid rgba(98,174,255,.55);background:#121c2e;
+  display:grid;place-items:center;color:#eaf4ff;font:800 14px var(--font-body);
+}
+.bp-caster-avatar img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.bp-caster-meta{display:flex;flex-direction:column;gap:1px;line-height:1.15}
+.bp-caster-meta strong{font:800 15px var(--font-body);color:#ffffff;letter-spacing:.4px}
+.bp-caster-meta small{font:600 11px var(--font-body);color:#8fa6c4;letter-spacing:.3px}
+body.has-bp-casters #arena-divider{display:none!important}
+body.has-bp-casters #sponsor-bar{top:1026px!important;height:46px!important;gap:34px!important}
+body.has-bp-casters #sponsor-bar .sp-item{font-size:17px!important}
+body.has-bp-casters #sponsor-bar .sp-item img{height:30px!important;max-height:30px!important}
+body.has-bp-casters #sponsor-bar .sp-item .sp-sub{font-size:13px!important}
+body.has-bp-casters #sponsor-bar .sp-sep{height:20px!important}
+
 
 
 
@@ -1589,7 +1664,8 @@ html.is-embedded #bp-character-reveal{display:none!important}
     </div>
   </div>
 
-  <!-- ════════ 2. 赞助商跑马条 ════════ -->
+  <!-- ════════ 2. 底部解说栏与赞助商跑马条 ════════ -->
+  <div id="bp-casters-bar" hidden aria-label="本期解说"></div>
   <div id="sponsor-bar">
     <div class="sp-item"><img src="./images/crab-icon.webp" onerror="this.style.display='none'" alt="螃蟹账号"><span class="sp-brand-crab">螃蟹账号</span><span class="sp-sub">赞助支持</span></div>
     <div class="sp-sep"></div>
@@ -2011,7 +2087,8 @@ function _bpNow(){
 
 function _bpTimerFrac(){
   if(!_bpTS || !_bpTD) return 1;
-  return Math.max(0, 1 - (_bpNow() - _bpTS) / (_bpTD * 1000));
+  const elapsed = Math.max(0, _bpNow() - _bpTS);
+  return Math.max(0, Math.min(1, 1 - elapsed / (_bpTD * 1000)));
 }
 
 function _bpTimerRender(){
@@ -2045,8 +2122,9 @@ function _bpTimerRender(){
   const col = frac > 0.4 ? pColor : frac > 0.15 ? 'var(--gold-hex)' : 'var(--ban-red)';
   arc.setAttribute('stroke', col);
 
-  const rem = Math.max(0, _bpTD - (_bpNow() - _bpTS) / 1000);
-  num.textContent = Math.ceil(rem);
+  const elapsedSec = Math.max(0, (_bpNow() - _bpTS) / 1000);
+  const rem = Math.max(0, Math.min(_bpTD, Math.ceil(_bpTD - elapsedSec)));
+  num.textContent = rem;
   num.style.color = frac <= 0.15 ? '#ff4d4f' : frac <= 0.4 ? 'var(--gold-hex)' : '#fff';
 }
 

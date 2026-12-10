@@ -37,8 +37,11 @@ test('倒计时到零后选手不能手动禁用；导播也不能覆盖超时�
   assert.equal(b.run('S.step'),0);assert.equal(b.published.filter(x=>x.opts.retain).length,0);
  }
 });
-test('选角阶段、无限时、同步未就绪均不自动禁用',()=>{
- for(const state of [timed({step:4}),timed({timerDuration:0}),timed({timerStart:null})]){
+test('选角阶段超时自动随机选角；无限时与同步未就绪均不自动执行',()=>{
+ const pickExpired=timed({step:4});
+ const pb=boot('control.html',{initial:pickExpired,characters:[{name:'今汐',en:''}]});handshake(pb,pickExpired);pb.run('checkBanTimeout()');
+ assert.equal(pb.run('S.step'),5);assert.equal(pb.run('S.p2picks[0].name'),'今汐');assert.equal(pb.published.filter(x=>x.opts.retain).length,1);
+ for(const state of [timed({timerDuration:0}),timed({timerStart:null})]){
   const b=boot('control.html',{initial:state,characters:[{name:'今汐',en:''}]});handshake(b,state);b.run('checkBanTimeout()');
   assert.equal(b.run('S.step'),state.step);assert.equal(b.published.filter(x=>x.opts.retain).length,0);
  }

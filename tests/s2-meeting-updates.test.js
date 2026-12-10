@@ -1,0 +1,204 @@
+const { test } = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const vm = require('node:vm');
+
+const ROOT = path.resolve(__dirname, '..');
+const read = rel => fs.readFileSync(path.join(ROOT, rel), 'utf8');
+const rules = require('../bp-rules.js');
+const Security = require('../sync-security.js');
+const BpAuthority = require('../bp-authority.js');
+
+test('S2-Rule1: 跨机时钟快 1.5s 时 player.html 与 obs.html 倒计时绝不跳 61s/62s，严格封顶于 timerDuration', () => {
+  // 1) player.html clock offset + upper clamp
+  const pHtml = read('player.html');
+  const pCode = [...pHtml.matchAll(/<script(?:\s[^>]*)?>([\s\S]*?)<\/script>/g)].map(m => m[1]).find(s => s.includes('const SEQ_BAN_PICK'));
+  const data = new Map();
+  const els = new Map();
+  const el = id => {
+    if (!els.has(id)) els.set(id, { value: '', textContent: '', innerHTML: '', style: {}, hidden: true, disabled: false, classList: { add(){}, remove(){}, toggle(){} }, dataset: {}, getAttribute(){ return ''; } });
+    return els.get(id);
+  };
+  let handlers = {};
+  const client = {
+    connected: true,
+    on(n, f) { handlers[n] = f; return this; },
+    subscribe(t, o, cb) { if (typeof o === 'function') cb = o; cb?.(null); },
+    publish(t, raw, o, cb) {
+      const parsed = JSON.parse(String(raw));
+      if (parsed._bpSyncProbe) setTimeout(() => handlers.message?.(t, Buffer.from(raw), { retain: false }), 0);
+      cb?.(null);
+    },
+    end() { this.connected = false; },
+  };
+  const ch = 's2_timer_skew_test';
+  const ctx = {
+    window: { SYNC_CHANNEL: ch, BP_STATE_KEY: 's2_timer_key', SYNC_AUTH: { role: 'a' }, ALL_CHARACTERS: [{ name: '安娜' }], getCharInfo: name => ({ name, img: 'images/test.jpg' }), JiuyuBPRules: rules, BpAuthority, getBPPortrait: () => 'images/test.jpg', addEventListener(){} },
+    document: { getElementById: el, querySelectorAll: () => [], addEventListener(){} },
+    localStorage: { getItem: k => data.get(k) || null, setItem: (k, v) => data.set(k, String(v)), removeItem: k => data.delete(k) },
+    sessionStorage: { getItem: () => null, setItem(){} },
+    mqtt: { connect: () => client },
+    setTimeout(fn) { fn(); }, clearTimeout(){}, setInterval(){}, clearInterval(){},
+    Date, JSON, Math, Number, Array, Buffer, console,
+  };
+  vm.createContext(ctx);
+  vm.runInContext(pCode, ctx);
+  handlers.connect();
+  ctx.choosePlayer(1);
+
+  // Director clock is +1800ms ahead (previously fell into 2000ms deadband -> showed 62s!)
+  const now = Date.now();
+  const skewedState = {
+    step: 4, done: false, mode: 'ban_pick', p1bans: [], p2bans: [], p1picks: [], p2picks: [],
+    timerStart: now + 1800, timerDuration: 60, _sentAt: now + 1800,
+    _authority: { owner: 'dir_fast', term: 1 }, _revision: 2, _bpVersion: 1, epoch: 2,
+  };
+  handlers.message(ch, Buffer.from(JSON.stringify(skewedState)), { retain: false });
+  ctx.renderTimer();
+  const shown = el('ph-timer-num').textContent;
+  assert.equal(shown, '60s', `1.8s fast director clock must render 60s, not 62s (got ${shown})`);
+
+  // Even if timerStart is artificially +5000ms ahead with zero offset, clamp must still cap at 60s
+  vm.runInContext('bpClockOffset = 0; S.timerStart = Date.now() + 5000; S.timerDuration = 60; renderTimer();', ctx);
+  assert.equal(el('ph-timer-num').textContent, '60s', 'timer readout must never exceed timerDuration');
+
+  // 2) obs.html source check for deadband removal & upper clamp
+  const oHtml = read('obs.html');
+  assert.ok(oHtml.includes('Math.abs(diff) > 150 ? diff : 0'), 'obs.html must remove 2000ms skew deadband');
+  assert.ok(oHtml.includes('Math.min(_bpTD, Math.ceil(_bpTD - elapsedSec))'), 'obs.html must clamp displayed seconds to _bpTD');
+  assert.ok(oHtml.includes('Math.min(1, 1 - elapsed / (_bpTD * 1000))'), 'obs.html must clamp timer arc fraction to [0, 1]');
+});
+
+test('S2-Rule1b: 选角阶段超时在 control.html 自动随机选角（含决胜局镜像），player.html 与 bp-authority.js 拦截超时手动提交', () => {
+  // 1) bp-authority rejects expired pick command
+  const store = new Map();
+  let dirHandlers = {};
+  const published = [];
+  function makeDirClient() {
+    const handlers = {};
+    dirHandlers = handlers;
+    return {
+      connected: true,
+      on(n, f) { handlers[n] = f; return this; },
+      subscribe(t, o, cb) { if (typeof o === 'function') cb = o; cb?.(null); },
+      publish(t, raw, o, cb) {
+        published.push({ t, raw, o });
+        const msg = JSON.parse(String(raw));
+        if (msg._bpSyncProbe) handlers.message?.(t, Buffer.from(raw), { retain: false });
+        cb?.(null);
+      },
+      end() { this.connected = false; },
+    };
+  }
+  const ch = 's2_pick_timeout';
+  const expiredPickState = {
+    step: 4, done: false, mode: 'ban_pick',
+    p1bans: [{ name: '忌炎' }, { name: '今汐' }], p2bans: [{ name: '椿' }, { name: '安可' }],
+    p1picks: [], p2picks: [], bpTimeline: [],
+    timerStart: Date.now() - 10000, timerDuration: 5,
+  };
+  const session = BpAuthority.create({
+    role: 'director', channel: ch, broker: 'ws://test',
+    mqtt: { connect: makeDirClient },
+    storage: { getItem: k => store.get(k) || null, setItem: (k, v) => store.set(k, String(v)), removeItem: k => store.delete(k) },
+    key: 'bp_pick_timeout_key',
+    initial: expiredPickState,
+    sequence: s => rules.sequenceFor(s.mode),
+    character: name => ({ name }),
+  });
+  session.takeControl();
+  dirHandlers.connect();
+  const st = session.get();
+  // Step 4 in new ban_pick rules is player 2 pick!
+  assert.equal(rules.sequenceFor('ban_pick')[4].player, 2);
+  assert.equal(rules.sequenceFor('ban_pick')[4].phase, 'pick');
+  const cmd = {
+    _bpCommand: true, id: 'op_late_pick', player: 2,
+    owner: st._authority.owner, term: st._authority.term,
+    expectedStep: 4, expectedBpVersion: st._bpVersion, char: '安娜',
+  };
+  dirHandlers.message(ch + '_bp_cmd_p2', Buffer.from(JSON.stringify(cmd)), { retain: false });
+  const after = session.get();
+  assert.equal(after.step, 4, 'expired pick command must not advance step');
+  assert.equal(after._bpResults[2].accepted, false);
+  assert.match(after._bpResults[2].reason, /选择时间已到/);
+
+  // 2) control.html auto-random pick in decider mode allows mirror pick already picked by opponent
+  const cHtml = read('control.html');
+  const cCode = [...cHtml.matchAll(/<script(?:\s[^>]*)?>([\s\S]*?)<\/script>/g)].map(m => m[1]).find(s => s.includes('const SEQ_BAN_PICK'));
+  const cData = new Map();
+  const cEls = new Map();
+  const cEl = id => {
+    if (!cEls.has(id)) cEls.set(id, { value: '', textContent: '', innerHTML: '', style: {}, hidden: true, disabled: false, classList: { add(){}, remove(){}, toggle(){} }, dataset: {}, getAttribute(){ return ''; } });
+    return cEls.get(id);
+  };
+  const deciderExpired = {
+    step: 3, done: false, mode: 'decider_p1first',
+    p1bans: [], p2bans: [], p1picks: [{ name: '安娜' }, { name: '今汐' }, { name: '守岸人' }], p2picks: [],
+    bpTimeline: [], timerStart: Date.now() - 10000, timerDuration: 5,
+  };
+  cData.set('c_dec_key', JSON.stringify(deciderExpired));
+  const cCtx = {
+    window: { SYNC_CHANNEL: '', BP_STATE_KEY: 'c_dec_key', ALL_CHARACTERS: [{ name: '安娜', en: 'Anna' }], getCharInfo: name => ({ name, en: 'Anna' }), JiuyuBPRules: rules, getBPPortrait: () => 'images/test.jpg', addEventListener(){} },
+    document: { getElementById: cEl, querySelectorAll: () => [], addEventListener(){} },
+    localStorage: { getItem: k => cData.get(k) || null, setItem: (k, v) => cData.set(k, String(v)), removeItem: k => cData.delete(k) },
+    setTimeout(){}, setInterval(){}, Date, JSON, Math, console, confirm: () => true,
+  };
+  vm.createContext(cCtx);
+  vm.runInContext(cCode, cCtx);
+  vm.runInContext('checkBanTimeout()', cCtx);
+  assert.equal(vm.runInContext('S.step', cCtx), 4);
+  assert.equal(vm.runInContext('S.p2picks[0].name', cCtx), '安娜', 'decider timeout auto-pick must respect mirror pool');
+});
+
+test('S2-Rule3: 仅保留常规 BP（新 4 禁 9 选）与决胜局（左侧先选），移除 24进16 仅选与决胜局后选按钮', () => {
+  const seq = rules.sequenceFor('ban_pick');
+  assert.equal(seq.length, 26);
+  // R1 Ban: A1 B1 A1 B1
+  assert.deepEqual(seq.slice(0, 4).map(t => `${t.phase}:${t.player}`), ['ban:1', 'ban:2', 'ban:1', 'ban:2']);
+  // R1 Pick: B1 A2 B2 A2 B1
+  assert.deepEqual(seq.slice(4, 12).map(t => `${t.phase}:${t.player}`), ['pick:2', 'pick:1', 'pick:1', 'pick:2', 'pick:2', 'pick:1', 'pick:1', 'pick:2']);
+  // R2 Ban: B1 A1 B1 A1
+  assert.deepEqual(seq.slice(12, 16).map(t => `${t.phase}:${t.player}`), ['ban:2', 'ban:1', 'ban:2', 'ban:1']);
+  // R2 Pick: A1 B2 A2 B2 A2 B1
+  assert.deepEqual(seq.slice(16, 26).map(t => `${t.phase}:${t.player}`), ['pick:1', 'pick:2', 'pick:2', 'pick:1', 'pick:1', 'pick:2', 'pick:2', 'pick:1', 'pick:1', 'pick:2']);
+
+  const dec = rules.sequenceFor('decider_p1first');
+  assert.equal(dec.length, 18);
+  assert.equal(dec.map(t => t.player).join(''), '111222111222111222');
+
+  const cHtml = read('control.html');
+  assert.ok(cHtml.includes('id="btn-mode-bp"'));
+  assert.ok(cHtml.includes('id="btn-mode-decider1"'));
+  assert.ok(!cHtml.includes('id="btn-mode-pick"'), 'must remove 24进16 仅选角色 button');
+  assert.ok(!cHtml.includes('id="btn-mode-decider2"'), 'must remove 决胜局先办后选 button');
+});
+
+test('S2-Rule4: 独立抽签应用 draw.html / draw_obs.html 与 draw_16 权限白名单完整可用', () => {
+  const drawHtml = read('draw.html');
+  const drawObsHtml = read('draw_obs.html');
+  assert.ok(drawHtml.includes('data-move-up') && drawHtml.includes('data-move-down') && drawHtml.includes('data-return-slot'));
+  assert.ok(drawHtml.includes('ondragstart') && drawHtml.includes('swapOrMoveSlots'));
+  assert.ok(drawObsHtml.includes('obs-bracket') && drawObsHtml.includes('obs-spotlight'));
+
+  const ch = 's2_draw16_acl';
+  assert.equal(Security.allowed('director', ch + '/draw_16', { group: '16', slots: [] }, { retain: true }, ch), true);
+  assert.equal(Security.allowed('obs', ch + '/draw_16', { group: '16', slots: [] }, { retain: true }, ch), false);
+  assert.equal(Security.allowed('obs', ch + '/draw_16', { _drawSyncProbe: 'p1' }, { retain: false }, ch), true);
+  assert.equal(Security.allowed('director', ch + '/draw_16/event', { type: 'rolling' }, { retain: false }, ch), true);
+  assert.equal(Security.allowed('a', ch + '/draw_16/event', { type: 'rolling' }, { retain: false }, ch), false);
+});
+
+test('S2-Rule6: BP 页与实况页均满足解说在底部中间、选手比分在顶部中间，保留螃蟹赞助条', () => {
+  const oHtml = read('obs.html');
+  assert.ok(oHtml.includes('id="bp-casters-bar"'), 'obs.html must include bottom-center casters bar');
+  assert.ok(oHtml.includes('crab-icon.webp'), 'obs.html must retain crab sponsor logo');
+  assert.ok(oHtml.includes('body.has-bp-casters #sponsor-bar'), 'obs.html must shift sponsor bar neatly when casters enabled');
+
+  const bHtml = read('broadcast.html');
+  const footerMatch = bHtml.match(/<footer class="live-footer">[\s\S]*?<\/footer>/);
+  assert.ok(footerMatch && footerMatch[0].includes('id="live-casters-bar"'), 'live match casters bar must be inside .live-footer');
+  const scorebarMatch = bHtml.match(/<header class="live-scorebar">[\s\S]*?<\/header>/);
+  assert.ok(scorebarMatch && !scorebarMatch[0].includes('id="live-casters-bar"'), 'live match top-right header must not crowd casters bar');
+});

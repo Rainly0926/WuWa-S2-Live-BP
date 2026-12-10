@@ -32,7 +32,7 @@ ROLES = [
 ]
 OBS = ['broadcast.html','obs.html','transition.html','转场.html','旧雨杯转场使用说明.md','broadcast.css','theme-wuwa-deep.css','obs-clean.css','obs-arena.css','obs-raincourt.css','characters-data.js','mqtt.min.js','sync-security.js','bp-authority.js','sync-config.js','bp-live-layout.js','character-media.js','character-reveal.js','broadcast-runtime.js','broadcast-model.js','bp-arena.js','bp-rules.js','broadcast-sfx.js','live_server.py','requirements-live.txt']
 PLAYER = ['player.html','stream.html','characters-data.js','bp-rules.js','mqtt.min.js','sync-security.js','bp-authority.js','sync-config.js','theme-wuwa-deep.css','stream-signaling.js','live_server.py']
-DRAW = ['draw_A.html','draw_B.html','draw_A_obs.html','draw_B_obs.html','draw-sync.js']
+DRAW = ['draw.html','draw_obs.html','draw_A.html','draw_B.html','draw_A_obs.html','draw_B_obs.html','draw-sync.js']
 EXCLUDE = {'.runtime-live','__pycache__','.DS_Store','.impeccable','.git','.pytest_cache'}
 WINDOWS_RUNTIME_ARCHIVES = (
     (
@@ -134,14 +134,14 @@ def generate_keyset():
 
 def entry(role,label):
     if role=='director':
-        links=[('control.html','填写选手与 BP','填写双方信息，开始与推进 BP'),('studio.html','进入导播工作台','切换节目画面、直播来源、比分与队伍'),('draw_A.html','8 强抽签控制','赛前抽签工具；与 BP 独立'),('draw_B.html','另一组抽签控制','赛前抽签工具；与 BP 独立'),('transition.html?dynamic=1','OBS 动态选角转场','1920×1080 透明转场源，自动读取双方前 3 名已选角色'),('转场.html','转场动画预览与检查','浏览器内试看 3.5 秒转场动效与中点切屏时机')]
+        links=[('control.html','填写选手与 BP','填写双方信息，开始与推进 BP'),('studio.html','进入导播工作台','切换节目画面、直播来源、比分与队伍'),('draw.html','16 强正赛抽签控制','左侧抽签池 + 右侧 8 组对阵，支持拖拽/点选互换/上下顺延'),('draw_obs.html','16 强抽签 OBS 播出页','1920×1080 抽签实时播出画面'),('transition.html?dynamic=1','OBS 动态选角转场','1920×1080 透明转场源，自动读取双方前 3 名已选角色'),('转场.html','转场动画预览与检查','浏览器内试看 3.5 秒转场动效与中点切屏时机')]
         note='一个人可负责后台和 OBS。OBS 在本机时，复制下方播出地址；投屏只保留一个正式节目接收页。'
     elif role in ('a','b'):
         is_a=role=='a';identity='玩家一启动.html' if is_a else '玩家二启动.html'
         links=[(identity,'打开我的 BP 选角页','已安排为 '+('A 方 / P1' if is_a else 'B 方 / P2')),('stream.html','提供游戏画面','仅在导播要求投屏时打开；再选择自己的 P1 / P2')]
         note='先与导播核对姓名、对手和回合。轮到自己时点击角色，再点击“锁定角色”。投屏页仍需单独选择相同位置。'
     else:
-        links=[('broadcast.html?output=1','预览纯净播出','OBS 接收投屏时，请关闭 Chrome 中的节目预览'),('broadcast.html','普通大屏预览','显示全屏放大按钮；仍然是一个投屏接收页'),('draw_A_obs.html','8 强抽签播出','独立抽签浏览器源，不是统一节目页'),('draw_B_obs.html','另一组抽签播出','独立抽签浏览器源，不是统一节目页'),('transition.html?dynamic=1','OBS 动态选角转场','1920×1080 透明转场源，自动读取双方前 3 名已选角色'),('转场.html','转场动画预览与检查','浏览器内试看 3.5 秒转场动效与中点切屏时机')]
+        links=[('broadcast.html?output=1','预览纯净播出','OBS 接收投屏时，请关闭 Chrome 中的节目预览'),('broadcast.html','普通大屏预览','显示全屏放大按钮；仍然是一个投屏接收页'),('draw_obs.html','16 强抽签 OBS 播出页','独立 1920×1080 抽签浏览器源，实时同步调位结果'),('draw_A_obs.html','旧版 8 强抽签播出','兼容历史 8 强抽签源'),('transition.html?dynamic=1','OBS 动态选角转场','1920×1080 透明转场源，自动读取双方前 3 名已选角色'),('转场.html','转场动画预览与检查','浏览器内试看 3.5 秒转场动效与中点切屏时机')]
         note='正式 OBS 浏览器源使用下方完整地址，宽 1920、高 1080。投屏模式只留一个接收页；用 OBS 接收时关闭其他节目预览。'
     new_tab=' target="_blank" rel="noopener"' if role in ('a','b') else ''
     cards='<div class="actions">'+''.join('<a data-target="'+html.escape(target,quote=True)+'" href="'+html.escape(target,quote=True)+'"'+new_tab+'><strong>'+title+'</strong><span>'+desc+'</span></a>' for target,title,desc in links)+'</div>'

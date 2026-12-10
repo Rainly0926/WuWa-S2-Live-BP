@@ -1,0 +1,18 @@
+{
+  "name": "旧雨杯 S2 · 鸣潮赛事导播与 BP 系统",
+  "short_name": "旧雨杯 S2",
+  "description": "旧雨杯 S2 鸣潮竞速赛在线赛事中心：导播台、16强双败赛前大屏、4禁9选 BP、OBS 播出与独立抽签",
+  "start_url": "./start.html",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#06101c",
+  "theme_color": "#0b192b",
+  "icons": [
+    {
+      "src": "./guide.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}

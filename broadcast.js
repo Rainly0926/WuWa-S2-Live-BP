@@ -32,7 +32,7 @@
   const originOK=o=>!o||o===location.origin||location.origin==='null'||location.origin==='file://'||o==='null'||o==='file://';
   window.BPLiveLayout.configureOutput(bp,params.get('output')==='1');
   for(const key of ['local','channel','broker'])if(params.has(key))url.searchParams.set(key,params.get(key));
-  url.searchParams.set('embedded','1');if(params.get('output')==='1')url.searchParams.set('output','1');bp.src=url.href;
+  url.searchParams.set('embedded','1');if(params.get('output')==='1')url.searchParams.set('output','1');if(location.hash)url.hash=location.hash;bp.src=url.href;
   const liveLayout=window.BPLiveLayout.create(document.querySelector('.feed-stack'),document.getElementById('bp-live-host'),document.getElementById('warmup-host'));
   let reveal=null;
   let current=null,desired='bp',timer=null,swapTimer=null,lastBP='',state=window.BroadcastSession.get();

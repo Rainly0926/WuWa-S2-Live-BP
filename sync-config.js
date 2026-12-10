@@ -12,7 +12,7 @@ window.ICE_SERVERS = window.ICE_SERVERS || null;
  else if(q.has('channel')&&/^[a-zA-Z0-9_-]{3,100}$/.test(q.get('channel')))window.SYNC_CHANNEL=q.get('channel');
  const channel=window.SYNC_CHANNEL,scope=channel?'__v3::channel::'+channel:'__v3::local';
  window.SYNC_STORAGE_SCOPE=scope;
- // 支持线上 HTTPS 邀请链接（#auth=<base64url>）：凭证仅存于浏览器本地 fragment 与 sessionStorage，绝不上传服务器。
+ // 支持线上 HTTPS 邀请链接（#auth=<base64url>）：凭证仅存于浏览器本地 fragment 与存储，绝不上传服务器。
  (function loadFragmentAuth(){
   if(local||!channel||window['SYNC_AUTH'])return;
   const authKey='jyb_frag_auth::'+channel;
@@ -33,6 +33,14 @@ window.ICE_SERVERS = window.ICE_SERVERS || null;
     if(validAuth(parsed)){
      window['SYNC_AUTH']=parsed;
      try{if(typeof sessionStorage!=='undefined')sessionStorage.setItem(authKey,JSON.stringify(parsed));}catch(_){}
+     try{
+      if(typeof localStorage!=='undefined'){
+       const existing=JSON.parse(localStorage.getItem(authKey)||'null');
+       if(!validAuth(existing)||existing.role!=='director'||parsed.role==='director'){
+        localStorage.setItem(authKey,JSON.stringify(parsed));
+       }
+      }
+     }catch(_){}
      return;
     }
    }
@@ -40,7 +48,13 @@ window.ICE_SERVERS = window.ICE_SERVERS || null;
   try{
    if(typeof sessionStorage!=='undefined'){
     const cached=JSON.parse(sessionStorage.getItem(authKey)||'null');
-    if(validAuth(cached))window['SYNC_AUTH']=cached;
+    if(validAuth(cached)){window['SYNC_AUTH']=cached;return;}
+   }
+  }catch(_){}
+  try{
+   if(typeof localStorage!=='undefined'){
+    const persisted=JSON.parse(localStorage.getItem(authKey)||'null');
+    if(validAuth(persisted))window['SYNC_AUTH']=persisted;
    }
   }catch(_){}
  })();

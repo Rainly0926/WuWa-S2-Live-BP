@@ -681,7 +681,11 @@
           quickState(p,'已预填 · 待采集','ok');
         }else if(kind==='room'){
           const response=await fetch('/api/resolve',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({url})});
-          if(response.status===501||response.status===404)throw Error('请先启动角色文件夹中的“启动-Mac.command”或“启动-Windows.bat”，普通静态服务器不能解析房间。');
+          if(response.status===501||response.status===404){
+            quickSteps(p,true,'当前为在线网页版：请直接点【① 打开直播间】播放，再用【② 采集画面上台】或 OBS 窗口采集即可。');
+            quickState(p,'已保存 · 请用窗口采集','ok');
+            throw Error('在线网页版无需直链解析，请直接使用下方「① 打开直播间 → ② 采集画面上台」或 OBS 窗口采集。');
+          }
           const result=await response.json();if(!response.ok)throw Error(result.error||'直播间解析失败');
           successMessage='已解析并应用：'+result.title;
         }
@@ -1633,7 +1637,7 @@
   const originOK=o=>!o||o===location.origin||location.origin==='null'||location.origin==='file://'||o==='null'||o==='file://';
   window.BPLiveLayout.configureOutput(bp,params.get('output')==='1');
   for(const key of ['local','channel','broker'])if(params.has(key))url.searchParams.set(key,params.get(key));
-  url.searchParams.set('embedded','1');if(params.get('output')==='1')url.searchParams.set('output','1');bp.src=url.href;
+  url.searchParams.set('embedded','1');if(params.get('output')==='1')url.searchParams.set('output','1');if(location.hash)url.hash=location.hash;bp.src=url.href;
   const liveLayout=window.BPLiveLayout.create(document.querySelector('.feed-stack'),document.getElementById('bp-live-host'),document.getElementById('warmup-host'));
   let reveal=null;
   let current=null,desired='bp',timer=null,swapTimer=null,lastBP='',state=window.BroadcastSession.get();

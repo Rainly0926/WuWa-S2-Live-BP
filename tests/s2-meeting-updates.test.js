@@ -352,3 +352,42 @@ test('S2-Rule8: 赛前候场大屏（P1 同款倒计时 + 16 强双败淘汰对�
   assert.ok(ctrl.includes('data-scene="prematch"') && ctrl.includes('id="pm-import-draw"') && ctrl.includes('id="pm-format-sel"'));
   assert.ok(read('broadcast-runtime.js').includes('DOUBLE ELIMINATION'), 'broadcast-runtime.js must be rebuilt with double-elim renderer');
 });
+
+test('S2-Rule9: 纯网页版在线赛事中心 start.html + PWA 清单 + 同源标签页与 OBS iframe 凭证传递', () => {
+  const startHtml = read('start.html');
+  assert.ok(startHtml.includes('manifest.webmanifest'), 'start.html must link PWA manifest');
+  assert.ok(startHtml.includes('crypto.subtle.generateKey'), 'start.html must generate keys client-side');
+  assert.ok(startHtml.includes('btn-copy-obs') && startHtml.includes('btn-copy-a') && startHtml.includes('btn-copy-b'));
+  const manifest = JSON.parse(read('manifest.webmanifest'));
+  assert.equal(manifest.start_url, './start.html');
+  assert.equal(manifest.display, 'standalone');
+  assert.ok(read('broadcast.js').includes('if(location.hash)url.hash=location.hash;'), 'broadcast.js must forward #auth hash to obs.html iframe');
+  assert.ok(read('broadcast-runtime.js').includes('if(location.hash)url.hash=location.hash;'), 'broadcast-runtime.js must include hash forwarding');
+
+  // Verify sync-config.js: director auth persists in localStorage, while opening a player tab via #auth does not clobber director in localStorage
+  const cfgSrc = read('sync-config.js');
+  assert.equal(cfgSrc.includes('window.SYNC_AUTH ='), false, 'sync-config.js source must remain clean of literal window.SYNC_AUTH =');
+  const sharedLocal = new Map();
+  const ch = 'jiuyu_web_room_test';
+  const dirAuth = { version: 1, role: 'director', readKey: 'A'.repeat(44), publicKeys: { director: { x: '1' } }, privateKey: { d: '2' } };
+  const aAuth = { version: 1, role: 'a', readKey: 'A'.repeat(44), publicKeys: { a: { x: '1' } }, privateKey: { d: '3' } };
+  const enc = o => Buffer.from(JSON.stringify(o)).toString('base64url');
+
+  // 1) Director opens studio.html?channel=...#auth=<dirAuth>
+  const dirSess = new Map();
+  const dirWin = { location: { search: '?channel=' + ch, hash: '#auth=' + enc(dirAuth), href: 'https://example.com/studio.html?channel=' + ch } };
+  vm.runInNewContext(cfgSrc, { window: dirWin, location: dirWin.location, URL, URLSearchParams, atob, localStorage: { getItem: k => sharedLocal.get(k) || null, setItem: (k, v) => sharedLocal.set(k, String(v)) }, sessionStorage: { getItem: k => dirSess.get(k) || null, setItem: (k, v) => dirSess.set(k, String(v)) } });
+  assert.equal(dirWin.SYNC_AUTH.role, 'director');
+
+  // 2) Same browser opens a new tab with player.html?player=1&channel=...#auth=<aAuth> -> gets role 'a' without overwriting localStorage director!
+  const aSess = new Map();
+  const aWin = { location: { search: '?player=1&channel=' + ch, hash: '#auth=' + enc(aAuth), href: 'https://example.com/player.html?player=1&channel=' + ch } };
+  vm.runInNewContext(cfgSrc, { window: aWin, location: aWin.location, URL, URLSearchParams, atob, localStorage: { getItem: k => sharedLocal.get(k) || null, setItem: (k, v) => sharedLocal.set(k, String(v)) }, sessionStorage: { getItem: k => aSess.get(k) || null, setItem: (k, v) => aSess.set(k, String(v)) } });
+  assert.equal(aWin.SYNC_AUTH.role, 'a');
+
+  // 3) Director clicks a rel=noopener tab without hash -> recovers director role from localStorage!
+  const tab2Sess = new Map();
+  const tab2Win = { location: { search: '?channel=' + ch, hash: '', href: 'https://example.com/control.html?channel=' + ch } };
+  vm.runInNewContext(cfgSrc, { window: tab2Win, location: tab2Win.location, URL, URLSearchParams, atob, localStorage: { getItem: k => sharedLocal.get(k) || null, setItem: (k, v) => sharedLocal.set(k, String(v)) }, sessionStorage: { getItem: k => tab2Sess.get(k) || null, setItem: (k, v) => tab2Sess.set(k, String(v)) } });
+  assert.equal(tab2Win.SYNC_AUTH.role, 'director');
+});

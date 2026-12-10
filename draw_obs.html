@@ -347,8 +347,35 @@
     });
   }
 
+  let lastHttpSeq = 0;
+  let lastHttpEventSeq = 0;
+  let httpSyncBusy = false;
+  async function pollLocalHttpSync() {
+    if (httpSyncBusy || !/^https?:$/i.test(location.protocol) || typeof fetch !== 'function') return;
+    httpSyncBusy = true;
+    try {
+      const resp = await fetch('/api/draw-state', { cache: 'no-store' });
+      if (!resp.ok) return;
+      const data = await resp.json();
+      if (data && typeof data.seq === 'number' && data.seq > lastHttpSeq && data.state && Array.isArray(data.state.slots)) {
+        lastHttpSeq = data.seq;
+        stopRolling();
+        render(data.state);
+      }
+      if (data && typeof data.eventSeq === 'number' && data.eventSeq > lastHttpEventSeq && data.event) {
+        lastHttpEventSeq = data.eventSeq;
+        handleEvent(data.event);
+      }
+    } catch (_) {
+    } finally {
+      httpSyncBusy = false;
+    }
+  }
+
   if (!loadLocal()) render(currentState);
+  pollLocalHttpSync();
   setInterval(loadLocal, 800);
+  if (/^https?:$/i.test(location.protocol)) setInterval(pollLocalHttpSync, 300);
 })();
 </script>
 </body>

@@ -467,7 +467,7 @@
             <input id="avatar-lib-files" type="file" accept="image/png,image/jpeg,image/webp" multiple hidden>
           </div>
         </div>
-        <p class="stu-avatar-lib-tip">把选手图片放进 <code>images/players/</code> 点「刷新文件夹」，或点「批量导入素材」多选；点「设A / 设B」自动压缩并同步至远端 OBS。</p>
+        <p class="stu-avatar-lib-tip">把选手图片放进 EXE 同目录 <code>选手头像/</code>（或 <code>images/players/</code>）点「刷新文件夹」，或点「批量导入素材」多选；点「设A / 设B」自动压缩并同步至远端 OBS。</p>
         <div class="stu-avatar-lib-grid" id="stu-avatar-lib-grid"></div>
       </div>
       <div class="stu-sub-block">
@@ -868,7 +868,7 @@
     if(!merged.length){
       const empty = document.createElement('div');
       empty.className = 'stu-avatar-lib-empty';
-      empty.textContent = '暂无素材：点击上方「批量导入素材」或把图片放进 images/players/ 后点「刷新文件夹」';
+      empty.textContent = '暂无素材：点击上方「批量导入素材」或把图片放进同目录 选手头像/ 后点「刷新文件夹」';
       grid.appendChild(empty);
       return;
     }
@@ -913,10 +913,11 @@
       const resp = await fetch('/api/player-avatars', {cache: 'no-store'});
       if(!resp.ok) throw new Error('HTTP ' + resp.status);
       const data = await resp.json();
+      const folderLabel = (data && typeof data.folder === 'string' && data.folder) ? data.folder : 'images/players';
       folderAvatars = Array.isArray(data?.items) ? data.items : [];
       renderAvatarLibrary();
       if(typeof renderPromoManualEditor==='function'&&!promoManualDirty)renderPromoManualEditor();
-      if(!quiet) msg(folderAvatars.length ? ('已扫描 images/players/：加载 ' + folderAvatars.length + ' 张选手头像素材。') : 'images/players/ 文件夹中暂无图片，可放入 PNG/JPG/WebP 或点「批量导入素材」。');
+      if(!quiet) msg(folderAvatars.length ? ('已扫描 ' + folderLabel + '/：加载 ' + folderAvatars.length + ' 张选手头像素材。') : (folderLabel + '/ 文件夹中暂无图片，可放入 PNG/JPG/WebP 或点「批量导入素材」。'));
     }catch(_){
       renderAvatarLibrary();
       if(!quiet) msg('未能连接本机素材接口（仅在启动脚本服务下可用），可直接点「批量导入素材」。');

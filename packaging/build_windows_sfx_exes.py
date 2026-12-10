@@ -30,34 +30,49 @@ ROLE_SPECS = [
 
 EXCLUDE_NAMES = {'.DS_Store', '__MACOSX', '.git', '.pytest_cache', '__pycache__', '.runtime-live'}
 
-README_TEMPLATE = """旧雨杯 S2 Windows 单文件 EXE 版使用说明
-======================================
+README_TEMPLATE = """旧雨杯 S2 Windows 四端单文件 EXE 版使用说明（S2 正式修复版）
+================================================================
 版本：{version}
 默认比赛频道：{channel}
 
-一、4 个独立可执行文件（按角色分别发送，直接双击运行，无需安装环境）
-1. 01-导播与组织者-旧雨杯.exe  -> 发给导播 / 组织者（含控制台、导播台、抽签、同机 OBS 与动态转场）
-2. 02-A方选手-旧雨杯.exe       -> 发给 A 方选手（锁定 P1 选角与 P1 投屏）
-3. 03-B方选手-旧雨杯.exe       -> 发给 B 方选手（锁定 P2 选角与 P2 投屏）
+一、4 个独立可执行文件（按角色分别发送，双击即用，无需安装环境，四端已自动绑定同一比赛频道）
+1. 01-导播与组织者-旧雨杯.exe  -> 发给导播 / 组织者（含 BP 控台、导播工作台、赛前双败候场、抽签、同机 OBS 与快速转场）
+2. 02-A方选手-旧雨杯.exe       -> 发给 A 方选手（锁定 P1 选角与 P1 投屏，双击即连，无需任何配置）
+3. 03-B方选手-旧雨杯.exe       -> 发给 B 方选手（锁定 P2 选角与 P2 投屏，双击即连，无需任何配置）
 4. 04-OBS单独电脑-旧雨杯.exe   -> 仅当 OBS 在单独电脑运行时使用（含纯净播出、抽签播出与动态转场）
 
-二、使用方法
-1. 先将本压缩包整体解压（文件夹内共 4 个 EXE 与本说明），再按角色分别发送。
-2. 启动新版前，先关闭旧版 EXE 弹出的黑色服务窗口。
-3. 直接双击对应角色的 .exe 即可自动启动本地服务并优先使用 Chrome / Edge 打开本端入口页。
-4. 首次运行会自动释放文件到 %LOCALAPPDATA%\\JiuyuCup\\<角色目录>\\v-<程序指纹>（四端完全隔离，同机演练互不干扰；几秒完成），之后再次双击直接秒开。
-5. 比赛期间请保持黑色命令行窗口不要关闭；关闭窗口即停止本地服务（浏览器已通过 Job Breakaway 与服务窗口隔离，不会误关你的 Chrome/Edge）。
-6. 如需临时更换比赛频道：在 .exe 同级目录新建「比赛频道.txt」（UTF-8 编码，写入新频道名）并重新双击启动；删掉同级目录的「比赛频道.txt」后再次启动会自动恢复内置默认比赛频道。
+二、选手头像素材使用方法（已直接支持 EXE 同目录文件夹）
+1. 将选手头像图片（PNG / JPG / WebP）直接放进与 EXE 同级的「选手头像」文件夹中（文件名即显示名，如 千狐.png、旧雨.png）。
+2. 启动「01-导播与组织者-旧雨杯.exe」进入导播工作台，系统会自动扫描「选手头像」文件夹（新增图片随时点「刷新文件夹」即可加载），点击「设A / 设B」自动压缩并同步到 BP 画面、实况画面与远端 OBS。
+3. 也可以不挪动文件，直接在导播工作台点击「批量导入素材」从桌面多选图片一键导入。
 
-三、本版核心内容
-1. 全 63 名共鸣者完整收录（新增 4.0 实机角色「安娜」「露希尔」+ 3.8「莉莉」）：
-   - 全角色 BP / VS 候场 / 比赛实况 / 赛果公布 / 选手选角均统一采用 768×768 高清头肩像（零海报混排）。
-   - 选手端与导播端均新增「4代C」快捷筛选按钮，同时支持属性与中英文名称搜索。
-   - 导播与 OBS 端已为 63 名角色全配官方立绘出场动效与官方台词字幕（其中 61 名含官方中文语音，4.0 安娜/露希尔待版本实装中文语音前静默展示立绘与字幕，不报错不卡顿）。
-2. 比赛实况全新广播级 UI：黑蓝深空配色，左右两栏同步显示双方 4 禁 + 9 选角色（决胜局仅选模式自动隐藏禁用栏），保留纯净游戏画面框与后续广告位空间（默认零占位广告框）。
-3. 完整赛制规则：
-   - 16强淘汰赛（BAN/PICK）：第 1 轮禁 A1→B2→A1、选 A1→B2→A2→B2→A1；第 2 轮禁 A1→B2→A1、选 A1→B2→A2→B2→A2→B1（每人合计 4 禁 9 选）。
-   - 决胜局模式：无禁用，双方 3-3-3 交替各选 9 名角色（允许重复选择）。
+三、使用方法
+1. 先将本压缩包整体解压（文件夹内含 4 个 EXE、「选手头像」文件夹与本说明），再按角色分别发送（切勿在压缩包内直接双击）。
+2. 启动新版前，请先关闭旧版 EXE 弹出的黑色服务窗口。
+3. 直接双击对应角色的 .exe 即可自动启动本机服务并优先使用 Chrome / Edge 打开本端入口页。
+4. 首次运行会自动释放文件到 %LOCALAPPDATA%\\JiuyuCup\\<角色目录>\\v-<程序指纹>（四端完全隔离，同机演练互不干扰；几秒完成），之后再次双击直接秒开。
+5. 比赛期间请保持黑色命令行窗口不要关闭（关闭即停止本机服务）；浏览器已与服务窗口隔离，关闭服务窗口不会误关你的 Chrome/Edge。
+6. 如需临时更换比赛频道：在 .exe 同级目录新建「比赛频道.txt」（UTF-8 编码，写入新频道名）并重新双击启动；删掉后自动恢复内置默认频道。
+
+四、本版 6 项核心升级
+1. 倒计时全面优化：禁角与选角超时均自动随机禁/选；新增公网延迟防抖校准 + 回合内单调不回跳锁，彻底修复选完角色跳回 62s 问题；BP 主导播后台保活不休眠。
+2. 选手头像素材库：支持 EXE 同级「选手头像/」文件夹自动扫描与「批量导入素材」，一键设 A/B 并同步全场景与远端 OBS。
+3. 赛制精简与改正：仅保留「常规 BP（4禁9选）」与「决胜局（无禁9选·左先允许镜像）」两种模式：
+   - 常规 BP（4禁9选，共 26 步）：
+     第 1 轮禁 A1→B1→A1→B1，选 B1→A2→B2→A2→B1；
+     第 2 轮禁 B1→A1→B1→A1，选 A1→B2→A2→B2→A2→B1。
+   - 决胜局：无禁用，左方先选，3-3-3 交替各选 9 人（允许重复选角）。
+4. 独立 16 强抽签应用：已同步内置于导播端与 OBS 端，并额外提供单独的「旧雨杯S2-独立抽签应用.exe」（零联网也能与 OBS 浏览器源实时同步，支持拖拽/点选互换/上下顺延，无程序回避锁）。
+5. 导播工作台优化：清爽双栏 + 手动晋级名单可视化编辑 + 0.85s/1.0s 快节奏品牌转场 +「0 · 赛前候场」16 强双败淘汰赛对阵大屏。
+6. 直播视觉布局调整：选手大比分与头像居中上置（BP 页 + 实况页），本期解说居中下置；底部仅保留螃蟹账号赞助。
+"""
+
+AVATARS_PLACEHOLDER_TEXT = """把选手头像图片（PNG / JPG / WebP）直接放进本文件夹即可。
+
+使用方式：
+1. 图片文件名会直接作为头像库里的选手名（例如：千狐.png、旧雨.jpg）。
+2. 双击上一级目录的「01-导播与组织者-旧雨杯.exe」，进入「导播工作台」。
+3. 在左侧「选手头像素材库」中会自动显示这里的所有图片（运行期间新增图片点「刷新文件夹」即可），点击「设A / 设B」一键同步到所有直播画面与远端 OBS。
 """
 
 
@@ -110,8 +125,23 @@ def compile_go_stub(launcher_src: Path, out_path: Path, app_title: str, role_key
     return stub
 
 
-def build_all(roles_root: Path, exe_root: Path, final_zip: Path):
+def patch_stub_icon(stub_path: Path, ico_path: Path, resedit_path: Path, product_name: str, file_desc: str):
+    node_bin = shutil.which('node')
+    patch_js = REPO / 'packaging' / 'electron' / 'patch_exe_meta.js'
+    if not node_bin or not patch_js.is_file() or not ico_path.is_file():
+        return False
+    env = {**os.environ, 'RESEDIT_PATH': str(resedit_path)}
+    subprocess.run(
+        [node_bin, str(patch_js), str(stub_path), str(ico_path), product_name, file_desc],
+        env=env,
+        check=True,
+    )
+    return True
+
+
+def build_all(roles_root: Path, exe_root: Path, final_zip: Path, resedit_path: Path = None):
     launcher_src = REPO / 'packaging' / 'jiuyu-launcher'
+    ico_path = REPO / 'packaging' / 'electron' / 'assets' / 'icon.ico'
     exe_root.mkdir(parents=True, exist_ok=True)
     default_channel = (roles_root / ROLE_SPECS[0][0] / '比赛频道.txt').read_text(encoding='utf-8-sig').strip()
 
@@ -143,9 +173,13 @@ def build_all(roles_root: Path, exe_root: Path, final_zip: Path):
                 encoding='utf-8',
             )
 
-            # 4. Cross-compile per-role Go SFX PE stub
+            # 4. Cross-compile per-role Go SFX PE stub (+ optional icon & VersionInfo patch BEFORE appending ZIP)
             stub_file = td_path / f'stub_{cache_role}.exe'
             stub = compile_go_stub(launcher_src, stub_file, win_title, cache_role, VERSION)
+            if resedit_path is not None and resedit_path.exists():
+                patch_stub_icon(stub_file, ico_path, resedit_path, win_title, f'{win_title}（旧雨杯 S2 赛事正式版）')
+                stub = stub_file.read_bytes()
+                assert stub[:2] == b'MZ', f'Invalid PE stub after icon patch for {cache_role}'
 
             # 5. Assemble SFX EXE atomically
             exe_path = exe_root / exe_name
@@ -177,10 +211,14 @@ def build_all(roles_root: Path, exe_root: Path, final_zip: Path):
             }
             print(f'[OK] {exe_name}: build={binfo["id"]}, files={len(files_map)}, stub={len(stub)}B ({_sha256_bytes(stub)[:12]}), total={exe_path.stat().st_size:,}B')
 
-    # 6. Write updated Windows EXE README (CRLF + UTF-8 BOM for Windows Notepad)
+    # 6. Write updated Windows EXE README & top-level 选手头像 folder (CRLF + UTF-8 BOM for Windows Notepad)
     readme_path = exe_root / '使用说明-Windows-EXE版.txt'
     readme_text = README_TEMPLATE.format(version=VERSION, channel=default_channel)
     readme_path.write_bytes(readme_text.replace('\n', '\r\n').encode('utf-8-sig'))
+    avatars_dir = exe_root / '选手头像'
+    avatars_dir.mkdir(parents=True, exist_ok=True)
+    avatars_tip = avatars_dir / '把选手头像图片放这里.txt'
+    avatars_tip.write_bytes(AVATARS_PLACEHOLDER_TEXT.replace('\n', '\r\n').encode('utf-8-sig'))
 
     # 7. Build standard Windows-compatible outer ZIP with root folder wrapper
     root_folder = _nfc(final_zip.stem)
@@ -205,6 +243,20 @@ def build_all(roles_root: Path, exe_root: Path, final_zip: Path):
                 # EXEs already contain DEFLATE-compressed payloads; store them uncompressed for fast Windows extraction.
                 zi.compress_type = zipfile.ZIP_STORED if fname.endswith('.exe') else zipfile.ZIP_DEFLATED
                 zf.writestr(zi, src.read_bytes())
+
+            av_dir_info = zipfile.ZipInfo(_nfc(f'{root_folder}/选手头像/'), date_time=_dos_time(avatars_dir))
+            av_dir_info.create_system = 0
+            av_dir_info.external_attr = 0x10
+            av_dir_info.compress_type = zipfile.ZIP_STORED
+            av_dir_info.flag_bits |= 0x800
+            zf.writestr(av_dir_info, b'')
+
+            av_tip_info = zipfile.ZipInfo(_nfc(f'{root_folder}/选手头像/把选手头像图片放这里.txt'), date_time=_dos_time(avatars_tip))
+            av_tip_info.create_system = 0
+            av_tip_info.external_attr = 0x20
+            av_tip_info.compress_type = zipfile.ZIP_DEFLATED
+            av_tip_info.flag_bits |= 0x800
+            zf.writestr(av_tip_info, avatars_tip.read_bytes())
         os.chmod(tmp_zip, 0o644)
         os.replace(tmp_zip, final_zip)
     finally:
@@ -219,5 +271,6 @@ if __name__ == '__main__':
     parser.add_argument('--roles-root', type=Path, default=Path('/Users/macbook/Desktop/旧雨杯S2-最新正式版/01-项目程序-通用格式四端'))
     parser.add_argument('--exe-root', type=Path, default=Path('/Users/macbook/Desktop/旧雨杯S2-最新正式版/03-Windows四端单文件EXE'))
     parser.add_argument('--output-zip', type=Path, default=Path('/Users/macbook/Desktop/旧雨杯S2-Windows四端EXE-正式版.zip'))
+    parser.add_argument('--resedit-path', type=Path, default=None, help='可选：resedit 模块目录，用于写入自定义图标与版本信息')
     args = parser.parse_args()
-    build_all(args.roles_root, args.exe_root, args.output_zip)
+    build_all(args.roles_root, args.exe_root, args.output_zip, resedit_path=args.resedit_path)

@@ -35,7 +35,9 @@ RUNTIME_ID = hashlib.sha256(os.path.normcase(os.path.abspath(sys.executable)).en
 LOCK = threading.Lock()
 RECORDS = {}
 CACHE = {}
+DRAW_STATE = {'seq': 0, 'state': None, 'event': None, 'eventSeq': 0}
 SECRET = secrets.token_hex(24)
+MAX_DRAW_BODY_BYTES = 128 * 1024
 MAX_MANIFEST_BYTES = 2 * 1024 * 1024
 MEDIA_CHUNK_BYTES = 64 * 1024
 MEDIA_IDLE_LIFETIME = 7200
@@ -588,6 +590,39 @@ class Handler(SimpleHTTPRequestHandler):
             self.json_response(200,{'ok':True,'stopping':True})
             threading.Thread(target=self.server.shutdown,daemon=True).start()
             return
+        if self.path == '/api/draw-state':
+            try:
+                length = int(self.headers.get('Content-Length', '0'))
+                if not 0 < length <= MAX_DRAW_BODY_BYTES:
+                    raise ValueError('抽签同步数据大小无效')
+                if 'application/json' not in self.headers.get('Content-Type', ''):
+                    raise ValueError('请使用 JSON 请求')
+                timer = threading.Timer(REQUEST_BODY_TIMEOUT, self._interrupt_request)
+                timer.daemon = True; timer.start()
+                try:
+                    body = self.rfile.read(length)
+                finally:
+                    timer.cancel()
+                if len(body) != length:
+                    self.close_connection = True
+                    return
+                payload = json.loads(body)
+                if not isinstance(payload, dict):
+                    raise ValueError('抽签数据格式无效')
+                with LOCK:
+                    if isinstance(payload.get('state'), dict):
+                        DRAW_STATE['state'] = payload['state']
+                        DRAW_STATE['seq'] += 1
+                    if isinstance(payload.get('event'), dict):
+                        DRAW_STATE['event'] = payload['event']
+                        DRAW_STATE['eventSeq'] += 1
+                    res = {'ok': True, 'seq': DRAW_STATE['seq'], 'eventSeq': DRAW_STATE['eventSeq']}
+                self.json_response(200, res)
+            except (TimeoutError, socket.timeout, BrokenPipeError, ConnectionResetError):
+                self.close_connection = True
+            except (ValueError, TypeError, json.JSONDecodeError) as exc:
+                self.json_response(400, {'error': str(exc)})
+            return
         if self.path not in ('/api/resolve','/api/media'):self.json_response(404,{'error':'接口不存在'});return
         try:
             length=int(self.headers.get('Content-Length','0'))
@@ -623,30 +658,79 @@ class Handler(SimpleHTTPRequestHandler):
         if not self.local_request():self.send_error(403);return
         req_path = urlsplit(self.path).path
         if req_path=='/api/health':self.json_response(200,{'service':'jiuyu-live','project_id':PROJECT_ID,'server_version':SERVER_VERSION,'runtime_id':RUNTIME_ID,'supports':['bilibili','hls','mp4','webm']});return
+        if req_path=='/api/draw-state':
+            with LOCK:
+                snap = {'seq': DRAW_STATE['seq'], 'state': DRAW_STATE['state'], 'event': DRAW_STATE['event'], 'eventSeq': DRAW_STATE['eventSeq']}
+            self.json_response(200, snap)
+            return
         if req_path=='/api/player-avatars':
             root_dir = Path(self.directory).resolve()
+            ext_raw = os.environ.get('JIUYU_EXTERNAL_AVATARS_DIR', '').strip()
+            ext_dir = Path(ext_raw).resolve() if ext_raw else None
             players_dir = (root_dir / 'images' / 'players').resolve()
             items = []
-            try:
-                if players_dir.is_dir() and players_dir.is_relative_to(root_dir):
-                    for entry in sorted(players_dir.iterdir(), key=lambda p: p.name.lower()):
+            seen = set()
+            has_ext = False
+            def _scan_dir(target_dir, url_prefix, boundary=None):
+                try:
+                    if not target_dir or not target_dir.is_dir():
+                        return
+                    if boundary is not None and not target_dir.is_relative_to(boundary):
+                        return
+                    for entry in sorted(target_dir.iterdir(), key=lambda p: p.name.lower()):
                         if entry.name.startswith('.'):
                             continue
                         if entry.suffix.lower() not in ('.png', '.jpg', '.jpeg', '.webp'):
                             continue
+                        key = entry.name.lower()
+                        if key in seen:
+                            continue
                         resolved = entry.resolve()
-                        if not resolved.is_file() or not resolved.is_relative_to(players_dir):
+                        if not resolved.is_file() or not resolved.is_relative_to(target_dir):
                             continue
                         if resolved.stat().st_size > 12 * 1024 * 1024:
                             continue
+                        seen.add(key)
                         items.append({
                             'name': entry.stem,
                             'file': entry.name,
-                            'url': './images/players/' + quote(entry.name),
+                            'url': url_prefix + quote(entry.name),
                         })
+                except OSError:
+                    pass
+            if ext_dir is not None and ext_dir.is_dir():
+                has_ext = True
+                _scan_dir(ext_dir, '/api/external-avatar/')
+            _scan_dir(players_dir, './images/players/', boundary=root_dir)
+            self.json_response(200, {'folder': '选手头像' if has_ext else 'images/players', 'items': items})
+            return
+        if req_path.startswith('/api/external-avatar/'):
+            ext_raw = os.environ.get('JIUYU_EXTERNAL_AVATARS_DIR', '').strip()
+            if not ext_raw:
+                self.send_error(404)
+                return
+            ext_dir = Path(ext_raw).resolve()
+            raw_name = unquote(req_path[len('/api/external-avatar/'):])
+            if not raw_name or '/' in raw_name or '\\' in raw_name or raw_name.startswith('.') or '..' in raw_name:
+                self.send_error(403)
+                return
+            candidate = (ext_dir / raw_name).resolve()
+            if candidate.suffix.lower() not in ('.png', '.jpg', '.jpeg', '.webp') or not candidate.is_relative_to(ext_dir) or not candidate.is_file():
+                self.send_error(404)
+                return
+            try:
+                data = candidate.read_bytes()
+                if len(data) > 12 * 1024 * 1024:
+                    self.send_error(413)
+                    return
+                ctype = mimetypes.guess_type(candidate.name)[0] or 'application/octet-stream'
+                self.send_response(200)
+                self.send_header('Content-Type', ctype)
+                self.send_header('Content-Length', str(len(data)))
+                self.end_headers()
+                self.wfile.write(data)
             except OSError:
-                items = []
-            self.json_response(200, {'folder': 'images/players', 'items': items})
+                self.send_error(404)
             return
         match=re.fullmatch(r'/api/video/([a-f0-9]{40})\.(?:m3u8|bin)',req_path)
         if not match:

@@ -284,6 +284,7 @@
       </select>
       <label class="btn" style="gap:6px;font-weight:700;"><input id="sfx-toggle" type="checkbox" checked> 抽签音效</label>
       <button type="button" class="btn" id="btn-copy-result">📋 复制对阵结果</button>
+      <button type="button" class="btn" id="btn-copy-obs-url" hidden>🔗 复制 OBS 抽签地址</button>
       <a class="btn btn-gold" id="btn-open-obs" href="draw_obs.html" target="jiuyu-draw-obs">📺 打开 OBS 播出页 ↗</a>
       <span class="sync-pill" id="sync-status">● 本机实时同步</span>
     </div>
@@ -469,9 +470,23 @@
     return state.slots.findIndex(s => !s);
   }
 
+  const hasLocalHttpSync = /^https?:$/i.test(location.protocol);
+  function pushLocalHttpSync(payload) {
+    if (!hasLocalHttpSync || typeof fetch !== 'function') return;
+    try {
+      fetch('/api/draw-state', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+        keepalive: true,
+      }).catch(() => {});
+    } catch (_) {}
+  }
+
   function publishEvent(ev) {
     try { bus?.postMessage({ type: 'jiuyu-draw16-event', event: ev }); } catch (_) {}
     try { remoteSync?.publishEvent?.(ev); } catch (_) {}
+    pushLocalHttpSync({ event: ev });
   }
 
   function saveAndSync(extraEvent = null) {
@@ -479,7 +494,11 @@
     try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch (_) {}
     try { bus?.postMessage({ type: 'jiuyu-draw16-state', state }); } catch (_) {}
     try { remoteSync?.publishState?.(state); } catch (_) {}
-    if (extraEvent) publishEvent(extraEvent);
+    pushLocalHttpSync(extraEvent ? { state, event: extraEvent } : { state });
+    if (extraEvent) {
+      try { bus?.postMessage({ type: 'jiuyu-draw16-event', event: extraEvent }); } catch (_) {}
+      try { remoteSync?.publishEvent?.(extraEvent); } catch (_) {}
+    }
     renderAll();
   }
 
@@ -931,10 +950,23 @@
     }
   };
 
-  // 打开 OBS 播出页链接透传频道参数
+  // 打开 OBS 播出页链接透传频道参数 + 复制 OBS 浏览器源地址
   try {
     const obsLink = document.getElementById('btn-open-obs');
     if (obsLink && window.SyncConfig?.url) obsLink.href = window.SyncConfig.url('draw_obs.html');
+    const copyObsBtn = document.getElementById('btn-copy-obs-url');
+    if (copyObsBtn && hasLocalHttpSync && obsLink) {
+      copyObsBtn.hidden = false;
+      copyObsBtn.onclick = async () => {
+        const obsUrl = new URL(obsLink.getAttribute('href') || 'draw_obs.html', location.href).href;
+        try {
+          await navigator.clipboard.writeText(obsUrl);
+          showToast('已复制 OBS 抽签地址（1920×1080 浏览器源直接粘贴）');
+        } catch (_) {
+          prompt('请复制以下 OBS 浏览器源地址（宽 1920 高 1080）：', obsUrl);
+        }
+      };
+    }
   } catch (_) {}
 
   // 可选：接入加密 MQTT 远程同步（在 01/04 角色包内自动启用，单独离线打开时自动静默跳过）
@@ -970,6 +1002,7 @@
       if (bus) bus.postMessage({ type: 'jiuyu-draw16-state', state });
     }
   } catch (_) {}
+  pushLocalHttpSync({ state });
 })();
 </script>
 </body>

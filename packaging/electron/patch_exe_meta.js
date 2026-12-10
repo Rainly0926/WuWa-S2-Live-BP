@@ -50,8 +50,8 @@ async function patchWindowsExe({ exePath, icoPath, productName, fileDescription,
   }
 
   const verList = ResEdit.Resource.VersionInfo.fromEntries(res.entries);
-  if (verList.length) {
-    const vi = verList[0];
+  const vi = verList.length ? verList[0] : (typeof ResEdit.Resource.VersionInfo.createEmpty === 'function' ? ResEdit.Resource.VersionInfo.createEmpty() : null);
+  if (vi) {
     const [maj, min, pat, bld] = String(version || '2.0.0.0').split('.').map(n => Number.parseInt(n, 10) || 0);
     vi.setFileVersion(maj, min, pat, bld, 1033);
     vi.setProductVersion(maj, min, pat, bld, 1033);
@@ -75,16 +75,16 @@ async function patchWindowsExe({ exePath, icoPath, productName, fileDescription,
 }
 
 if (require.main === module) {
-  const [, , exePath, icoPath] = process.argv;
+  const [, , exePath, icoPath, productNameArg, fileDescArg] = process.argv;
   if (!exePath) {
-    console.error('Usage: node patch_exe_meta.js <exePath> [icoPath]');
+    console.error('Usage: node patch_exe_meta.js <exePath> [icoPath] [productName] [fileDescription]');
     process.exit(1);
   }
   patchWindowsExe({
     exePath,
     icoPath,
-    productName: '旧雨杯 S2 赛事客户端',
-    fileDescription: '旧雨杯 S2 · 鸣潮竞速赛独立桌面客户端',
+    productName: productNameArg || '旧雨杯 S2 赛事客户端',
+    fileDescription: fileDescArg || '旧雨杯 S2 · 鸣潮竞速赛独立桌面客户端',
     companyName: '旧雨杯 · 蓝桉互娱',
     version: '2.0.0.0',
   }).then(result => {

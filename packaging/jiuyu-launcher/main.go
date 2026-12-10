@@ -30,6 +30,7 @@ const (
 	extractedMarkerFile  = ".extracted-ok"
 	externalChannelMark  = ".external-channel-applied"
 	channelFileName      = "比赛频道.txt"
+	avatarsDirName       = "选手头像"
 	appSubdirName        = "程序文件"
 	launcherScriptName   = "启动本端.py"
 	liveServerScriptName = "live_server.py"
@@ -355,6 +356,14 @@ func syncExternalChannel(exeDir, extractDir string, zr *zip.Reader) error {
 	return nil
 }
 
+func prepareExternalAvatarsDir(exeDir, role string) string {
+	avatarsDir := filepath.Join(exeDir, avatarsDirName)
+	if role == "director" || role == "obs" {
+		_ = os.MkdirAll(avatarsDir, 0o755)
+	}
+	return avatarsDir
+}
+
 func resolvePythonBinary(extractDir, override string) (string, error) {
 	if override != "" {
 		if info, err := os.Stat(override); err != nil || info.IsDir() {
@@ -401,9 +410,11 @@ func runLauncherWithArchive(exePath string, opts cliOptions) error {
 		cleanupOldVersions(filepath.Dir(extractDir), filepath.Base(extractDir))
 	}
 
-	if err := syncExternalChannel(filepath.Dir(exePath), extractDir, zr); err != nil {
+	exeDir := filepath.Dir(exePath)
+	if err := syncExternalChannel(exeDir, extractDir, zr); err != nil {
 		fmt.Fprintf(os.Stderr, "警告：%v\n", err)
 	}
+	avatarsDir := prepareExternalAvatarsDir(exeDir, roleKey)
 
 	if opts.extractOnly {
 		fmt.Println(extractDir)
@@ -428,7 +439,7 @@ func runLauncherWithArchive(exePath string, opts cliOptions) error {
 	cmd.Stdin = os.Stdin
 	cmd.Stdout = os.Stdout
 	cmd.Stderr = os.Stderr
-	cmd.Env = append(os.Environ(), "PYTHONUTF8=1")
+	cmd.Env = append(os.Environ(), "PYTHONUTF8=1", "JIUYU_EXTERNAL_AVATARS_DIR="+avatarsDir)
 
 	if err := cmd.Start(); err != nil {
 		return fmt.Errorf("启动服务失败: %w", err)

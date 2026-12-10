@@ -150,3 +150,21 @@ func TestSafeJoinBlocksTraversal(t *testing.T) {
 		t.Fatalf("expected valid path, got %q err=%v", ok, err)
 	}
 }
+
+func TestPrepareExternalAvatarsDir(t *testing.T) {
+	dir := t.TempDir()
+	got := prepareExternalAvatarsDir(dir, "director")
+	expected := filepath.Join(dir, avatarsDirName)
+	if got != expected {
+		t.Fatalf("expected %q, got %q", expected, got)
+	}
+	info, err := os.Stat(got)
+	if err != nil || !info.IsDir() {
+		t.Fatalf("expected director role to create external 选手头像 dir, err=%v", err)
+	}
+	playerDir := t.TempDir()
+	gotPlayer := prepareExternalAvatarsDir(playerDir, "player-a")
+	if _, err := os.Stat(gotPlayer); !os.IsNotExist(err) {
+		t.Fatalf("player role should not auto-create 选手头像 dir")
+	}
+}

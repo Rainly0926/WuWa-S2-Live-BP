@@ -1198,15 +1198,19 @@ function resetHolo(){
   if(saveState(false,{...S,holoScore:0,holoCurrentEnemy:0}))renderAll();
 }
 
+let lastControlTimerKey = '', lastControlTimerRem = null;
 function renderCountdown(){
   const node = document.getElementById('bp-timer-readout');
   if(!node) return;
   const isDone = S.done || S.step >= SEQ.length;
-  if(isDone){ node.textContent = '结束'; node.style.color = 'var(--gold-hex)'; return; }
-  if(!S.timerStart){ node.textContent = '—'; node.style.color = 'var(--text-muted)'; return; }
-  if(!(S.timerDuration > 0)){ node.textContent = '∞'; node.style.color = 'var(--blue-team)'; return; }
+  if(isDone){ lastControlTimerKey = ''; lastControlTimerRem = null; node.textContent = '结束'; node.style.color = 'var(--gold-hex)'; return; }
+  if(!S.timerStart){ lastControlTimerKey = ''; lastControlTimerRem = null; node.textContent = '—'; node.style.color = 'var(--text-muted)'; return; }
+  if(!(S.timerDuration > 0)){ lastControlTimerKey = ''; lastControlTimerRem = null; node.textContent = '∞'; node.style.color = 'var(--blue-team)'; return; }
   const elapsed = Math.max(0, (Date.now() - S.timerStart) / 1000);
-  const rem = Math.max(0, Math.min(S.timerDuration, Math.ceil(S.timerDuration - elapsed)));
+  let rem = Math.max(0, Math.min(S.timerDuration, Math.ceil(S.timerDuration - elapsed)));
+  const turnKey = `${S.step}:${S.timerStart}:${S.timerDuration}`;
+  if(turnKey === lastControlTimerKey && lastControlTimerRem !== null) rem = Math.min(lastControlTimerRem, rem);
+  lastControlTimerKey = turnKey; lastControlTimerRem = rem;
   node.textContent = rem + 's';
   node.style.color = rem <= 10 ? '#ff3366' : 'var(--blue-team)';
 }

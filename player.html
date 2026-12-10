@@ -427,14 +427,22 @@ function publishPendingState(done = () => {}){
         return saved&&saved.owner===owner&&Number.isFinite(saved.offset)?saved.offset:0;
       }catch(_){return 0;}
     }
+    let bpClockOwner=null,bpClockRaw=null;
     function updateClockOffset(next,meta){
       const owner=next?._authority?.owner;
-      if(!owner||!Number.isFinite(next?._sentAt)){bpClockOffset=0;return;}
+      if(!owner||!Number.isFinite(next?._sentAt)){bpClockOwner=null;bpClockRaw=null;bpClockOffset=0;return;}
       if(meta?.live){
-        const diff=next._sentAt-Date.now();
+        const sample=next._sentAt-Date.now();
+        if(owner!==bpClockOwner||bpClockRaw===null||sample>bpClockRaw||(bpClockRaw-sample)>10000){
+          bpClockOwner=owner;
+          bpClockRaw=sample;
+        }
+        const diff=bpClockRaw;
         bpClockOffset=Math.abs(diff)>150?diff:0;
         try{if(typeof sessionStorage!=='undefined')sessionStorage.setItem(clockCacheKey,JSON.stringify({owner,offset:bpClockOffset}));}catch(_){}
       }else{
+        bpClockOwner=owner;
+        bpClockRaw=null;
         bpClockOffset=readCachedClockOffset(owner);
       }
     }
@@ -752,6 +760,7 @@ function renderRosters(){
   if(el2p && el2p._bpMarkup !== v2p){ el2p.innerHTML = v2p; el2p._bpMarkup = v2p; }
 }
 
+let lastPlayerTimerKey='',lastPlayerTimerRem=null;
 function renderTimer(){
   if(!myPlayer)return;
   const seq = seqFor(S.mode);
@@ -762,10 +771,16 @@ function renderTimer(){
 
   if(S.timerStart && S.timerDuration > 0 && !isDone){
     const elapsed = Math.max(0, (bpNow() - S.timerStart) / 1000);
-    const rem = Math.max(0, Math.min(S.timerDuration, Math.ceil(S.timerDuration - elapsed)));
+    let rem = Math.max(0, Math.min(S.timerDuration, Math.ceil(S.timerDuration - elapsed)));
+    const turnKey = `${S.step}:${S.timerStart}:${S.timerDuration}`;
+    if(turnKey === lastPlayerTimerKey && lastPlayerTimerRem !== null) rem = Math.min(lastPlayerTimerRem, rem);
+    lastPlayerTimerKey = turnKey;
+    lastPlayerTimerRem = rem;
     timerNode.textContent = rem + 's';
     timerNode.style.color = rem <= 10 ? '#ff3366' : 'var(--blue-team)';
   } else {
+    lastPlayerTimerKey = '';
+    lastPlayerTimerRem = null;
     timerNode.textContent = '∞';
   }
 

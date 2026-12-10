@@ -232,3 +232,101 @@ test('S2-Rule7: 转场改快（内置 0.85s / 独立 1.0s）且极简展示旧�
   assert.ok(tHtml.includes('brand-lockup') && tHtml.includes('guild-lananhuyu-white.png'));
   assert.ok(!tHtml.includes('WUTHERING WAVES TOURNAMENT'));
 });
+
+test('S2-Rule1c: 回合内公网延迟抖动（1.8s 迟到预览包）不污染时钟偏移且倒计时单调不回跳', () => {
+  // 1) player.html: fast turn start at 40s left, then delayed preview packet (1.8s lag spike) must not rewind timer to 42s
+  const pHtml = read('player.html');
+  const pCode = [...pHtml.matchAll(/<script(?:\s[^>]*)?>([\s\S]*?)<\/script>/g)].map(m => m[1]).find(s => s.includes('const SEQ_BAN_PICK'));
+  const data = new Map();
+  const els = new Map();
+  const el = id => {
+    if (!els.has(id)) els.set(id, { value: '', textContent: '', innerHTML: '', style: {}, hidden: true, disabled: false, classList: { add(){}, remove(){}, toggle(){} }, dataset: {}, getAttribute(){ return ''; } });
+    return els.get(id);
+  };
+  let handlers = {};
+  const client = {
+    connected: true,
+    on(n, f) { handlers[n] = f; return this; },
+    subscribe(t, o, cb) { if (typeof o === 'function') cb = o; cb?.(null); },
+    publish(t, raw, o, cb) {
+      const parsed = JSON.parse(String(raw));
+      if (parsed._bpSyncProbe) setTimeout(() => handlers.message?.(t, Buffer.from(raw), { retain: false }), 0);
+      cb?.(null);
+    },
+    end() { this.connected = false; },
+  };
+  const ch = 's2_timer_jitter_test';
+  const ctx = {
+    window: { SYNC_CHANNEL: ch, BP_STATE_KEY: 's2_jitter_key', SYNC_AUTH: { role: 'a' }, ALL_CHARACTERS: [{ name: '安娜' }, { name: '今汐' }], getCharInfo: name => ({ name, img: 'images/test.jpg' }), JiuyuBPRules: rules, BpAuthority, getBPPortrait: () => 'images/test.jpg', addEventListener(){} },
+    document: { getElementById: el, querySelectorAll: () => [], addEventListener(){} },
+    localStorage: { getItem: k => data.get(k) || null, setItem: (k, v) => data.set(k, String(v)), removeItem: k => data.delete(k) },
+    sessionStorage: { getItem: () => null, setItem(){} },
+    mqtt: { connect: () => client },
+    setTimeout(fn) { fn(); }, clearTimeout(){}, setInterval(){}, clearInterval(){},
+    Date, JSON, Math, Number, Array, Buffer, console,
+  };
+  vm.createContext(ctx);
+  vm.runInContext(pCode, ctx);
+  handlers.connect();
+  ctx.choosePlayer(1);
+
+  const t0 = Date.now();
+  const turnStart = t0 - 20000; // 40s left
+  const fastState = {
+    step: 4, done: false, mode: 'ban_pick', p1bans: [], p2bans: [], p1picks: [], p2picks: [],
+    timerStart: turnStart, timerDuration: 60, _sentAt: t0 - 40,
+    _authority: { owner: 'dir_stable', term: 1 }, _revision: 2, _bpVersion: 1, epoch: 2,
+  };
+  handlers.message(ch, Buffer.from(JSON.stringify(fastState)), { retain: false });
+  ctx.renderTimer();
+  const beforeNum = parseInt(el('ph-timer-num').textContent, 10);
+  assert.ok(beforeNum === 40 || beforeNum === 39, `expected ~40s before lag spike, got ${beforeNum}`);
+
+  // Simulate a 1800ms MQTT lag spike on a mid-turn preview message from the same director
+  const laggedPreview = {
+    ...fastState,
+    _revision: 3, epoch: 3,
+    _sentAt: Date.now() - 1800,
+    preview: { step: 4, player: 2, phase: 'pick', char: { name: '安娜' }, at: Date.now() - 1800 },
+  };
+  handlers.message(ch, Buffer.from(JSON.stringify(laggedPreview)), { retain: false });
+  ctx.renderTimer();
+  const afterNum = parseInt(el('ph-timer-num').textContent, 10);
+  assert.ok(afterNum <= beforeNum, `lagged mid-turn preview must never rewind timer (${beforeNum}s -> ${afterNum}s)`);
+  assert.equal(vm.runInContext('bpClockOffset', ctx), 0, 'single 1.8s lag spike must not poison calibrated bpClockOffset');
+
+  // Next turn resets cleanly to 60s (never 61s/62s)
+  const nextTurn = {
+    ...laggedPreview,
+    step: 5, _revision: 4, _bpVersion: 2, epoch: 4,
+    p2picks: [{ name: '安娜' }],
+    timerStart: Date.now(), _sentAt: Date.now(),
+  };
+  delete nextTurn.preview;
+  handlers.message(ch, Buffer.from(JSON.stringify(nextTurn)), { retain: false });
+  ctx.renderTimer();
+  assert.equal(el('ph-timer-num').textContent, '60s', 'next turn must cleanly start at 60s');
+
+  // 2) obs.html: same lag-spike resistance in MQTT clock skew estimator
+  const obsHtml = read('obs.html');
+  const mqttScript = obsHtml.match(/\/\/ 远程 MQTT 同步与权威裁决保护[\s\S]*?\}\)\(\);/)[0];
+  const obsData = new Map(), obsPublished = [], obsHandlers = {};
+  const obsWin = { SYNC_CHANNEL: ch, BP_STATE_KEY: 'obs_jitter_test', dispatchEvent(){} };
+  const obsCtx = {
+    window: obsWin, parent: { postMessage(){} }, location: { origin: 'http://localhost' },
+    localStorage: { getItem: k => obsData.get(k) || null, setItem: (k, v) => obsData.set(k, String(v)), removeItem: k => obsData.delete(k) },
+    document: { getElementById: () => null, createElement: () => ({ id: '', style: {}, dataset: {}, setAttribute(){} }), body: { appendChild(){} }, addEventListener(){} },
+    mqtt: { connect: () => ({ connected: true, on(n, f){ obsHandlers[n] = f; }, subscribe(){}, publish(t, r, o){ obsPublished.push({ t, r, o }); } }) },
+    StorageEvent: class { constructor(t, o){ Object.assign(this, o); } },
+    console: { log(){}, warn(){} }, JSON, Number, Array, Date, Math,
+  };
+  vm.createContext(obsCtx);
+  vm.runInContext(mqttScript, obsCtx);
+  obsHandlers.connect();
+  const probe = obsPublished.find(x => { try { return JSON.parse(x.r)._bpSyncProbe; } catch (_) { return false; } });
+  obsHandlers.message(ch, Buffer.from(probe.r), { retain: false });
+  obsHandlers.message(ch, Buffer.from(JSON.stringify(fastState)), { retain: false });
+  assert.equal(obsWin._bpObsClockOffset, 0);
+  obsHandlers.message(ch, Buffer.from(JSON.stringify(laggedPreview)), { retain: false });
+  assert.equal(obsWin._bpObsClockOffset, 0, 'OBS clock offset must ignore single 1.8s MQTT lag spike');
+});

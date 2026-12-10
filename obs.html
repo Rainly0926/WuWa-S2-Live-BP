@@ -970,15 +970,23 @@ html, body {
         return saved && saved.owner === owner && Number.isFinite(saved.offset) ? saved.offset : 0;
       }catch(_){ return 0; }
     }
+    let obsClockOwner = null, obsClockRaw = null;
     function updateObsClockSkew(incoming, isLive){
       const owner = incoming?._authority?.owner;
-      if(!owner || !Number.isFinite(incoming?._sentAt)){ window._bpObsClockOffset = 0; return; }
+      if(!owner || !Number.isFinite(incoming?._sentAt)){ obsClockOwner = null; obsClockRaw = null; window._bpObsClockOffset = 0; return; }
       if(isLive){
-        const diff = incoming._sentAt - Date.now();
+        const sample = incoming._sentAt - Date.now();
+        if(owner !== obsClockOwner || obsClockRaw === null || sample > obsClockRaw || (obsClockRaw - sample) > 10000){
+          obsClockOwner = owner;
+          obsClockRaw = sample;
+        }
+        const diff = obsClockRaw;
         const offset = Math.abs(diff) > 150 ? diff : 0;
         window._bpObsClockOffset = offset;
         try{ if(typeof sessionStorage !== 'undefined') sessionStorage.setItem(clockCacheKey, JSON.stringify({ owner, offset })); }catch(_){}
       }else{
+        obsClockOwner = owner;
+        obsClockRaw = null;
         window._bpObsClockOffset = readClockSkew(owner);
       }
     }
@@ -2080,6 +2088,7 @@ function checkSpotlight(S){
 // ══════════════════════════════════════════════════════════════
 let _bpTimerRaf = null;
 let _bpTS = null, _bpTD = 0, _bpPlayer = 1, _bpPhase = 'pick', _bpDone = false, _bpStep = 0;
+let _bpLastTurnKey = '', _bpLastRem = null, _bpLastFrac = null;
 
 function _bpNow(){
   return Date.now() + (window._bpObsClockOffset || 0);
@@ -2099,6 +2108,7 @@ function _bpTimerRender(){
   if(!widget || !arc || !num) return;
 
   if(!_bpTS){
+    _bpLastTurnKey = ''; _bpLastRem = null; _bpLastFrac = null;
     widget.classList.remove('visible');
     return;
   }
@@ -2109,21 +2119,29 @@ function _bpTimerRender(){
   lbl.textContent = `P${_bpPlayer} · ${_bpPhase === 'ban' ? 'BAN' : 'PICK'}`;
 
   if(!_bpTD){
+    _bpLastTurnKey = ''; _bpLastRem = null; _bpLastFrac = null;
     arc.setAttribute('stroke', 'rgba(0, 210, 255, 0.3)');
     arc.style.strokeDashoffset = '0';
     num.textContent = '∞';
     return;
   }
 
-  const frac = _bpTimerFrac();
+  const turnKey = `${_bpStep}:${_bpTS}:${_bpTD}`;
+  let frac = _bpTimerFrac();
+  const elapsedSec = Math.max(0, (_bpNow() - _bpTS) / 1000);
+  let rem = Math.max(0, Math.min(_bpTD, Math.ceil(_bpTD - elapsedSec)));
+  if(turnKey === _bpLastTurnKey){
+    if(_bpLastFrac !== null) frac = Math.min(_bpLastFrac, frac);
+    if(_bpLastRem !== null) rem = Math.min(_bpLastRem, rem);
+  }
+  _bpLastTurnKey = turnKey; _bpLastFrac = frac; _bpLastRem = rem;
+
   const C = 2 * Math.PI * 50; // 314.16
   arc.style.strokeDashoffset = C * (1 - frac);
 
   const col = frac > 0.4 ? pColor : frac > 0.15 ? 'var(--gold-hex)' : 'var(--ban-red)';
   arc.setAttribute('stroke', col);
 
-  const elapsedSec = Math.max(0, (_bpNow() - _bpTS) / 1000);
-  const rem = Math.max(0, Math.min(_bpTD, Math.ceil(_bpTD - elapsedSec)));
   num.textContent = rem;
   num.style.color = frac <= 0.15 ? '#ff4d4f' : frac <= 0.4 ? 'var(--gold-hex)' : '#fff';
 }

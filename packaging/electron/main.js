@@ -1,0 +1,381 @@
+'use strict';
+
+const fs = require('node:fs');
+const path = require('node:path');
+const { app, BrowserWindow, Menu, clipboard, dialog, ipcMain, shell } = require('electron');
+const { createDesktopServer } = require('./server');
+
+const APP_TITLE = '旧雨杯 S2 · 赛事客户端';
+const BG_COLOR = '#06101c';
+
+let mainWindow = null;
+let serverHandle = null;
+let serverBaseUrl = '';
+let serverPort = 0;
+let externalAvatarDir = '';
+let isQuitting = false;
+const childWindows = new Map();
+
+function getCliArgValue(prefix) {
+  const found = process.argv.find(arg => arg.startsWith(prefix));
+  return found ? found.slice(prefix.length) : '';
+}
+
+function resolveWebRoot() {
+  const bundled = path.join(__dirname, 'web');
+  if (fs.existsSync(path.join(bundled, 'studio.html'))) return bundled;
+  return path.resolve(__dirname, '..', '..');
+}
+
+function resolveExternalBaseDir() {
+  if (process.env.JIUYU_EXTERNAL_DIR) return path.resolve(process.env.JIUYU_EXTERNAL_DIR);
+  if (app.isPackaged) {
+    // Windows portable folder: right next to 旧雨杯S2.exe
+    if (process.platform === 'win32') return path.dirname(process.execPath);
+    if (process.platform === 'darwin') return path.resolve(path.dirname(process.execPath), '..', '..', '..');
+    return path.dirname(process.execPath);
+  }
+  return path.resolve(__dirname, '..', '..');
+}
+
+function ensureAvatarDir(baseDir) {
+  const dir = path.join(baseDir, '选手头像');
+  try {
+    fs.mkdirSync(dir, { recursive: true });
+    const existing = fs.readdirSync(dir).filter(n => !n.startsWith('.'));
+    if (existing.length === 0) {
+      fs.writeFileSync(
+        path.join(dir, '把选手头像图片放这里即可.txt'),
+        '直接把选手头像图片（PNG / JPG / WebP）放进这个文件夹，文件名即选手昵称（如：千狐.png、旧雨.jpg）。\r\n放入后在导播工作台点「刷新文件夹」或重新打开导播台即可一键设为 A / B 方头像。\r\n',
+        'utf8'
+      );
+    }
+    return dir;
+  } catch (_) {
+    return '';
+  }
+}
+
+function resolveIconPath() {
+  const candidates = [
+    path.join(__dirname, 'assets', 'icon.png'),
+    path.join(resolveWebRoot(), 'guide.png'),
+  ];
+  for (const p of candidates) {
+    if (fs.existsSync(p)) return p;
+  }
+  return undefined;
+}
+
+function isAllowedLocalUrl(rawUrl) {
+  if (!serverBaseUrl || typeof rawUrl !== 'string') return false;
+  try {
+    const u = new URL(rawUrl);
+    const base = new URL(serverBaseUrl);
+    return u.origin === base.origin;
+  } catch (_) {
+    return false;
+  }
+}
+
+function attachWindowQoL(win) {
+  win.webContents.on('context-menu', (_event, params) => {
+    const template = [];
+    if (params.isEditable) {
+      template.push(
+        { label: '剪切', role: 'cut' },
+        { label: '复制', role: 'copy' },
+        { label: '粘贴', role: 'paste' },
+        { type: 'separator' },
+        { label: '全选', role: 'selectAll' }
+      );
+    } else if (params.selectionText) {
+      template.push({ label: '复制', role: 'copy' });
+    }
+    template.push(
+      { type: 'separator' },
+      { label: '刷新当前页面', click: () => win.webContents.reload() }
+    );
+    Menu.buildFromTemplate(template).popup({ window: win });
+  });
+
+  win.webContents.on('before-input-event', (event, input) => {
+    if (input.type !== 'keyDown') return;
+    if (input.key === 'F12') {
+      win.webContents.toggleDevTools();
+      event.preventDefault();
+    } else if (input.key === 'F5' || ((input.control || input.meta) && input.key.toLowerCase() === 'r')) {
+      win.webContents.reload();
+      event.preventDefault();
+    }
+  });
+
+  win.webContents.setWindowOpenHandler(({ url }) => {
+    if (isAllowedLocalUrl(url)) {
+      const partition = win._jiuyuPartition || '';
+      openChildWindow({
+        key: 'popup_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
+        url,
+        title: APP_TITLE,
+        width: 1360,
+        height: 860,
+        partition,
+      });
+      return { action: 'deny' };
+    }
+    if (/^https?:\/\//i.test(url)) {
+      shell.openExternal(url).catch(() => {});
+    }
+    return { action: 'deny' };
+  });
+}
+
+function openChildWindow(opts = {}) {
+  const key = String(opts.key || 'child');
+  const url = String(opts.url || '');
+  if (!isAllowedLocalUrl(url)) {
+    return { ok: false, error: '仅允许打开本机赛事页面' };
+  }
+  const existing = childWindows.get(key);
+  if (existing && !existing.isDestroyed()) {
+    if (existing.isMinimized()) existing.restore();
+    existing.focus();
+    if (opts.forceReload || existing.webContents.getURL() !== url) {
+      existing.loadURL(url).catch(() => {});
+    }
+    return { ok: true, reused: true };
+  }
+
+  const partition = typeof opts.partition === 'string' ? opts.partition : '';
+  const win = new BrowserWindow({
+    width: Number(opts.width) || 1380,
+    height: Number(opts.height) || 860,
+    minWidth: 960,
+    minHeight: 620,
+    title: String(opts.title || APP_TITLE),
+    icon: resolveIconPath(),
+    backgroundColor: BG_COLOR,
+    autoHideMenuBar: true,
+    webPreferences: {
+      contextIsolation: true,
+      nodeIntegration: false,
+      sandbox: true,
+      backgroundThrottling: false,
+      ...(partition ? { partition } : {}),
+    },
+  });
+  win._jiuyuPartition = partition;
+  win.setMenuBarVisibility(false);
+  attachWindowQoL(win);
+
+  childWindows.set(key, win);
+  win.on('closed', () => {
+    childWindows.delete(key);
+  });
+
+  win.loadURL(url).catch(() => {});
+  return { ok: true, reused: false };
+}
+
+function createMainWindow() {
+  mainWindow = new BrowserWindow({
+    width: 1260,
+    height: 860,
+    minWidth: 980,
+    minHeight: 680,
+    title: APP_TITLE,
+    icon: resolveIconPath(),
+    backgroundColor: BG_COLOR,
+    autoHideMenuBar: true,
+    show: false,
+    webPreferences: {
+      preload: path.join(__dirname, 'preload.js'),
+      contextIsolation: true,
+      nodeIntegration: false,
+      sandbox: true,
+      backgroundThrottling: false,
+    },
+  });
+  mainWindow.setMenuBarVisibility(false);
+  attachWindowQoL(mainWindow);
+
+  mainWindow.once('ready-to-show', () => {
+    if (!getCliArgValue('--smoke-test-out=')) {
+      mainWindow.show();
+    }
+  });
+
+  mainWindow.on('close', event => {
+    if (isQuitting || getCliArgValue('--smoke-test-out=')) return;
+    const openCount = Array.from(childWindows.values()).filter(w => !w.isDestroyed()).length;
+    if (openCount > 0) {
+      const choice = dialog.showMessageBoxSync(mainWindow, {
+        type: 'warning',
+        title: '确认退出旧雨杯 S2 客户端',
+        message: `当前还有 ${openCount} 个赛事窗口在运行`,
+        detail: '关闭主客户端会停止本机服务，OBS 浏览器源画面也会随之断开。比赛进行中请保持本窗口开启（可最小化）。',
+        buttons: ['继续保持运行', '确认全部退出'],
+        defaultId: 0,
+        cancelId: 0,
+      });
+      if (choice === 0) {
+        event.preventDefault();
+        return;
+      }
+    }
+    isQuitting = true;
+    for (const w of childWindows.values()) {
+      if (!w.isDestroyed()) w.destroy();
+    }
+    childWindows.clear();
+  });
+
+  mainWindow.on('closed', () => {
+    mainWindow = null;
+  });
+
+  mainWindow.loadURL(`${serverBaseUrl}/desktop-home.html`).catch(err => {
+    dialog.showErrorBox('旧雨杯 S2 启动失败', `无法加载主界面：${err.message}`);
+  });
+}
+
+function registerIpc() {
+  ipcMain.handle('jiuyu:get-info', () => ({
+    baseUrl: serverBaseUrl,
+    port: serverPort,
+    externalAvatarDir,
+    version: app.getVersion(),
+    platform: process.platform,
+  }));
+
+  ipcMain.handle('jiuyu:open-window', (_event, opts) => openChildWindow(opts));
+
+  ipcMain.handle('jiuyu:copy-text', (_event, text) => {
+    clipboard.writeText(String(text ?? ''));
+    return { ok: true };
+  });
+
+  ipcMain.handle('jiuyu:open-avatar-folder', async () => {
+    if (!externalAvatarDir) return { ok: false, error: '未配置外部头像目录' };
+    try {
+      fs.mkdirSync(externalAvatarDir, { recursive: true });
+      const errMsg = await shell.openPath(externalAvatarDir);
+      return errMsg ? { ok: false, error: errMsg } : { ok: true, path: externalAvatarDir };
+    } catch (err) {
+      return { ok: false, error: err.message };
+    }
+  });
+
+  ipcMain.handle('jiuyu:open-external', async (_event, url) => {
+    if (!isAllowedLocalUrl(url)) return { ok: false, error: '仅允许在浏览器打开本机地址' };
+    try {
+      await shell.openExternal(url);
+      return { ok: true };
+    } catch (err) {
+      return { ok: false, error: err.message };
+    }
+  });
+
+  ipcMain.handle('jiuyu:quit-app', () => {
+    isQuitting = true;
+    app.quit();
+    return { ok: true };
+  });
+}
+
+async function runSmokeTestIfRequested() {
+  const outPng = getCliArgValue('--smoke-test-out=');
+  if (!outPng || !mainWindow) return;
+  try {
+    await new Promise(resolve => {
+      if (mainWindow.webContents.isLoading()) {
+        mainWindow.webContents.once('did-finish-load', resolve);
+      } else {
+        resolve();
+      }
+    });
+    await new Promise(r => setTimeout(r, 900));
+    const report = await mainWindow.webContents.executeJavaScript(`(async () => {
+      const ch = document.getElementById('room-channel')?.textContent || '';
+      const obs = document.getElementById('obs-preview-url')?.textContent || '';
+      const health = await fetch('/api/health').then(r => r.json());
+      const avatars = await fetch('/api/player-avatars').then(r => r.json());
+      return { ch, obs, health, avatarCount: (avatars.items || []).length, hasDesktopBridge: Boolean(window.JiuyuDesktop?.isDesktop) };
+    })()`);
+    const img = await mainWindow.webContents.capturePage();
+    fs.mkdirSync(path.dirname(outPng), { recursive: true });
+    fs.writeFileSync(outPng, img.toPNG());
+    fs.writeFileSync(outPng + '.json', JSON.stringify(report, null, 2), 'utf8');
+    console.log('SMOKE_TEST_OK', JSON.stringify(report));
+    isQuitting = true;
+    if (serverHandle) await serverHandle.close();
+    app.exit(0);
+  } catch (err) {
+    console.error('SMOKE_TEST_FAILED', err);
+    isQuitting = true;
+    if (serverHandle) await serverHandle.close();
+    app.exit(1);
+  }
+}
+
+const gotLock = getCliArgValue('--smoke-test-out=') ? true : app.requestSingleInstanceLock();
+if (!gotLock) {
+  app.quit();
+} else {
+  app.on('second-instance', () => {
+    if (mainWindow) {
+      if (mainWindow.isMinimized()) mainWindow.restore();
+      mainWindow.focus();
+    }
+  });
+
+  app.whenReady().then(async () => {
+    Menu.setApplicationMenu(null);
+    const webRoot = resolveWebRoot();
+    const baseDir = resolveExternalBaseDir();
+    externalAvatarDir = ensureAvatarDir(baseDir);
+
+    const preferredPortArg = Number.parseInt(getCliArgValue('--port='), 10);
+    const preferredPorts = Number.isInteger(preferredPortArg) && preferredPortArg >= 0
+      ? [preferredPortArg]
+      : [18965, 18966, 18967, 18968, 18969, 18970, 0];
+
+    const srv = createDesktopServer({
+      webRoot,
+      appDir: __dirname,
+      externalAvatarDir,
+      preferredPorts,
+      onShutdownRequest: () => {
+        isQuitting = true;
+        app.quit();
+      },
+    });
+    serverHandle = await srv.start();
+    serverPort = serverHandle.port;
+    serverBaseUrl = serverHandle.baseUrl;
+
+    registerIpc();
+    createMainWindow();
+    runSmokeTestIfRequested();
+  }).catch(err => {
+    dialog.showErrorBox('旧雨杯 S2 启动失败', `无法启动内置本机服务：${err.message}`);
+    app.exit(1);
+  });
+
+  app.on('window-all-closed', async () => {
+    isQuitting = true;
+    if (serverHandle) {
+      try { await serverHandle.close(); } catch (_) {}
+      serverHandle = null;
+    }
+    app.quit();
+  });
+
+  app.on('before-quit', () => {
+    isQuitting = true;
+    if (serverHandle) {
+      serverHandle.close().catch(() => {});
+      serverHandle = null;
+    }
+  });
+}

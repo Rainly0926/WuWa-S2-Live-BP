@@ -1,0 +1,8 @@
+{
+  "name": "jiuyu-cup-s2-desktop",
+  "productName": "旧雨杯 S2 赛事客户端",
+  "version": "2.0.0",
+  "description": "旧雨杯 S2 鸣潮竞速赛独立桌面运行包（免安装·零黑框·本地秒开）",
+  "main": "main.js",
+  "private": true
+}

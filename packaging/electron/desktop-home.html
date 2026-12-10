@@ -1,0 +1,624 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>旧雨杯 S2 · 赛事客户端</title>
+<style>
+:root {
+  --bg-0: #050e1a;
+  --bg-1: #0b1a2e;
+  --card: rgba(12, 27, 46, 0.9);
+  --line: rgba(125, 211, 252, 0.22);
+  --line-strong: rgba(125, 211, 252, 0.5);
+  --ice: #7dd3fc;
+  --ice-bright: #e0f2fe;
+  --text: #f0f9ff;
+  --muted: #93b3cc;
+  --blue: #38bdf8;
+  --red: #fb7185;
+  --emerald: #34d399;
+  --amber: #fbbf24;
+}
+* { box-sizing: border-box; }
+html, body {
+  margin: 0;
+  min-height: 100vh;
+  background:
+    radial-gradient(ellipse 960px 540px at 12% -10%, rgba(56, 189, 248, 0.22), transparent 62%),
+    radial-gradient(ellipse 800px 500px at 88% 8%, rgba(14, 165, 233, 0.14), transparent 58%),
+    linear-gradient(180deg, var(--bg-0), var(--bg-1));
+  color: var(--text);
+  font: 14.5px/1.55 -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+  user-select: none;
+}
+.wrap { max-width: 1200px; margin: 0 auto; padding: 14px 20px 16px; }
+.topbar {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;
+  padding: 12px 18px; border-radius: 15px; background: var(--card); border: 1px solid var(--line);
+  box-shadow: 0 18px 40px rgba(2, 8, 20, 0.45);
+}
+.brand { display: flex; align-items: center; gap: 12px; }
+.brand img { width: 40px; height: 40px; object-fit: contain; border-radius: 10px; background: rgba(125,211,252,0.08); padding: 4px; border: 1px solid rgba(125,211,252,0.22); }
+.brand h1 { margin: 0; font-size: 19.5px; font-weight: 800; letter-spacing: 0.5px; color: var(--ice-bright); }
+.brand p { margin: 1px 0 0; font-size: 12px; color: var(--muted); }
+.top-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.pill {
+  display: inline-flex; align-items: center; gap: 6px; padding: 6px 12px; border-radius: 999px;
+  font-size: 12.5px; font-weight: 600; border: 1px solid var(--line); background: rgba(5,14,26,0.78); color: var(--ice-bright);
+  user-select: text;
+}
+.pill code { font-family: ui-monospace, SFMono-Regular, Consolas, monospace; color: var(--ice); }
+.dot { width: 8px; height: 8px; border-radius: 50%; background: var(--emerald); box-shadow: 0 0 8px var(--emerald); }
+.top-btn {
+  padding: 6px 12px; border-radius: 999px; border: 1px solid var(--line-strong);
+  background: rgba(14,165,233,0.16); color: var(--ice-bright); font: inherit; font-size: 12.5px; font-weight: 700; cursor: pointer;
+}
+.top-btn:hover { background: rgba(14,165,233,0.3); }
+.top-btn.subtle { border-color: var(--line); background: rgba(15,34,56,0.75); color: var(--muted); }
+.top-btn.subtle:hover { color: var(--ice-bright); border-color: var(--ice); }
+
+.join-bar {
+  margin: 11px 0; padding: 10px 14px; border-radius: 13px;
+  background: linear-gradient(135deg, rgba(14, 165, 233, 0.14), rgba(12, 27, 46, 0.92));
+  border: 1px solid rgba(125, 211, 252, 0.36);
+  display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
+}
+.join-label { font-size: 13.5px; font-weight: 700; color: var(--ice-bright); white-space: nowrap; }
+.join-input {
+  flex: 1 1 360px; min-width: 240px; padding: 9px 12px; border-radius: 10px;
+  border: 1px solid rgba(125, 211, 252, 0.3); background: rgba(4, 11, 20, 0.85);
+  color: var(--text); font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size: 13px;
+  outline: none; user-select: text;
+}
+.join-input:focus { border-color: var(--ice); box-shadow: 0 0 0 3px rgba(56, 189, 248, 0.16); }
+.join-btn {
+  padding: 9px 18px; border-radius: 10px; border: 1px solid rgba(125,211,252,0.65);
+  background: linear-gradient(135deg, #0284c7, #0ea5e9); color: #ffffff;
+  font: inherit; font-size: 13.5px; font-weight: 800; cursor: pointer; white-space: nowrap;
+}
+.join-btn:hover { filter: brightness(1.1); }
+.join-status { width: 100%; margin: 0; font-size: 12.5px; color: var(--emerald); font-weight: 600; min-height: 0; }
+.join-status.err { color: var(--red); }
+
+.grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+@media (max-width: 820px) { .grid { grid-template-columns: 1fr; } }
+.role-card {
+  display: flex; flex-direction: column; gap: 8px; padding: 15px 18px; border-radius: 15px;
+  background: var(--card); border: 1px solid var(--line); transition: border-color 0.16s ease, transform 0.16s ease;
+}
+.role-card:hover { border-color: var(--line-strong); transform: translateY(-1px); }
+.role-card.director { border-top: 3px solid var(--ice); }
+.role-card.obs { border-top: 3px solid var(--emerald); }
+.role-card.player-a { border-top: 3px solid var(--blue); }
+.role-card.player-b { border-top: 3px solid var(--red); }
+.role-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.role-head h2 { margin: 0; font-size: 18px; font-weight: 800; color: var(--text); }
+.role-tag {
+  font-size: 11.5px; font-weight: 700; padding: 3px 10px; border-radius: 999px;
+  background: rgba(125,211,252,0.12); color: var(--ice); white-space: nowrap;
+}
+.role-card.obs .role-tag { background: rgba(52,211,153,0.14); color: #6ee7b7; }
+.role-card.player-a .role-tag { background: rgba(56,189,248,0.16); color: #7dd3fc; }
+.role-card.player-b .role-tag { background: rgba(251,113,133,0.16); color: #fda4af; }
+.role-desc { margin: 0; font-size: 12.8px; color: var(--muted); }
+.btn-row { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin-top: 2px; }
+.btn {
+  display: inline-flex; flex-direction: column; justify-content: center; align-items: flex-start; gap: 2px;
+  padding: 11px 13px; border-radius: 12px; border: 1px solid var(--line);
+  background: rgba(15,34,56,0.92); color: var(--text); font: inherit; cursor: pointer; text-align: left;
+  transition: background 0.14s ease, border-color 0.14s ease;
+}
+.btn:hover { background: rgba(24,54,86,0.98); border-color: var(--ice); }
+.btn strong { font-size: 14px; font-weight: 700; color: var(--ice-bright); }
+.btn span { font-size: 11.8px; color: var(--muted); }
+.btn.primary { background: linear-gradient(135deg, rgba(14,165,233,0.35), rgba(56,189,248,0.2)); border-color: rgba(125,211,252,0.58); }
+.role-card.obs .btn.primary { background: linear-gradient(135deg, rgba(16,185,129,0.34), rgba(52,211,153,0.16)); border-color: rgba(52,211,153,0.58); }
+.role-card.player-b .btn.primary { background: linear-gradient(135deg, rgba(244,63,94,0.34), rgba(251,113,133,0.18)); border-color: rgba(251,113,133,0.58); }
+.url-box {
+  font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size: 11.8px;
+  padding: 7px 10px; border-radius: 8px; background: rgba(4,11,20,0.82);
+  border: 1px solid rgba(125,211,252,0.18); color: var(--ice); word-break: break-all;
+  max-height: 46px; overflow: hidden; text-overflow: ellipsis; user-select: text;
+}
+.copy-status { min-height: 17px; font-size: 12.2px; color: var(--emerald); margin: 0; font-weight: 600; }
+.sublinks { display: flex; gap: 14px; flex-wrap: wrap; font-size: 12.5px; }
+.sublinks button {
+  color: var(--ice); background: none; border: 0; padding: 0; font: inherit; cursor: pointer;
+}
+.sublinks button:hover { text-decoration: underline; color: var(--ice-bright); }
+.footer-bar {
+  margin-top: 11px; padding: 9px 15px; border-radius: 12px; background: rgba(7,18,32,0.84);
+  border: 1px solid var(--line); display: flex; align-items: center; justify-content: space-between;
+  gap: 10px; flex-wrap: wrap; font-size: 12.2px; color: var(--muted);
+}
+.footer-links { display: flex; gap: 14px; flex-wrap: wrap; }
+.footer-links button {
+  color: var(--ice-bright); background: none; border: 0; padding: 0; font: inherit; font-weight: 600; cursor: pointer;
+}
+.footer-links button:hover { color: var(--ice); text-decoration: underline; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="topbar">
+    <div class="brand">
+      <img src="./images/guild-lananhuyu-white.png" alt="蓝桉互娱" onerror="this.style.display='none'">
+      <div>
+        <h1>旧雨杯 S2 · 赛事客户端</h1>
+        <p>独立运行包 · 零黑框 · 无需 GitHub / 无需翻墙 · 63 角色本地秒开</p>
+      </div>
+    </div>
+    <div class="top-actions">
+      <span class="pill"><span class="dot" id="room-dot"></span>房间：<code id="room-channel">初始化中…</code></span>
+      <button class="top-btn" id="btn-open-avatars" type="button">📂 打开选手头像目录</button>
+      <button class="top-btn subtle" id="btn-new-room" type="button">＋ 新建房间</button>
+    </div>
+  </header>
+
+  <section class="join-bar" aria-label="输入房间口令快速进入">
+    <span class="join-label">🔑 选手 / 副导播 / 远程 OBS 口令入口：</span>
+    <input class="join-input" id="invite-input" type="text" placeholder="把导播微信发来的口令（JIUYU-A-... / JIUYU-B-... / JIUYU-DIR-...）粘贴到这里，点击右侧进入">
+    <button class="join-btn" id="btn-join-code" type="button">立即进入</button>
+    <p class="join-status" id="join-status" role="status"></p>
+  </section>
+
+  <main class="grid">
+    <section class="role-card director" aria-label="导播与主办方">
+      <div class="role-head">
+        <h2>🎬 导播 / 主办方</h2>
+        <span class="role-tag">原生窗口直开</span>
+      </div>
+      <p class="role-desc">全功能直开：0·赛前候场大屏（16 强双败淘汰树 + 倒计时）、1·BP、2·PK、5·实况、选手头像库、3 位解说、比分与手动晋级。</p>
+      <div class="btn-row">
+        <button class="btn primary" id="btn-open-studio" type="button">
+          <strong>打开导播工作台</strong>
+          <span>赛前双败大屏 · 头像库 · 比分</span>
+        </button>
+        <button class="btn" id="btn-open-control" type="button">
+          <strong>打开 BP 控台</strong>
+          <span>4 禁 9 选 · 决胜局 · 超时随机</span>
+        </button>
+      </div>
+      <p class="copy-status" id="status-dir" role="status"></p>
+      <div class="sublinks">
+        <button id="btn-open-draw" type="button">🎲 16 强抽签控制台</button>
+        <button id="btn-copy-dir-code" type="button">🔑 复制副导播同步口令</button>
+        <button id="btn-open-guide" type="button">📖 导播操作手册</button>
+      </div>
+    </section>
+
+    <section class="role-card obs" aria-label="OBS 直播推流">
+      <div class="role-head">
+        <h2>📺 OBS 直播推流（本机零延迟）</h2>
+        <span class="role-tag">直接贴进 OBS 浏览器源</span>
+      </div>
+      <p class="role-desc">在 OBS 新增「浏览器源」（宽 1920 × 高 1080），直接复制下方本机地址粘贴即可。所有立绘、语音、转场全走本机硬盘加载。</p>
+      <div class="btn-row">
+        <button class="btn primary" id="btn-copy-obs" type="button">
+          <strong>📋 复制 OBS 播出地址</strong>
+          <span>含 0·赛前双败 / BP / PK / 实况</span>
+        </button>
+        <button class="btn" id="btn-copy-stinger" type="button">
+          <strong>📋 复制 OBS 转场地址</strong>
+          <span>1.0s 旧雨杯 × 蓝桉互娱</span>
+        </button>
+      </div>
+      <div class="url-box" id="obs-preview-url">正在启动本机播出地址…</div>
+      <p class="copy-status" id="status-obs" role="status"></p>
+      <div class="sublinks">
+        <button id="btn-preview-obs" type="button">窗口预览播出画面</button>
+        <button id="btn-copy-draw-obs" type="button">复制抽签 OBS 源</button>
+        <button id="btn-copy-obs-code" type="button">复制跨机 OBS 口令</button>
+        <button id="btn-open-stinger" type="button">试看 1.0s 转场</button>
+      </div>
+    </section>
+
+    <section class="role-card player-a" aria-label="A方选手">
+      <div class="role-head">
+        <h2>🔵 A 方选手（P1）</h2>
+        <span class="role-tag">左侧 · 先禁 · 口令隔离权限</span>
+      </div>
+      <p class="role-desc">点左侧按钮复制「A 方邀请口令」发微信给 A 方选手；选手打开本客户端，把口令贴到上方输入框点「立即进入」即可选角。</p>
+      <div class="btn-row">
+        <button class="btn primary" id="btn-copy-code-a" type="button">
+          <strong>📋 复制 A 方邀请口令</strong>
+          <span>发微信给 A 方选手粘贴进入</span>
+        </button>
+        <button class="btn" id="btn-test-a" type="button">
+          <strong>本机打开 A 方窗口</strong>
+          <span>隔离窗口，不污染导播权限</span>
+        </button>
+      </div>
+      <p class="copy-status" id="status-a" role="status"></p>
+      <div class="sublinks">
+        <button id="btn-copy-stream-a" type="button">📋 复制 A 方网页投屏口令</button>
+      </div>
+    </section>
+
+    <section class="role-card player-b" aria-label="B方选手">
+      <div class="role-head">
+        <h2>🔴 B 方选手（P2）</h2>
+        <span class="role-tag">右侧 · 后禁 · 口令隔离权限</span>
+      </div>
+      <p class="role-desc">点左侧按钮复制「B 方邀请口令」发微信给 B 方选手；选手打开本客户端，把口令贴到上方输入框点「立即进入」即可选角。</p>
+      <div class="btn-row">
+        <button class="btn primary" id="btn-copy-code-b" type="button">
+          <strong>📋 复制 B 方邀请口令</strong>
+          <span>发微信给 B 方选手粘贴进入</span>
+        </button>
+        <button class="btn" id="btn-test-b" type="button">
+          <strong>本机打开 B 方窗口</strong>
+          <span>隔离窗口，不污染导播权限</span>
+        </button>
+      </div>
+      <p class="copy-status" id="status-b" role="status"></p>
+      <div class="sublinks">
+        <button id="btn-copy-stream-b" type="button">📋 复制 B 方网页投屏口令</button>
+      </div>
+    </section>
+  </main>
+
+  <footer class="footer-bar">
+    <span id="server-status">本机服务运行中 · 比赛进行中请保持本客户端开启（可最小化到任务栏，请勿直接点右上角退出）</span>
+    <div class="footer-links">
+      <button id="btn-local-rehearsal" type="button">🧪 本机彩排（不联网）</button>
+      <button id="btn-open-in-browser" type="button">🌐 用系统浏览器打开导播台</button>
+    </div>
+  </footer>
+</div>
+
+<script>
+(function () {
+  'use strict';
+  const ROOM_STORAGE_KEY = 'jiuyu_s2_desktop_room_v1';
+  const ROLES = ['director', 'a', 'b', 'obs'];
+  const desktop = window.JiuyuDesktop || null;
+  let currentRoom = null;
+  let baseOrigin = location.origin;
+
+  function b64urlEncodeBytes(bytes) {
+    let bin = '';
+    for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
+    return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  }
+  function b64urlEncodeJson(obj) {
+    return b64urlEncodeBytes(new TextEncoder().encode(JSON.stringify(obj)));
+  }
+  function b64urlDecodeJson(str) {
+    const b64 = String(str || '').trim().replace(/-/g, '+').replace(/_/g, '/');
+    const pad = b64.length % 4 ? '='.repeat(4 - (b64.length % 4)) : '';
+    const bin = atob(b64 + pad);
+    const bytes = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+    return JSON.parse(new TextDecoder().decode(bytes));
+  }
+  function randomHex(nBytes) {
+    const arr = crypto.getRandomValues(new Uint8Array(nBytes));
+    return Array.from(arr, b => b.toString(16).padStart(2, '0')).join('');
+  }
+  function randomBase64(nBytes) {
+    const arr = crypto.getRandomValues(new Uint8Array(nBytes));
+    let bin = '';
+    for (let i = 0; i < arr.length; i++) bin += String.fromCharCode(arr[i]);
+    return btoa(bin);
+  }
+  function cleanJwk(jwk, isPrivate) {
+    const out = { kty: jwk.kty, crv: jwk.crv, x: jwk.x, y: jwk.y };
+    if (isPrivate && jwk.d) out.d = jwk.d;
+    return out;
+  }
+
+  async function generateRoom() {
+    const today = new Date().toISOString().slice(0, 10).replace(/-/g, '');
+    const channel = 'jiuyu_' + today + '_' + randomHex(6);
+    const readKey = randomBase64(32);
+    const publicKeys = {};
+    const privateKeys = {};
+    for (const role of ROLES) {
+      const pair = await crypto.subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, true, ['sign', 'verify']);
+      publicKeys[role] = cleanJwk(await crypto.subtle.exportKey('jwk', pair.publicKey), false);
+      privateKeys[role] = cleanJwk(await crypto.subtle.exportKey('jwk', pair.privateKey), true);
+    }
+    return { version: 1, channel, readKey, publicKeys, privateKeys };
+  }
+
+  function validRoom(r) {
+    return !!(r && r.version === 1 && typeof r.channel === 'string' && /^[A-Za-z0-9_-]{3,100}$/.test(r.channel)
+      && typeof r.readKey === 'string' && r.publicKeys && r.privateKeys
+      && ROLES.every(role => r.publicKeys[role]?.x && r.privateKeys[role]?.d));
+  }
+
+  function validAuth(a) {
+    return !!(a && a.version === 1 && ROLES.includes(a.role) && typeof a.readKey === 'string' && a.publicKeys);
+  }
+
+  function roleAuthObj(room, role) {
+    return {
+      version: 1,
+      role,
+      readKey: room.readKey,
+      publicKeys: room.publicKeys,
+      privateKey: room.privateKeys[role],
+    };
+  }
+
+  function buildPageUrl(pageName, params, role, customRoom, customAuth) {
+    const u = new URL(pageName, baseOrigin + '/');
+    Object.entries(params || {}).forEach(([k, v]) => u.searchParams.set(k, v));
+    const ch = customRoom?.channel || currentRoom?.channel;
+    if (ch && !params?.local) u.searchParams.set('channel', ch);
+    const authObj = customAuth || (role && (customRoom || currentRoom) ? roleAuthObj(customRoom || currentRoom, role) : null);
+    if (authObj) return u.href + '#auth=' + b64urlEncodeJson(authObj);
+    return u.href;
+  }
+
+  function makeInviteCode(kind, room) {
+    if (kind === 'DIR') {
+      return 'JIUYU-DIR-' + b64urlEncodeJson({ c: room.channel, r: room });
+    }
+    const roleMap = { A: 'a', SA: 'a', B: 'b', SB: 'b', OBS: 'obs' };
+    const role = roleMap[kind];
+    return `JIUYU-${kind}-` + b64urlEncodeJson({ c: room.channel, a: roleAuthObj(room, role) });
+  }
+
+  function parseInviteInput(raw) {
+    const text = String(raw || '').trim();
+    if (!text) return null;
+
+    const codeMatch = text.match(/JIUYU-(DIR|OBS|SA|SB|A|B)-([A-Za-z0-9_-]+)/);
+    if (codeMatch) {
+      const kind = codeMatch[1];
+      const payload = b64urlDecodeJson(codeMatch[2]);
+      if (kind === 'DIR' && validRoom(payload?.r)) {
+        return { kind: 'DIR', room: payload.r };
+      }
+      if (typeof payload?.c === 'string' && /^[A-Za-z0-9_-]{3,100}$/.test(payload.c) && validAuth(payload?.a)) {
+        return { kind, channel: payload.c, auth: payload.a };
+      }
+      return null;
+    }
+
+    if (/^https?:\/\//i.test(text)) {
+      const u = new URL(text);
+      const ch = u.searchParams.get('channel') || '';
+      const hp = new URLSearchParams(u.hash.replace(/^#/, ''));
+      const rawRoom = hp.get('room');
+      if (rawRoom) {
+        const parsedRoom = b64urlDecodeJson(rawRoom);
+        if (validRoom(parsedRoom)) return { kind: 'DIR', room: parsedRoom };
+      }
+      const rawAuth = hp.get('auth');
+      if (rawAuth && /^[A-Za-z0-9_-]{3,100}$/.test(ch)) {
+        const auth = b64urlDecodeJson(rawAuth);
+        if (validAuth(auth)) {
+          const isStream = /stream\.html/i.test(u.pathname);
+          const kind = auth.role === 'a' ? (isStream ? 'SA' : 'A')
+            : auth.role === 'b' ? (isStream ? 'SB' : 'B')
+            : auth.role === 'obs' ? 'OBS' : 'DIR';
+          return { kind, channel: ch, auth };
+        }
+      }
+    }
+    return null;
+  }
+
+  async function copyText(text, statusEl, okMsg) {
+    try {
+      if (desktop?.copyText) await desktop.copyText(text);
+      else await navigator.clipboard.writeText(text);
+      if (statusEl) {
+        statusEl.classList.remove('err');
+        statusEl.textContent = okMsg;
+      }
+    } catch (err) {
+      if (statusEl) {
+        statusEl.classList.add('err');
+        statusEl.textContent = '复制失败：' + (err?.message || '请手动选择复制');
+      }
+    }
+  }
+
+  function openAppWindow(key, url, title, opts = {}) {
+    if (desktop?.openWindow) {
+      return desktop.openWindow({
+        key,
+        url,
+        title,
+        width: opts.width || 1380,
+        height: opts.height || 860,
+        partition: opts.partition || '',
+        forceReload: Boolean(opts.forceReload),
+      });
+    }
+    window.open(url, '_blank', 'noopener');
+    return Promise.resolve({ ok: true });
+  }
+
+  function applyRoom(room) {
+    currentRoom = room;
+    try {
+      localStorage.setItem(ROOM_STORAGE_KEY, JSON.stringify(room));
+      localStorage.setItem('jyb_frag_auth::' + room.channel, JSON.stringify(roleAuthObj(room, 'director')));
+    } catch (_) {}
+    document.getElementById('room-channel').textContent = room.channel;
+    document.getElementById('obs-preview-url').textContent = buildPageUrl('broadcast.html', { output: '1' }, 'obs');
+  }
+
+  async function init() {
+    if (desktop?.getInfo) {
+      try {
+        const info = await desktop.getInfo();
+        if (info?.baseUrl) baseOrigin = info.baseUrl;
+        const statusEl = document.getElementById('server-status');
+        statusEl.textContent = `本机服务运行中（${baseOrigin}）· 无需 GitHub / 无需翻墙 · 比赛期间请保持本窗口开启（可最小化）`;
+      } catch (_) {}
+    }
+
+    let room = null;
+    try {
+      const saved = JSON.parse(localStorage.getItem(ROOM_STORAGE_KEY) || 'null');
+      if (validRoom(saved)) room = saved;
+    } catch (_) {}
+    if (!room) room = await generateRoom();
+    applyRoom(room);
+
+    const statusDir = document.getElementById('status-dir');
+    const statusObs = document.getElementById('status-obs');
+    const statusA = document.getElementById('status-a');
+    const statusB = document.getElementById('status-b');
+    const joinStatus = document.getElementById('join-status');
+    const inviteInput = document.getElementById('invite-input');
+
+    document.getElementById('btn-open-studio').onclick = () =>
+      openAppWindow('studio', buildPageUrl('studio.html', {}, 'director'), '旧雨杯 S2 · 导播工作台', { width: 1440, height: 900 });
+
+    document.getElementById('btn-open-control').onclick = () =>
+      openAppWindow('control', buildPageUrl('control.html', {}, 'director'), '旧雨杯 S2 · BP 控台', { width: 1380, height: 880 });
+
+    document.getElementById('btn-open-draw').onclick = () =>
+      openAppWindow('draw', buildPageUrl('draw.html', {}, 'director'), '旧雨杯 S2 · 16 强抽签控制台', { width: 1360, height: 860 });
+
+    document.getElementById('btn-open-guide').onclick = () =>
+      openAppWindow('guide', new URL('使用说明.html', baseOrigin + '/').href, '旧雨杯 S2 · 导播操作手册', { width: 1120, height: 820 });
+
+    document.getElementById('btn-copy-dir-code').onclick = () =>
+      copyText(makeInviteCode('DIR', currentRoom), statusDir, '✓ 已复制「副导播同步口令」，副导播贴入顶部口令框即可同步同一比赛房间！');
+
+    document.getElementById('btn-copy-obs').onclick = () => {
+      const u = buildPageUrl('broadcast.html', { output: '1' }, 'obs');
+      document.getElementById('obs-preview-url').textContent = u;
+      copyText(u, statusObs, '✓ 已复制本机 OBS 播出地址（1920×1080），直接粘贴进 OBS 浏览器源即可！');
+    };
+
+    document.getElementById('btn-copy-stinger').onclick = () => {
+      const u = buildPageUrl('transition.html', { dynamic: '1' }, 'obs');
+      document.getElementById('obs-preview-url').textContent = u;
+      copyText(u, statusObs, '✓ 已复制本机 OBS 转场地址（1.0s 旧雨杯 × 蓝桉互娱）！');
+    };
+
+    document.getElementById('btn-copy-draw-obs').onclick = () => {
+      const u = buildPageUrl('draw_obs.html', {}, 'obs');
+      document.getElementById('obs-preview-url').textContent = u;
+      copyText(u, statusObs, '✓ 已复制本机 16 强抽签 OBS 源地址（1920×1080）！');
+    };
+
+    document.getElementById('btn-copy-obs-code').onclick = () =>
+      copyText(makeInviteCode('OBS', currentRoom), statusObs, '✓ 已复制「跨机 OBS 口令」，推流电脑打开客户端粘贴即可获取本机 OBS 地址！');
+
+    document.getElementById('btn-preview-obs').onclick = () =>
+      openAppWindow('obs-preview', buildPageUrl('broadcast.html', {}, 'obs'), '旧雨杯 S2 · 播出画面预览', { width: 1280, height: 760 });
+
+    document.getElementById('btn-open-stinger').onclick = () =>
+      openAppWindow('stinger-preview', new URL('转场.html', baseOrigin + '/').href, '旧雨杯 S2 · 1.0s 转场试看', { width: 1280, height: 760 });
+
+    document.getElementById('btn-copy-code-a').onclick = () =>
+      copyText(makeInviteCode('A', currentRoom), statusA, '✓ 已复制「A 方邀请口令」，直接发微信给 A 方选手粘贴进顶部口令框即可！');
+
+    document.getElementById('btn-copy-stream-a').onclick = () =>
+      copyText(makeInviteCode('SA', currentRoom), statusA, '✓ 已复制「A 方网页投屏口令」，发给 A 方选手粘贴进入！');
+
+    document.getElementById('btn-test-a').onclick = () =>
+      openAppWindow('player-a', buildPageUrl('player.html', { player: '1' }, 'a'), '旧雨杯 S2 · A 方选手（P1）', {
+        width: 1360, height: 860, partition: 'persist:player-a', forceReload: true,
+      });
+
+    document.getElementById('btn-copy-code-b').onclick = () =>
+      copyText(makeInviteCode('B', currentRoom), statusB, '✓ 已复制「B 方邀请口令」，直接发微信给 B 方选手粘贴进顶部口令框即可！');
+
+    document.getElementById('btn-copy-stream-b').onclick = () =>
+      copyText(makeInviteCode('SB', currentRoom), statusB, '✓ 已复制「B 方网页投屏口令」，发给 B 方选手粘贴进入！');
+
+    document.getElementById('btn-test-b').onclick = () =>
+      openAppWindow('player-b', buildPageUrl('player.html', { player: '2' }, 'b'), '旧雨杯 S2 · B 方选手（P2）', {
+        width: 1360, height: 860, partition: 'persist:player-b', forceReload: true,
+      });
+
+    document.getElementById('btn-open-avatars').onclick = async () => {
+      if (desktop?.openAvatarFolder) {
+        const res = await desktop.openAvatarFolder();
+        statusDir.textContent = res?.ok ? '✓ 已打开「选手头像」文件夹，直接把选手图片拖进去即可。' : ('无法打开目录：' + (res?.error || ''));
+      }
+    };
+
+    document.getElementById('btn-new-room').onclick = async () => {
+      if (!confirm('确定新建一个全新的比赛房间与密钥吗？新建后请重新复制 OBS 地址和选手口令。')) return;
+      const fresh = await generateRoom();
+      applyRoom(fresh);
+      statusDir.textContent = '✓ 已新建比赛房间：' + fresh.channel;
+      statusObs.textContent = '';
+      statusA.textContent = '';
+      statusB.textContent = '';
+    };
+
+    document.getElementById('btn-local-rehearsal').onclick = () =>
+      openAppWindow('rehearsal', new URL('studio.html?local=1', baseOrigin + '/').href, '旧雨杯 S2 · 本机彩排（不联网）', { width: 1400, height: 880 });
+
+    document.getElementById('btn-open-in-browser').onclick = () => {
+      const url = buildPageUrl('studio.html', {}, 'director');
+      if (desktop?.openExternalBrowser) desktop.openExternalBrowser(url);
+      else window.open(url, '_blank', 'noopener');
+    };
+
+    function handleJoin() {
+      let parsed = null;
+      try {
+        parsed = parseInviteInput(inviteInput.value);
+      } catch (_) {
+        parsed = null;
+      }
+      if (!parsed) {
+        joinStatus.classList.add('err');
+        joinStatus.textContent = '口令格式不正确，请确认完整复制了导播微信发来的 JIUYU-... 口令后再试。';
+        return;
+      }
+      joinStatus.classList.remove('err');
+      if (parsed.kind === 'DIR') {
+        applyRoom(parsed.room);
+        joinStatus.textContent = '✓ 已同步导播房间：' + parsed.room.channel + '，可以直接打开导播台 / BP 控台！';
+        inviteInput.value = '';
+        return;
+      }
+      if (parsed.kind === 'A') {
+        const u = buildPageUrl('player.html', { player: '1' }, null, { channel: parsed.channel }, parsed.auth);
+        openAppWindow('player-a', u, '旧雨杯 S2 · A 方选手（P1）', { width: 1360, height: 860, partition: 'persist:player-a', forceReload: true });
+        joinStatus.textContent = '✓ 已进入 A 方选手选角界面（房间 ' + parsed.channel + '）！';
+        return;
+      }
+      if (parsed.kind === 'SA') {
+        const u = buildPageUrl('stream.html', { side: '1' }, null, { channel: parsed.channel }, parsed.auth);
+        openAppWindow('stream-a', u, '旧雨杯 S2 · A 方网页投屏', { width: 1180, height: 760, partition: 'persist:player-a', forceReload: true });
+        joinStatus.textContent = '✓ 已打开 A 方投屏窗口！';
+        return;
+      }
+      if (parsed.kind === 'B') {
+        const u = buildPageUrl('player.html', { player: '2' }, null, { channel: parsed.channel }, parsed.auth);
+        openAppWindow('player-b', u, '旧雨杯 S2 · B 方选手（P2）', { width: 1360, height: 860, partition: 'persist:player-b', forceReload: true });
+        joinStatus.textContent = '✓ 已进入 B 方选手选角界面（房间 ' + parsed.channel + '）！';
+        return;
+      }
+      if (parsed.kind === 'SB') {
+        const u = buildPageUrl('stream.html', { side: '2' }, null, { channel: parsed.channel }, parsed.auth);
+        openAppWindow('stream-b', u, '旧雨杯 S2 · B 方网页投屏', { width: 1180, height: 760, partition: 'persist:player-b', forceReload: true });
+        joinStatus.textContent = '✓ 已打开 B 方投屏窗口！';
+        return;
+      }
+      if (parsed.kind === 'OBS') {
+        const u = buildPageUrl('broadcast.html', { output: '1' }, null, { channel: parsed.channel }, parsed.auth);
+        document.getElementById('obs-preview-url').textContent = u;
+        copyText(u, joinStatus, '✓ 已识别远程 OBS 口令并复制本机 OBS 浏览器源地址（房间 ' + parsed.channel + '），直接粘贴进 OBS 即可！');
+        openAppWindow('obs-preview', u, '旧雨杯 S2 · 远程 OBS 播出预览', { width: 1280, height: 760, forceReload: true });
+      }
+    }
+
+    document.getElementById('btn-join-code').onclick = handleJoin;
+    inviteInput.addEventListener('keydown', e => {
+      if (e.key === 'Enter') handleJoin();
+    });
+  }
+
+  init();
+})();
+</script>
+</body>
+</html>

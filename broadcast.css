@@ -1437,6 +1437,40 @@ body.studio-mode .stu-workspace{padding-right:164px}
 .stu-avatar-lib-btns .is-a{border-color:rgba(56,189,248,.55)!important;color:#7dd3fc!important}
 .stu-avatar-lib-btns .is-b{border-color:rgba(251,113,133,.55)!important;color:#fda4af!important}
 .stu-avatar-lib-btns .is-del{padding:3px 5px!important;border-color:rgba(148,163,184,.3)!important;color:#94a3b8!important}
+/* 精简导播台：紧凑右栏三队分数 + 折叠高级区 + 手动晋级选手编辑 */
+.stu-legacy-hidden{display:none!important}
+.stu-quick-toggles{display:flex;gap:16px;flex-wrap:wrap;margin:10px 0 4px;padding:8px 10px;border-radius:6px;background:rgba(6,13,26,.65);border:1px solid rgba(96,165,250,.18);font-size:12px;color:#cfe3f8}
+.stu-quick-toggles label{display:inline-flex;align-items:center;gap:6px;cursor:pointer;margin:0}
+.stu-inline-scores{margin-top:12px!important;padding:10px 12px!important;border-radius:6px;background:rgba(6,13,26,.68)!important;border:1px solid rgba(96,165,250,.2)!important}
+.stu-inline-scores-head{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:8px}
+.stu-inline-scores .team-score-sides{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.stu-inline-scores .team-score-fields{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+.stu-inline-scores .team-score-fields label{font-size:11px;gap:3px}
+.stu-inline-scores .team-score-fields input{padding:6px 6px!important;font-size:13px!important;min-width:0}
+.stu-inline-scores .team-score-status{margin-top:6px;font-size:11px;color:#8fa6c4}
+.stu-fold{margin-top:12px!important;border-radius:8px!important;border:1px solid rgba(96,165,250,.22)!important;background:rgba(9,18,34,.82)!important;padding:0!important}
+.stu-fold>summary{padding:11px 14px;font-size:13px;font-weight:700;color:#dbeafe;cursor:pointer;list-style:none}
+.stu-fold>summary::-webkit-details-marker{display:none}
+.stu-fold>summary::before{content:'▸ ';color:#60a5fa;margin-right:4px}
+.stu-fold[open]>summary::before{content:'▾ '}
+.stu-fold>.stu-ext-box{padding:0 14px 14px;display:flex;flex-direction:column;gap:12px}
+.stu-compact-waiting{display:flex!important;align-items:center;gap:10px;flex-wrap:wrap;padding:10px 12px!important;margin:0!important}
+.stu-compact-waiting output{font-size:22px!important;margin:0 6px!important}
+.stu-promo-manual{padding:12px;border-radius:6px;background:rgba(6,13,26,.68);border:1px solid rgba(96,165,250,.2)}
+.stu-promo-manual-head{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:8px}
+.stu-promo-manual-head label{display:inline-flex;align-items:center;gap:8px;font-size:13px;font-weight:700;color:#dbeafe}
+.stu-promo-manual-head input{padding:6px 10px;border-radius:4px;background:#070e19;border:1px solid #465970;color:#eaf4ff;width:180px}
+.stu-promo-manual-actions{display:flex;gap:6px;flex-wrap:wrap}
+.stu-mini-btn.is-primary{border-color:rgba(56,189,248,.65)!important;background:rgba(14,165,233,.22)!important;color:#e0f2fe!important;font-weight:700}
+.promo-manual-list{display:flex;flex-direction:column;gap:6px;margin-bottom:10px}
+.promo-manual-row{display:grid;grid-template-columns:36px minmax(90px,.9fr) minmax(110px,1.1fr) minmax(110px,1fr) 86px 104px auto;gap:6px;align-items:center;padding:6px 8px;border-radius:6px;background:rgba(15,27,48,.85);border:1px solid rgba(96,165,250,.18)}
+.promo-manual-av{width:34px;height:34px;border-radius:50%;overflow:hidden;display:grid;place-items:center;background:#132640;border:1.5px solid rgba(125,211,252,.45);cursor:pointer;color:#bae6fd;font-size:13px;font-weight:800;flex-shrink:0}
+.promo-manual-av img{width:100%;height:100%;object-fit:cover;display:block}
+.promo-manual-row input,.promo-manual-row select{padding:6px 8px;border-radius:4px;background:#070e19;border:1px solid #3c5068;color:#eaf4ff;font-size:12px;min-width:0;width:100%}
+.promo-manual-tools{display:flex;gap:3px}
+.promo-manual-tools .stu-mini-btn{padding:4px 7px!important;min-height:0!important;font-size:12px!important}
+.stu-sub-fold{margin-top:4px;font-size:12px;color:#93adc8}
+.stu-sub-fold summary{cursor:pointer}
 #predict-view.predict-scene{
   background:
     radial-gradient(ellipse 36% 42% at 10% 88%,rgba(110,184,255,.08),transparent 54%),

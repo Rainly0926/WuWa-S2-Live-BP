@@ -12,16 +12,15 @@
   </aside>
   <h2>播出流程</h2>
   <div id="stu-bp-director-bar" class="stu-bp-director-bar" hidden role="status"></div>
-  <nav class="broadcast-nav" aria-label="切换播出画面"><button data-scene="bp">1 · BP 选角</button><button data-scene="versus">2 · BP结束 PK页面</button><button data-scene="warmup">3 · 选手热身(双画面)</button><button data-scene="predict">4 · 比分预测</button><button data-scene="ready">5 · 比赛实况</button><a id="show-output" target="jiuyu-output">打开播出画面</a><a id="show-control" target="_blank">BP 选角操作</a></nav>
-  <p>这里是操作台。先点击“打开播出画面”打开独立播出页，再在这里切换 BP、阵容对阵／候场、比赛实况，或右侧一键切换赛果与赛程展示。</p>
+  <nav class="broadcast-nav" aria-label="切换播出画面"><button data-scene="bp">1 · BP 选角</button><button data-scene="versus">2 · PK 对阵</button><button data-scene="warmup">3 · 双画面热身</button><button data-scene="predict">4 · 比分预测</button><button data-scene="ready">5 · 比赛实况</button><a id="show-output" target="jiuyu-output">打开播出画面</a><a id="show-control" target="_blank">BP 选角操作</a><a id="show-draw" target="_blank">16 强抽签</a></nav>
 
   <div class="stu-dual-grid">
     <section class="stu-card" aria-label="选手头像与本期解说配置">
-      <h3 class="stu-card-title">选手头像（可添加 / 修改，直播端展示）</h3>
+      <h3 class="stu-card-title">选手头像（直播端顶部展示）</h3>
       <div class="stu-avatar-row">${[1,2].map(p=>`<div class="stu-avatar-box"><strong id="stu-avatar-title-${p}">选手 ${p===1?'A':'B'}</strong><div class="stu-avatar-ring"><span id="avatar-preview-init-${p}">${p===1?'A':'B'}</span><img id="avatar-preview-${p}" alt="" hidden></div><div class="stu-avatar-actions"><button type="button" class="stu-mini-btn" data-avatar-pick="${p}">选择文件</button><button type="button" class="stu-mini-btn" data-clear="${p}">清除</button></div><span class="stu-avatar-status" id="avatar-status-${p}">未选择文件</span><input id="avatar-file-${p}" type="file" accept="image/png,image/jpeg,image/webp" hidden></div>`).join('')}</div>
       <div class="stu-avatar-lib" aria-label="选手头像素材库">
         <div class="stu-avatar-lib-head">
-          <strong>选手头像素材库（一键设为 A / B 方）</strong>
+          <strong>选手头像素材库（一键设 A / B）</strong>
           <div class="stu-avatar-lib-actions">
             <button type="button" class="stu-mini-btn" id="avatar-lib-import-btn">批量导入素材</button>
             <button type="button" class="stu-mini-btn" id="avatar-lib-refresh-btn">刷新文件夹</button>
@@ -29,52 +28,87 @@
             <input id="avatar-lib-files" type="file" accept="image/png,image/jpeg,image/webp" multiple hidden>
           </div>
         </div>
-        <p class="stu-avatar-lib-tip">把选手图片（PNG/JPG/WebP，建议用选手名命名）放进 <code>images/players/</code> 点「刷新文件夹」，或点「批量导入素材」一次选多张；点「设A / 设B」自动压缩并同步至远端 OBS。</p>
+        <p class="stu-avatar-lib-tip">把选手图片放进 <code>images/players/</code> 点「刷新文件夹」，或点「批量导入素材」多选；点「设A / 设B」自动压缩并同步至远端 OBS。</p>
         <div class="stu-avatar-lib-grid" id="stu-avatar-lib-grid"></div>
       </div>
-      <details><summary>高级：用图片地址代替（选手头像链接）</summary><div class="avatar-fields">${[1,2].map(p=>`<div><label for="avatar-path-${p}">P${p} 头像路径或 HTTPS 图片地址</label><input id="avatar-path-${p}" type="text" placeholder="例如 ./aw.jpg" maxlength="2000"><button data-save="${p}">保存 P${p} 头像</button></div>`).join('')}</div></details>
       <div class="stu-sub-block">
-        <h3 class="stu-card-title">本期解说（1—3 位 · 圆形头像圈 + 抖音号）</h3>
-        <div class="stu-caster-list">${[0,1,2].map(i=>`<div class="stu-caster-row"><div class="stu-caster-ring" data-caster-pick="${i}" title="点击上传解说 ${i+1} 头像"><span id="caster-init-${i}">${i+1}</span><img id="caster-preview-${i}" alt="" hidden></div><div class="stu-caster-fields"><div class="stu-caster-top"><label><input type="checkbox" id="caster-enabled-${i}"> 解说 ${i+1} 展示</label><button type="button" class="stu-mini-btn" data-caster-pick="${i}">上传头像</button><button type="button" class="stu-mini-btn" data-caster-clear="${i}">清除</button><input id="caster-file-${i}" type="file" accept="image/png,image/jpeg,image/webp" hidden></div><div class="stu-caster-inputs"><input id="caster-name-${i}" type="text" maxlength="24" placeholder="解说昵称（如 HHH）"><input id="caster-handle-${i}" type="text" maxlength="40" placeholder="抖音号（选填）"></div></div></div>`).join('')}</div>
+        <h3 class="stu-card-title">本期解说（1—3 位 · 直播端底部居中展示）</h3>
+        <div class="stu-caster-list">${[0,1,2].map(i=>`<div class="stu-caster-row"><div class="stu-caster-ring" data-caster-pick="${i}" title="点击上传解说 ${i+1} 头像"><span id="caster-init-${i}">${i+1}</span><img id="caster-preview-${i}" alt="" hidden></div><div class="stu-caster-fields"><div class="stu-caster-top"><label><input type="checkbox" id="caster-enabled-${i}"> 解说 ${i+1} 展示</label><button type="button" class="stu-mini-btn" data-caster-pick="${i}">上传头像</button><button type="button" class="stu-mini-btn" data-caster-clear="${i}">清除</button><input id="caster-file-${i}" type="file" accept="image/png,image/jpeg,image/webp" hidden></div><div class="stu-caster-inputs"><input id="caster-name-${i}" type="text" maxlength="24" placeholder="解说昵称（如 狐狸）"><input id="caster-handle-${i}" type="text" maxlength="40" placeholder="抖音号（选填）"></div></div></div>`).join('')}</div>
       </div>
     </section>
 
-    <section class="stu-card" aria-label="多平台直播地址与快捷控制">
-      <h3 class="stu-card-title">直播地址（抖音 / 快手 / B站，保存后可一键切换画面）</h3>
+    <section class="stu-card" aria-label="直播画面与比分控制">
+      <h3 class="stu-card-title">直播画面切换（抖音 / 快手 / B站）</h3>
       ${[1,2].map(p=>`<div class="stu-plat-group"><strong id="plat-owner-${p}" data-plat-owner="${p}">玩家${p===1?'一':'二'}</strong>${[['douyin','抖音'],['kuaishou','快手'],['bilibili','B站']].map(([k,lbl])=>`<div class="stu-plat-row"><span>${lbl}</span><input id="plat-url-${p}-${k}" type="text" maxlength="4000" placeholder="粘贴该平台直播间地址"><button type="button" data-plat-save="${p}:${k}">保存</button></div>`).join('')}</div>`).join('')}
-      <h4 class="stu-section-label">当前直播画面切换</h4>
       <div class="stu-matrix">${[1,2].flatMap(p=>[['douyin','抖音'],['kuaishou','快手'],['bilibili','B站']].map(([k,lbl])=>`<button type="button" class="stu-matrix-btn" data-plat-switch="${p}:${k}"><b data-plat-owner="${p}">玩家${p===1?'一':'二'}</b><small>${lbl}</small></button>`)).join('')}</div>
-      <h4 class="stu-section-label">当前队伍（独立标记，不与直播地址联动 · <span id="stu-squad-target">当前 A 方</span>）</h4>
+      <div class="stu-quick-toggles">
+        <label><input type="checkbox" id="quick-audio"> 🔊 播放当前直播间声音</label>
+        <label><input type="checkbox" id="quick-auto-open" checked> 🚀 切实况/热身自动开抖音窗</label>
+      </div>
+
+      <h4 class="stu-section-label">当前队伍（<span id="stu-squad-target">当前 A 方</span>）</h4>
       <div class="stu-team-row">${[1,2,3].map(t=>`<button type="button" class="stu-team-btn" data-quick-squad="${t}">第${t}队</button>`).join('')}</div>
-      <h4 class="stu-section-label">当前比分（手动修改）</h4>
+
+      <h4 class="stu-section-label">大比分（直播端顶部居中展示）</h4>
       <div class="stu-inline-row"><span data-plat-owner="1">玩家一</span><input id="match-score-1" type="number" min="0" max="99" value="0"><span data-plat-owner="2">玩家二</span><input id="match-score-2" type="number" min="0" max="99" value="0"><button type="button" id="apply-match-score">应用比分</button></div>
-      <h4 class="stu-section-label">当前选手分数（游戏内队伍得分，如 5000，留空清除）</h4>
-      <div class="stu-inline-row"><span data-plat-owner="1">玩家一</span><input id="cur-team-score-1" type="number" min="0" step="any" placeholder="留空"><span data-plat-owner="2">玩家二</span><input id="cur-team-score-2" type="number" min="0" step="any" placeholder="留空"><button type="button" id="apply-cur-team-score">应用分数</button></div>
+
+      <section class="team-score-tools stu-inline-scores" aria-label="三队分数明细">
+        <div class="stu-inline-scores-head">
+          <h4 class="stu-section-label" style="margin:0;">三队分数明细（实时保存）</h4>
+          <button type="button" id="next-game-reset" class="stu-mini-btn" style="border-color:#d4a74a;color:#f5d68a;">🔄 一键开下一局</button>
+        </div>
+        <div class="team-score-sides">${[1,2].map(p=>`<div><strong id="score-player-${p}">${p===1?'A':'B'} · 玩家${p===1?'一':'二'}</strong><div class="team-score-fields">${[1,2,3].map(t=>`<label for="team-score-${p}-${t}">第${t}队<input id="team-score-${p}-${t}" type="number" min="0" step="any" placeholder="— " aria-invalid="false"></label>`).join('')}</div></div>`).join('')}</div>
+        <div class="team-score-status"><span id="team-scores-feedback" role="status">输入即更新，清空显示 —</span></div>
+      </section>
     </section>
   </div>
 
-  <section class="quick-source stu-live-ops" aria-label="直播窗口打开与采集控制"><h3>⚡ 单路地址接入与窗口采集（支持网页全屏与 OBS 捕获）</h3><div class="quick-rows">${[1,2].map(p=>`<div class="quick-row ${p===1?'blue':'red'}"><div class="quick-head"><b>${p===1?'A':'B'} 方</b><span class="quick-state" id="quick-state-${p}">未接入</span></div><div class="quick-input"><input id="quick-url-${p}" type="text" maxlength="4000" placeholder="填写 ${p===1?'A':'B'} 方直播间链接（抖音/B站/直链）" autocomplete="off"><button type="button" data-quick-go="${p}">保存并接入</button></div><div class="quick-steps" id="quick-steps-${p}" hidden><p id="quick-tip-${p}"></p><button type="button" data-quick-room="${p}">① 打开直播间</button><button type="button" data-quick-capture="${p}">② 采集画面上台</button></div></div>`).join('')}</div><div style="display:flex;gap:20px;align-items:center;flex-wrap:wrap;margin-top:12px;"><label class="quick-audio"><input type="checkbox" id="quick-auto-open" checked><span>🚀 <strong>切到实况/热身时自动打开直播间窗口</strong> <small>（按屏幕大小打开；请在窗口里点播放器的“网页全屏”，再点“② 采集画面上台”）</small></span></label><label class="quick-audio"><input type="checkbox" id="quick-audio"><span>🔊 播放直播间声音 <small>（当前播出方出声，另一方静音）</small></span></label></div></section>
-  <div class="console-ops-grid"><div class="console-live-column">
-  <div class="source-switch"><strong>直播来源</strong><button data-source="1">A · 玩家一 · 切换直播</button><button data-source="2">B · 玩家二 · 切换直播</button></div>
-  <div class="team-selectors">${[1,2].map(p=>`<section class="team-panel ${p===1?'blue':'red'}" aria-label="${p===1?'A':'B'} 方当前队伍"><strong id="team-player-${p}">${p===1?'A':'B'} · 玩家${p===1?'一':'二'}</strong><div class="team-buttons">${[1,2,3].map(t=>`<button id="team-${p}-${t}" type="button">第 ${t} 队</button>`).join('')}</div></section>`).join('')}</div>
-  <section class="attempt-tools" aria-label="当前队伍计次"><p id="current-attempt-target">当前计次：A · 玩家一 · 第 1 队</p><div class="attempt-grid"><div><span>10 秒重开剩余</span><strong><b id="restart-remaining">5</b><small>/ 5</small></strong><button id="consume-restarts" type="button">消耗 1 次重开</button><button id="restore-restarts" type="button" class="secondary-action" disabled>误扣 +1（撤回重开）</button><button id="reset-restarts" type="button" class="secondary-action">重置本队重开</button></div><div><span>计分剩余</span><strong><b id="score-attempt-remaining">2</b><small>/ 2</small></strong><button id="consume-scoreAttempts" type="button">消耗 1 次计分</button><button id="restore-scoreAttempts" type="button" class="secondary-action" disabled>误扣 +1（撤回计分）</button><button id="reset-scoreAttempts" type="button" class="secondary-action">重置本队计分</button></div></div><p class="attempt-hint">计次仅作用于上方“当前计次”的选手与队伍；消耗、撤回或重置次数不会更改比分。</p></section>
-  </div><div class="console-wait-column">
-  <section class="waiting-tools" aria-label="候场倒计时"><strong>阵容对阵／候场倒计时</strong><label for="waiting-duration">时长（秒）<input id="waiting-duration" type="number" min="0" max="7200" step="1" value="300"></label><button id="waiting-apply" type="button">应用候场时长</button><output id="waiting-time">05:00</output><button id="waiting-start" type="button">开始／继续候场</button><button id="waiting-pause" type="button">暂停候场</button><button id="waiting-reset" type="button">重置候场</button><p>倒计时结束后仍由导播手动切换比赛实况；可先设置直播来源，再切屏。</p></section>
-  </div></div>
-  <details open><summary>比分预测嘉宾设置（头像／名字／抖音号／比分）</summary><div id="predict-editor" class="predict-editor"></div><label class="source-audio-label"><input id="warmup-cutout" type="checkbox">热身画面透明镂空模式（供 OBS 叠加窗口捕获）</label></details>
-  <details><summary>赛果 / 今日赛程 / 未来赛程 / 选手晋级 配置</summary><div class="stu-ext-box">
+  <details class="stu-fold"><summary>赛果 / 今日赛程 / 未来赛程 / 选手晋级（手动编辑）</summary><div class="stu-ext-box">
     <div class="stu-ext-row"><strong>本场赛果胜方：</strong><button type="button" class="stu-mini-btn" data-res-win="0">按比分自动</button><button type="button" class="stu-mini-btn" data-res-win="1">A方 胜出</button><button type="button" class="stu-mini-btn" data-res-win="2">B方 胜出</button></div>
     <div class="stu-ext-row"><label style="flex:1;min-width:250px;">今日赛程（每行：时间 | 轮次 | A方 | B方 | 解说阵容 | BO3）<textarea id="sched-today-text"></textarea></label><label style="flex:1;min-width:250px;">未来赛程（每行：日期时间 | 轮次 | A方 | B方 | 解说阵容 | BO3）<textarea id="sched-future-text"></textarea></label><button type="button" id="sched-save-btn" class="stu-mini-btn">保存赛程预告</button></div>
-    <div class="stu-ext-row"><label>晋级页标题 <input id="promo-title-in" type="text" maxlength="40" value="选手晋级榜"></label><label style="flex:1;min-width:260px;">晋级选手（每行：组别 | 选手名 | 比分/备注 | 状态）<textarea id="promo-slots-text"></textarea></label><button type="button" id="promo-save-btn" class="stu-mini-btn">保存晋级名单</button></div>
+    <div class="stu-promo-manual">
+      <div class="stu-promo-manual-head">
+        <label>晋级页标题 <input id="promo-title-in" type="text" maxlength="40" value="选手晋级榜"></label>
+        <div class="stu-promo-manual-actions">
+          <button type="button" class="stu-mini-btn" id="promo-add-row-btn">+ 添加晋级选手</button>
+          <button type="button" class="stu-mini-btn" id="promo-clear-all-btn">清空名单</button>
+          <button type="button" class="stu-mini-btn is-primary" id="promo-save-manual-btn">保存并同步晋级页</button>
+        </div>
+      </div>
+      <p class="stu-avatar-lib-tip">手动管理晋级名单：点击每行头像可上传图片（或从右侧下拉选头像库已有选手），支持自由增删和 ↑/↓ 调整排序。</p>
+      <div id="promo-manual-list" class="promo-manual-list"></div>
+      <details class="stu-sub-fold"><summary>批量文本模式（粘贴多行快速导入）</summary>
+        <div class="stu-ext-row" style="margin-top:8px;"><label style="flex:1;min-width:260px;">晋级选手（每行：组别 | 选手名 | 比分/备注 | 状态）<textarea id="promo-slots-text"></textarea></label><button type="button" id="promo-save-btn" class="stu-mini-btn">按文本覆盖保存</button></div>
+      </details>
+    </div>
   </div></details>
-  <section class="team-score-tools" aria-label="直播比分"><div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:8px;"><h3 style="margin:0;">三队分数明细</h3><button type="button" id="next-game-reset" class="stu-mini-btn" style="border-color:#d4a74a;color:#f5d68a;">🔄 一键开下一局（清 6 队分数与重开/计分次数）</button></div><div class="team-score-sides">${[1,2].map(p=>`<div><strong id="score-player-${p}">${p===1?'A':'B'} · 玩家${p===1?'一':'二'}</strong><div class="team-score-fields">${[1,2,3].map(t=>`<label for="team-score-${p}-${t}">第 ${t} 队<input id="team-score-${p}-${t}" type="number" min="0" step="any" placeholder="未录入" aria-invalid="false"></label>`).join('')}</div></div>`).join('')}</div><div class="team-score-status"><span id="team-scores-feedback" role="status">实时保存，输入即更新；清空显示 —</span></div></section>
-  <details><summary>高级：手动配置直播链接</summary><div class="source-fields">${[1,2].map(p=>`<div><label for="source-kind-${p}">${p===1?'A':'B'} 方视频来源</label><select id="source-kind-${p}"><option value="webrtc">选手投屏</option><option value="room">B 站直播间链接</option><option value="douyin">抖音直播间</option><option value="media">视频直链（HLS / MP4 / WebM）</option></select><label for="source-url-${p}">直播间链接或视频地址</label><input id="source-url-${p}" type="text" maxlength="4000" placeholder="https://live.douyin.com/房间号 或 B站"><button data-save-source="${p}">应用 ${p===1?'A':'B'} 方来源</button><p id="source-feedback-${p}" role="status"></p></div>`).join('')}</div><p>B 站房间由后台解析，抖音房间打开后由 OBS 窗口捕获。未开播和解析失败会显示原因。</p><label class="source-audio-label"><input id="source-audio" type="checkbox">开启当前直播来源声音（另一来源始终静音）</label></details>
-  <details><summary>播出音效与音量调试</summary><div class="audio-tools"><button id="enable-audio" title="浏览器需要先点击一次才能播放声音">开启播出声音（点一次）</button><button id="try-pick" title="试听已选中角色的出场语音">试听选中角色语音</button><button id="try-ban" title="试听禁用角色的提示音">试听禁用提示音</button><label for="show-volume">音量</label><input id="show-volume" type="range" min="0" max="0.7" step="0.05" value="0.3"></div><p>浏览器需点击启用音效，OBS 需打开浏览器源音频。</p></details>
+
+  <details class="stu-fold"><summary>候场倒计时 &amp; 比分预测嘉宾设置（需要时展开）</summary><div class="stu-ext-box">
+    <section class="waiting-tools stu-compact-waiting" aria-label="候场倒计时"><strong>候场倒计时</strong><label for="waiting-duration">时长（秒）<input id="waiting-duration" type="number" min="0" max="7200" step="1" value="300"></label><button id="waiting-apply" type="button">应用时长</button><output id="waiting-time">05:00</output><button id="waiting-start" type="button">开始／继续</button><button id="waiting-pause" type="button">暂停</button><button id="waiting-reset" type="button">重置</button></section>
+    <div id="predict-editor" class="predict-editor"></div>
+    <label class="source-audio-label"><input id="warmup-cutout" type="checkbox">热身画面透明镂空模式（供 OBS 叠加窗口捕获）</label>
+  </div></details>
+
+  <details class="stu-fold"><summary>高级设置（窗口采集 / 手动视频直链 / 头像外链 / 音效调试）</summary><div class="stu-ext-box">
+    <section class="quick-source stu-live-ops" aria-label="单路窗口采集控制"><h4 class="stu-section-label" style="margin-top:0;">单路地址接入与窗口采集（支持网页全屏与 OBS 捕获）</h4><div class="quick-rows">${[1,2].map(p=>`<div class="quick-row ${p===1?'blue':'red'}"><div class="quick-head"><b>${p===1?'A':'B'} 方</b><span class="quick-state" id="quick-state-${p}">未接入</span></div><div class="quick-input"><input id="quick-url-${p}" type="text" maxlength="4000" placeholder="填写 ${p===1?'A':'B'} 方直播间链接（抖音/B站/直链）" autocomplete="off"><button type="button" data-quick-go="${p}">保存并接入</button></div><div class="quick-steps" id="quick-steps-${p}" hidden><p id="quick-tip-${p}"></p><button type="button" data-quick-room="${p}">① 打开直播间</button><button type="button" data-quick-capture="${p}">② 采集画面上台</button></div></div>`).join('')}</div></section>
+    <div class="source-fields">${[1,2].map(p=>`<div><label for="source-kind-${p}">${p===1?'A':'B'} 方视频来源</label><select id="source-kind-${p}"><option value="webrtc">选手投屏</option><option value="room">B 站直播间链接</option><option value="douyin">抖音直播间</option><option value="media">视频直链（HLS / MP4 / WebM）</option></select><label for="source-url-${p}">直播间链接或视频地址</label><input id="source-url-${p}" type="text" maxlength="4000" placeholder="https://live.douyin.com/房间号 或 B站"><button data-save-source="${p}">应用 ${p===1?'A':'B'} 方来源</button><p id="source-feedback-${p}" role="status"></p></div>`).join('')}</div>
+    <label class="source-audio-label"><input id="source-audio" type="checkbox">开启当前直播来源声音（另一来源始终静音）</label>
+    <div class="avatar-fields">${[1,2].map(p=>`<div><label for="avatar-path-${p}">P${p} 头像路径或 HTTPS 图片地址</label><input id="avatar-path-${p}" type="text" placeholder="例如 ./aw.jpg" maxlength="2000"><button data-save="${p}">保存 P${p} 头像</button></div>`).join('')}</div>
+    <div class="audio-tools"><button id="enable-audio" title="浏览器需要先点击一次才能播放声音">开启播出声音（点一次）</button><button id="try-pick" title="试听已选中角色的出场语音">试听选中角色语音</button><button id="try-ban" title="试听禁用角色的提示音">试听禁用提示音</button><label for="show-volume">音量</label><input id="show-volume" type="range" min="0" max="0.7" step="0.05" value="0.3"></div>
+    <div class="stu-legacy-hidden" aria-hidden="true">
+      <div class="source-switch"><button data-source="1">A</button><button data-source="2">B</button></div>
+      <div class="team-selectors">${[1,2].map(p=>`<section class="team-panel"><strong id="team-player-${p}"></strong><div class="team-buttons">${[1,2,3].map(t=>`<button id="team-${p}-${t}" type="button">第 ${t} 队</button>`).join('')}</div></section>`).join('')}</div>
+      <section class="attempt-tools"><p id="current-attempt-target"></p><b id="restart-remaining">5</b><button id="consume-restarts" type="button"></button><button id="restore-restarts" type="button"></button><button id="reset-restarts" type="button"></button><b id="score-attempt-remaining">2</b><button id="consume-scoreAttempts" type="button"></button><button id="restore-scoreAttempts" type="button"></button><button id="reset-scoreAttempts" type="button"></button></section>
+      <div class="stu-inline-row"><input id="cur-team-score-1" type="number"><input id="cur-team-score-2" type="number"><button type="button" id="apply-cur-team-score"></button></div>
+    </div>
+  </div></details>
+
   <p class="tool-status" id="show-sync" role="status"></p><p class="tool-status" id="show-message" role="status"></p></section></div>`;
   const params = new URLSearchParams(location.search);
   function link(file, extra){ const u = new URL(file,location.href); for(const key of ['local','channel','broker']) if(params.has(key)) u.searchParams.set(key,params.get(key)); if(extra) u.searchParams.set('output','1'); return u.href; }
   document.getElementById('show-output').href=link('broadcast.html',false);
   document.getElementById('show-control').href=link('control.html');
+  const drawNavLink=document.getElementById('show-draw');if(drawNavLink)drawNavLink.href=link('draw.html');
   const msg = text=>document.getElementById('show-message').textContent=text;
   host.querySelectorAll('[data-scene]').forEach(b=>b.onclick=()=>{
     const sc=b.dataset.scene;
@@ -361,7 +395,7 @@
   }
   function renderAvatarLibrary(){
     const grid = document.getElementById('stu-avatar-lib-grid');
-    if(!grid || typeof document.createElement !== 'function') return;
+    if(!grid || typeof grid.appendChild !== 'function' || typeof document.createElement !== 'function') return;
     const localItems = readLocalAvatarLib().map((x, idx) => ({...x, source: 'local', localIdx: idx}));
     const diskItems = folderAvatars.map(x => ({name: x.name, src: x.url, source: 'folder'}));
     const merged = [...diskItems, ...localItems];
@@ -416,6 +450,7 @@
       const data = await resp.json();
       folderAvatars = Array.isArray(data?.items) ? data.items : [];
       renderAvatarLibrary();
+      if(typeof renderPromoManualEditor==='function'&&!promoManualDirty)renderPromoManualEditor();
       if(!quiet) msg(folderAvatars.length ? ('已扫描 images/players/：加载 ' + folderAvatars.length + ' 张选手头像素材。') : 'images/players/ 文件夹中暂无图片，可放入 PNG/JPG/WebP 或点「批量导入素材」。');
     }catch(_){
       renderAvatarLibrary();
@@ -456,6 +491,7 @@
       libFiles.value = '';
       if(added && saveLocalAvatarLib(current)){
         renderAvatarLibrary();
+        if(typeof renderPromoManualEditor==='function'&&!promoManualDirty)renderPromoManualEditor();
         msg('已批量导入 ' + added + ' 张选手头像素材，点击「设A / 设B」即可一键切换。');
       }else if(!added){
         msg('未导入有效图片，请选择 12MB 内的 PNG/JPG/WebP 文件。');
@@ -695,11 +731,150 @@
     window.BroadcastSession.set({scheduleData:{todayMatches,futureMatches}});
     msg('今日与未来赛程已保存。');
   };
+  // 手动晋级选手可视化管理（逐行增删、排序、手动编辑与选头像）
+  let promoManualSlots = [];
+  let promoManualDirty = false;
+  function getAvatarPoolForPromo(){
+    const localItems = readLocalAvatarLib().map(x => ({name: x.name, src: x.src}));
+    const diskItems = folderAvatars.map(x => ({name: x.name, src: x.url}));
+    return [...diskItems, ...localItems];
+  }
+  function commitPromoManual(silent=false){
+    const stageTitle = document.getElementById('promo-title-in')?.value || '选手晋级榜';
+    const slots = promoManualSlots.map(x => ({
+      group: String(x.group || '').trim().slice(0, 24),
+      player: String(x.player || '').trim().slice(0, 32),
+      scoreText: String(x.scoreText || '').trim().slice(0, 32),
+      status: String(x.status || '已晋级').trim().slice(0, 16) || '已晋级',
+      avatar: window.BroadcastModel.safeAvatar(x.avatar || ''),
+    })).filter(x => x.player || x.group);
+    promoManualDirty = false;
+    window.BroadcastSession.set({promotionData: {stageTitle, slots}});
+    if(!silent) msg('已保存并同步 ' + slots.length + ' 位晋级选手。');
+  }
+  function renderPromoManualEditor(){
+    const listEl = document.getElementById('promo-manual-list');
+    if(!listEl || typeof listEl.appendChild !== 'function' || typeof document.createElement !== 'function') return;
+    const pool = getAvatarPoolForPromo();
+    listEl.replaceChildren?.();
+    if(!promoManualSlots.length){
+      const empty = document.createElement('div');
+      empty.className = 'stu-avatar-lib-empty';
+      empty.textContent = '暂无晋级选手：点击上方「+ 添加晋级选手」手动录入';
+      listEl.appendChild(empty);
+      return;
+    }
+    promoManualSlots.forEach((slot, idx) => {
+      const row = document.createElement('div');
+      row.className = 'promo-manual-row';
+
+      const avWrap = document.createElement('div');
+      avWrap.className = 'promo-manual-av';
+      avWrap.title = '点击上传该选手头像';
+      if(slot.avatar){
+        const img = document.createElement('img'); img.src = slot.avatar; img.alt = slot.player || '';
+        avWrap.appendChild(img);
+      }else{
+        const sp = document.createElement('span'); sp.textContent = Array.from(slot.player || String(idx + 1)).slice(0, 1).join('');
+        avWrap.appendChild(sp);
+      }
+      const fileIn = document.createElement('input');
+      fileIn.type = 'file'; fileIn.accept = 'image/png,image/jpeg,image/webp'; fileIn.hidden = true;
+      avWrap.onclick = () => fileIn.click?.();
+      fileIn.onchange = async () => {
+        const file = fileIn.files?.[0]; if(!file) return;
+        if(!['image/jpeg','image/png','image/webp'].includes(file.type) || file.size > 12*1024*1024){ msg('请选择 12MB 内的 PNG/JPG/WebP 头像。'); return; }
+        let url = '';
+        try{
+          url = URL.createObjectURL(file);
+          slot.avatar = await compressImageUrlToData(url, 160, 14000);
+          promoManualDirty = true;
+          renderPromoManualEditor();
+          commitPromoManual(false);
+        }catch(err){ msg('头像加载失败：' + err.message); }
+        finally{ if(url) URL.revokeObjectURL(url); fileIn.value = ''; }
+      };
+
+      const inGroup = document.createElement('input');
+      inGroup.type = 'text'; inGroup.placeholder = '组别(如 直邀/A组)'; inGroup.maxLength = 24; inGroup.value = slot.group || '';
+      inGroup.oninput = () => { slot.group = inGroup.value; promoManualDirty = true; };
+
+      const inPlayer = document.createElement('input');
+      inPlayer.type = 'text'; inPlayer.placeholder = '选手名'; inPlayer.maxLength = 32; inPlayer.value = slot.player || '';
+      inPlayer.oninput = () => { slot.player = inPlayer.value; promoManualDirty = true; };
+
+      const inScore = document.createElement('input');
+      inScore.type = 'text'; inScore.placeholder = '成绩/备注(如 3胜0负)'; inScore.maxLength = 32; inScore.value = slot.scoreText || '';
+      inScore.oninput = () => { slot.scoreText = inScore.value; promoManualDirty = true; };
+
+      const selStatus = document.createElement('select');
+      ['已晋级','直邀','待定','淘汰'].forEach(st => {
+        const opt = document.createElement('option'); opt.value = st; opt.textContent = st;
+        if((slot.status || '已晋级') === st) opt.selected = true;
+        selStatus.appendChild(opt);
+      });
+      selStatus.onchange = () => { slot.status = selStatus.value; promoManualDirty = true; };
+
+      const selAv = document.createElement('select');
+      selAv.className = 'promo-av-pick';
+      const defOpt = document.createElement('option'); defOpt.value = ''; defOpt.textContent = slot.avatar ? '更换头像…' : '选头像库…';
+      selAv.appendChild(defOpt);
+      if(slot.avatar){
+        const clrOpt = document.createElement('option'); clrOpt.value = '__clear__'; clrOpt.textContent = '清除头像';
+        selAv.appendChild(clrOpt);
+      }
+      pool.forEach((pItem, pi) => {
+        const opt = document.createElement('option'); opt.value = String(pi); opt.textContent = pItem.name;
+        selAv.appendChild(opt);
+      });
+      selAv.onchange = async () => {
+        const val = selAv.value; selAv.value = '';
+        if(!val) return;
+        if(val === '__clear__'){ slot.avatar = ''; promoManualDirty = true; renderPromoManualEditor(); commitPromoManual(true); return; }
+        const picked = pool[Number(val)]; if(!picked) return;
+        try{
+          slot.avatar = picked.src.startsWith('data:') ? picked.src : await compressImageUrlToData(picked.src, 160, 14000);
+          if(!slot.player) slot.player = picked.name;
+          promoManualDirty = true; renderPromoManualEditor(); commitPromoManual(false);
+        }catch(err){ msg('读取头像库图片失败：' + err.message); }
+      };
+
+      const tools = document.createElement('div');
+      tools.className = 'promo-manual-tools';
+      const upBtn = document.createElement('button'); upBtn.type = 'button'; upBtn.className = 'stu-mini-btn'; upBtn.textContent = '↑'; upBtn.disabled = idx === 0;
+      upBtn.onclick = () => { if(idx > 0){ [promoManualSlots[idx-1], promoManualSlots[idx]] = [promoManualSlots[idx], promoManualSlots[idx-1]]; promoManualDirty = true; renderPromoManualEditor(); } };
+      const dnBtn = document.createElement('button'); dnBtn.type = 'button'; dnBtn.className = 'stu-mini-btn'; dnBtn.textContent = '↓'; dnBtn.disabled = idx === promoManualSlots.length - 1;
+      dnBtn.onclick = () => { if(idx < promoManualSlots.length - 1){ [promoManualSlots[idx+1], promoManualSlots[idx]] = [promoManualSlots[idx], promoManualSlots[idx+1]]; promoManualDirty = true; renderPromoManualEditor(); } };
+      const rmBtn = document.createElement('button'); rmBtn.type = 'button'; rmBtn.className = 'stu-mini-btn'; rmBtn.textContent = '×'; rmBtn.title = '删除此行';
+      rmBtn.onclick = () => { promoManualSlots.splice(idx, 1); promoManualDirty = true; renderPromoManualEditor(); };
+      tools.append(upBtn, dnBtn, rmBtn);
+
+      row.append(avWrap, fileIn, inGroup, inPlayer, inScore, selStatus, selAv, tools);
+      listEl.appendChild(row);
+    });
+  }
+  const promoAddBtn = document.getElementById('promo-add-row-btn');
+  if(promoAddBtn) promoAddBtn.onclick = () => {
+    promoManualSlots.push({group: '', player: '', scoreText: '', status: '已晋级', avatar: ''});
+    promoManualDirty = true;
+    renderPromoManualEditor();
+  };
+  const promoClearBtn = document.getElementById('promo-clear-all-btn');
+  if(promoClearBtn) promoClearBtn.onclick = () => {
+    if(typeof confirm === 'function' && !confirm('确定清空全部晋级选手名单？')) return;
+    promoManualSlots = [];
+    commitPromoManual(false);
+    renderPromoManualEditor();
+  };
+  const promoSaveManualBtn = document.getElementById('promo-save-manual-btn');
+  if(promoSaveManualBtn) promoSaveManualBtn.onclick = () => commitPromoManual(false);
+
   const promoSaveBtn=document.getElementById('promo-save-btn');
   if(promoSaveBtn)promoSaveBtn.onclick=()=>{
     const stageTitle=document.getElementById('promo-title-in')?.value||'选手晋级榜';
     const prevSlots=window.BroadcastSession.get().promotionData?.slots||[];
     const slots=parseLines(document.getElementById('promo-slots-text')?.value,4).map(([group,player,scoreText,status],idx)=>({group:group||'',player:player||'',scoreText:scoreText||'',status:status||'已晋级',avatar:prevSlots[idx]?.avatar||''}));
+    promoManualDirty=false;
     window.BroadcastSession.set({promotionData:{stageTitle,slots}});
     msg('选手晋级名单已保存。');
   };
@@ -739,6 +914,16 @@
     const ptIn=document.getElementById('promo-title-in'),psText=document.getElementById('promo-slots-text');
     if(ptIn&&document.activeElement!==ptIn)ptIn.value=s.promotionData?.stageTitle||'';
     if(psText&&document.activeElement!==psText)psText.value=(s.promotionData?.slots||[]).map(x=>[x.group,x.player,x.scoreText,x.status].join(' | ')).join('\n');
+    const promoListEl=document.getElementById('promo-manual-list');
+    if(promoListEl&&!promoManualDirty&&!(promoListEl.contains?.(document.activeElement))){
+      const nextSlots=(s.promotionData?.slots||[]).map(x=>({group:x.group||'',player:x.player||'',scoreText:x.scoreText||'',status:x.status||'已晋级',avatar:x.avatar||''}));
+      const sig=JSON.stringify(nextSlots.map(x=>[x.group,x.player,x.scoreText,x.status,(x.avatar||'').slice(0,32)]));
+      if(promoListEl.dataset.sig!==sig||!promoListEl.children?.length){
+        promoListEl.dataset.sig=sig;
+        promoManualSlots=nextSlots;
+        renderPromoManualEditor();
+      }
+    }
 
     for(const p of [1,2]){
       const el=document.getElementById('avatar-path-'+p);if(!avatarDirty[p]&&document.activeElement!==el)el.value=s['p'+p+'avatar'].startsWith('data:')?'':s['p'+p+'avatar'];

@@ -202,3 +202,19 @@ test('S2-Rule6: BP 页与实况页均满足解说在底部中间、选手比分�
   const scorebarMatch = bHtml.match(/<header class="live-scorebar">[\s\S]*?<\/header>/);
   assert.ok(scorebarMatch && !scorebarMatch[0].includes('id="live-casters-bar"'), 'live match top-right header must not crowd casters bar');
 });
+
+test('S2-Rule5: 导播台已精简（移除冗余展开项、收敛高级功能、精简侧边栏）并支持手动晋级选手管理', () => {
+  const studioHtml = read('studio.html');
+  assert.ok(studioHtml.includes('data-console-link="draw.html"'), 'director sidebar must link directly to 16-player draw app');
+  assert.ok(!studioHtml.includes('data-console-link="player.html"'), 'director sidebar should omit unused player.html link');
+  assert.ok(!studioHtml.includes('data-console-link="stream.html"'), 'director sidebar should omit unused stream.html link');
+
+  const controlsJs = read('broadcast-controls.js');
+  assert.ok(!controlsJs.includes('<details open><summary>比分预测嘉宾设置'), 'prediction editor must not be expanded by default');
+  assert.ok(controlsJs.includes('id="promo-manual-list"'), 'studio must include manual promotion row editor');
+  assert.ok(controlsJs.includes('id="promo-add-row-btn"'), 'studio must include add promotion contestant button');
+  assert.ok(controlsJs.includes('id="promo-save-manual-btn"'), 'studio must include manual promotion save button');
+  assert.ok(controlsJs.includes('class="stu-legacy-hidden"'), 'legacy duplicate controls must be hidden cleanly');
+  assert.ok(read('broadcast.css').includes('.stu-legacy-hidden{display:none!important}'), 'broadcast.css must hide .stu-legacy-hidden');
+  assert.ok(read('broadcast-runtime.js').includes('promo-manual-list'), 'broadcast-runtime.js must be rebuilt with streamlined controls');
+});

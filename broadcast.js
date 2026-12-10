@@ -55,10 +55,10 @@
     desired=scene;
     if(current===scene){clearTimeout(timer);clearTimeout(swapTimer);timer=null;swapTimer=null;document.getElementById('scene-cover').classList.remove('active');return;}
     clearTimeout(timer);clearTimeout(swapTimer);timer=null;swapTimer=null;
-    const cover=document.getElementById('scene-cover');const sub=document.getElementById('cover-sub');if(sub)sub.textContent=({bp:'BAN & PICK · 阵容禁用挑选',versus:'PK · 阵容对阵',warmup:'WARM UP · 选手热身',predict:'SCORE PREDICTION · 比分预测',ready:'LIVE · 比赛实况',result:'MATCH RESULT · 本场比赛结果',schedule_today:'TODAY SCHEDULE · 今日赛程预告',schedule_future:'UPCOMING · 未来赛程预告',promotion:'PROMOTION · 选手晋级'})[desired]||'旧雨杯 · 鸣潮竞速赛';cover.classList.remove('active');void cover.offsetWidth;cover.classList.add('active');
+    const cover=document.getElementById('scene-cover');cover.classList.remove('active');void cover.offsetWidth;cover.classList.add('active');
     const reduced=matchMedia('(prefers-reduced-motion: reduce)').matches;
-    swapTimer=setTimeout(()=>{swapTimer=null;show(desired);window.JiuyuSFX?.play?.('transition');},reduced?0:750);
-    timer=setTimeout(()=>{timer=null;cover.classList.remove('active');},reduced?0:1650);
+    swapTimer=setTimeout(()=>{swapTimer=null;show(desired);window.JiuyuSFX?.play?.('transition');},reduced?0:360);
+    timer=setTimeout(()=>{timer=null;cover.classList.remove('active');},reduced?0:880);
   }
   function avatar(p,s){
     const value=s['p'+p+'avatar'];

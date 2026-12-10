@@ -200,25 +200,12 @@
     border-color: rgba(0,210,255,.3);
   }
 
-  /* 公会 logo：使用透明底的白色版本，直接落在深色背景上，不再用白色卡片承托 */
-  .guild-logo {
-    position: absolute;
-    left: 50%;
-    top: 81.5%;
-    z-index: 9;
-    width: 220px;
-    transform: translate(-50%, -50%);
-    filter: drop-shadow(0 0 22px rgba(0,210,255,.45));
-    opacity: 0;
-  }
-  .guild-logo img { display: block; width: 100%; height: auto; }
-
   .brand {
     position: absolute;
     left: 50%;
     top: 50%;
     z-index: 9;
-    width: 900px;
+    width: 1180px;
     transform: translate(-50%, -50%);
     text-align: center;
     opacity: 0;
@@ -226,57 +213,48 @@
     will-change: transform, opacity, filter;
   }
 
-  .eyebrow {
+  .brand-lockup {
     display: flex;
     align-items: center;
     justify-content: center;
-    gap: 18px;
-    margin-bottom: 18px;
-    color: var(--gold);
-    font-family: "Oswald", "Arial Narrow", sans-serif;
-    font-size: 21px;
-    font-weight: 600;
-    letter-spacing: 9px;
+    gap: 56px;
   }
 
-  .eyebrow::before,
-  .eyebrow::after {
-    content: "";
-    width: 130px;
-    height: 1px;
-    background: linear-gradient(90deg, transparent, var(--gold));
-    box-shadow: 0 0 10px rgba(229,185,96,.45);
+  .brand-divider {
+    width: 2px;
+    height: 122px;
+    flex-shrink: 0;
+    background: linear-gradient(180deg, transparent, var(--ice) 22%, #fff 50%, var(--ice) 78%, transparent);
+    box-shadow: 0 0 16px rgba(0,210,255,.7);
   }
 
-  .eyebrow::after { transform: scaleX(-1); }
+  .guild-logo {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    height: 148px;
+    filter: drop-shadow(0 0 22px rgba(0,210,255,.45));
+  }
+  .guild-logo img { display: block; height: 148px; width: auto; object-fit: contain; }
 
   h1 {
     margin: 0;
-    font-size: 146px;
+    font-size: 122px;
     font-weight: 900;
-    line-height: .96;
-    letter-spacing: .18em;
-    text-indent: .18em;
-    text-shadow: 0 0 14px rgba(191,247,255,.35), 0 8px 38px rgba(0,0,0,.78);
-  }
-
-  .subtitle {
-    margin-top: 24px;
-    color: #8bdff2;
-    font-family: "Oswald", "Noto Sans SC", sans-serif;
-    font-size: 22px;
-    font-weight: 600;
-    letter-spacing: 11px;
-    text-indent: 11px;
+    line-height: 1;
+    letter-spacing: .16em;
+    text-indent: .16em;
+    white-space: nowrap;
+    text-shadow: 0 0 18px rgba(191,247,255,.42), 0 8px 34px rgba(0,0,0,.78);
   }
 
   .pulse-line {
     width: 0;
-    height: 3px;
-    margin: 26px auto 0;
+    height: 2px;
+    margin: 28px auto 0;
     opacity: 0;
-    background: linear-gradient(90deg, transparent, var(--ice), #fff 50%, var(--gold), transparent);
-    box-shadow: 0 0 12px var(--ice), 0 0 26px rgba(0,210,255,.45);
+    background: linear-gradient(90deg, transparent, var(--ice), #fff 50%, var(--ice), transparent);
+    box-shadow: 0 0 12px var(--ice), 0 0 24px rgba(0,210,255,.45);
     will-change: width, opacity;
   }
 
@@ -358,24 +336,19 @@
 </style>
 </head>
 <body>
-<main id="transition" aria-label="旧雨杯鸣潮竞速赛转场动画">
+<main id="transition" aria-label="旧雨杯与蓝桉互娱快节奏转场动画">
   <div class="gate gate-left"></div>
   <div class="gate gate-right"></div>
   <div class="sweep sweep-left"></div>
   <div class="sweep sweep-right"></div>
-  <div class="speed-lines"></div>
-  <div class="hud-frame"></div>
-  <div class="axis"></div>
-  <div class="diamond"></div>
   <section class="brand">
-    <div class="eyebrow">WUTHERING WAVES TOURNAMENT</div>
-    <h1>旧雨杯</h1>
-    <div class="subtitle">鸣潮竞速赛</div>
+    <div class="brand-lockup">
+      <h1>旧雨杯</h1>
+      <span class="brand-divider" aria-hidden="true"></span>
+      <div class="guild-logo"><img src="./images/guild-lananhuyu-white.png" alt="蓝桉互娱"></div>
+    </div>
     <div class="pulse-line"></div>
   </section>
-  <div class="guild-logo"><img src="./images/guild-lananhuyu-white.png" alt="蓝桉互娱"></div>
-  <div class="corner-label left">JIUYU CUP · BROADCAST SYSTEM</div>
-  <div class="corner-label right">SCENE TRANSITION · 03.5 SEC</div>
   <div class="team team-left" id="team-left" hidden><div class="team-heading"><small>PLAYER 01</small><strong></strong></div><div class="team-cards"></div></div>
   <div class="team team-right" id="team-right" hidden><div class="team-heading"><small>PLAYER 02</small><strong></strong></div><div class="team-cards"></div></div>
   <div class="flash"></div>
@@ -388,8 +361,8 @@
 (() => {
   'use strict';
 
-  // 转场总时长：3.5 秒（按导播要求放慢；关键帧按比例排布，改此值即整体放慢）
-  const TOTAL = 3500;
+  // 快节奏品牌转场：1.0 秒（跳一下展示旧雨杯与蓝桉互娱，切场点 500ms）
+  const TOTAL = 1000;
   const params = new URLSearchParams(location.search);
   const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
   const fixedTime = params.has('t') ? Math.max(0, Math.min(TOTAL, Number(params.get('t')) || 0)) : null;
@@ -488,8 +461,8 @@
 
   const gateFrames = direction => [
     { offset: 0, transform: `translateX(${direction * 108}%)`, easing: 'cubic-bezier(.16,1,.3,1)' },
-    { offset: .28, transform: 'translateX(0%)' },
-    { offset: .68, transform: 'translateX(0%)', easing: 'cubic-bezier(.7,0,.84,0)' },
+    { offset: .24, transform: 'translateX(0%)' },
+    { offset: .72, transform: 'translateX(0%)', easing: 'cubic-bezier(.7,0,.84,0)' },
     { offset: 1, transform: `translateX(${direction * 108}%)` }
   ];
 
@@ -498,101 +471,37 @@
 
   animate('.sweep-left', [
     { offset: 0, transform: 'translateX(-650px) skewX(-14deg)', opacity: 0 },
-    { offset: .14, opacity: .85 },
-    { offset: .3, transform: 'translateX(420px) skewX(-14deg)', opacity: 0 },
-    { offset: .68, transform: 'translateX(240px) skewX(-14deg)', opacity: 0 },
-    { offset: .82, opacity: .75 },
+    { offset: .12, opacity: .85 },
+    { offset: .26, transform: 'translateX(420px) skewX(-14deg)', opacity: 0 },
+    { offset: .72, transform: 'translateX(240px) skewX(-14deg)', opacity: 0 },
+    { offset: .84, opacity: .75 },
     { offset: 1, transform: 'translateX(-720px) skewX(-14deg)', opacity: 0 }
   ]);
 
   animate('.sweep-right', [
     { offset: 0, transform: 'translateX(650px) skewX(14deg)', opacity: 0 },
-    { offset: .14, opacity: .85 },
-    { offset: .3, transform: 'translateX(-420px) skewX(14deg)', opacity: 0 },
-    { offset: .68, transform: 'translateX(-240px) skewX(14deg)', opacity: 0 },
-    { offset: .82, opacity: .75 },
+    { offset: .12, opacity: .85 },
+    { offset: .26, transform: 'translateX(-420px) skewX(14deg)', opacity: 0 },
+    { offset: .72, transform: 'translateX(-240px) skewX(14deg)', opacity: 0 },
+    { offset: .84, opacity: .75 },
     { offset: 1, transform: 'translateX(720px) skewX(14deg)', opacity: 0 }
   ]);
 
-  animate('.speed-lines', [
-    { offset: 0, transform: 'scaleX(2.2)', opacity: 0 },
-    { offset: .12, opacity: .85 },
-    { offset: .28, transform: 'scaleX(1)', opacity: .15 },
-    { offset: .68, transform: 'scaleX(1)', opacity: .15 },
-    { offset: .82, opacity: .9 },
-    { offset: 1, transform: 'scaleX(2.5)', opacity: 0 }
-  ]);
-
-  animate('.hud-frame', [
-    { offset: 0, transform: 'scaleX(1.12)', opacity: 0 },
-    { offset: .27, opacity: 0 },
-    { offset: .34, transform: 'scaleX(1)', opacity: 1 },
-    { offset: .64, opacity: 1 },
-    { offset: .72, transform: 'scaleX(1.08)', opacity: 0 },
-    { offset: 1, opacity: 0 }
-  ]);
-
-  animate('.axis', [
-    { offset: 0, transform: 'rotate(-22deg) scale(.72)', opacity: 0 },
-    { offset: .28, opacity: 0 },
-    { offset: .4, transform: 'rotate(0deg) scale(1)', opacity: 1 },
-    { offset: .62, transform: 'rotate(8deg) scale(1.04)', opacity: .8 },
-    { offset: .72, transform: 'rotate(20deg) scale(1.2)', opacity: 0 },
-    { offset: 1, opacity: 0 }
-  ]);
-
-  animate('.diamond', [
-    { offset: 0, transform: 'translate(-50%, -50%) rotate(28deg) scale(.5)', opacity: 0 },
-    { offset: .28, opacity: 0 },
-    { offset: .41, transform: 'translate(-50%, -50%) rotate(45deg) scale(1)', opacity: .82 },
-    { offset: .61, transform: 'translate(-50%, -50%) rotate(45deg) scale(1)', opacity: .82 },
-    { offset: .71, transform: 'translate(-50%, -50%) rotate(62deg) scale(1.25)', opacity: 0 },
-    { offset: 1, opacity: 0 }
-  ]);
-
   animate('.brand', [
-    { offset: 0, transform: 'translate(-50%, -44%) scale(.9)', filter: 'blur(16px)', opacity: 0 },
-    { offset: .29, opacity: 0 },
-    { offset: .4, transform: 'translate(-50%, -50%) scale(1)', filter: 'blur(0)', opacity: 1, easing: 'cubic-bezier(.16,1,.3,1)' },
-    { offset: .61, transform: 'translate(-50%, -50%) scale(1)', filter: 'blur(0)', opacity: 1 },
-    { offset: .7, transform: 'translate(-50%, -56%) scale(1.06)', filter: 'blur(12px)', opacity: 0 },
-    { offset: 1, opacity: 0 }
-  ]);
-
-  // 公会 logo 与主标题同一时段出现、同一时段退场
-  animate('.guild-logo', [
-    { offset: 0, transform: 'translate(-50%, -44%) scale(.9)', opacity: 0 },
-    { offset: .34, opacity: 0 },
-    { offset: .45, transform: 'translate(-50%, -50%) scale(1)', opacity: 1 },
-    { offset: .6, transform: 'translate(-50%, -50%) scale(1)', opacity: 1 },
-    { offset: .7, transform: 'translate(-50%, -56%) scale(1.04)', opacity: 0 },
+    { offset: 0, transform: 'translate(-50%, -46%) scale(.92)', filter: 'blur(8px)', opacity: 0 },
+    { offset: .18, opacity: 0 },
+    { offset: .3, transform: 'translate(-50%, -50%) scale(1)', filter: 'blur(0)', opacity: 1, easing: 'cubic-bezier(.16,1,.3,1)' },
+    { offset: .66, transform: 'translate(-50%, -50%) scale(1)', filter: 'blur(0)', opacity: 1 },
+    { offset: .76, transform: 'translate(-50%, -54%) scale(1.04)', filter: 'blur(6px)', opacity: 0 },
     { offset: 1, opacity: 0 }
   ]);
 
   animate('.pulse-line', [
     { offset: 0, width: '0px', opacity: 0 },
-    { offset: .35, width: '0px', opacity: 0 },
-    { offset: .46, width: '560px', opacity: 1 },
-    { offset: .62, width: '560px', opacity: 1 },
-    { offset: .7, width: '760px', opacity: 0 },
-    { offset: 1, opacity: 0 }
-  ]);
-
-  animate('.corner-label.left', [
-    { offset: 0, transform: 'translateX(-90px)', opacity: 0 },
-    { offset: .31, opacity: 0 },
-    { offset: .43, transform: 'translateX(0)', opacity: 1 },
-    { offset: .63, opacity: 1 },
-    { offset: .72, transform: 'translateX(-90px)', opacity: 0 },
-    { offset: 1, opacity: 0 }
-  ]);
-
-  animate('.corner-label.right', [
-    { offset: 0, transform: 'translateX(90px)', opacity: 0 },
-    { offset: .31, opacity: 0 },
-    { offset: .43, transform: 'translateX(0)', opacity: 1 },
-    { offset: .63, opacity: 1 },
-    { offset: .72, transform: 'translateX(90px)', opacity: 0 },
+    { offset: .22, width: '0px', opacity: 0 },
+    { offset: .34, width: '620px', opacity: 1 },
+    { offset: .66, width: '620px', opacity: 1 },
+    { offset: .76, width: '780px', opacity: 0 },
     { offset: 1, opacity: 0 }
   ]);
 
@@ -600,10 +509,10 @@
     for (const [selector, direction] of [['.team-left', -1], ['.team-right', 1]]) {
       animate(selector, [
         { offset: 0, transform: `translateX(${direction * 80}px)`, opacity: 0 },
-        { offset: .34, opacity: 0 },
-        { offset: .45, transform: 'translateX(0)', opacity: 1 },
-        { offset: .61, opacity: 1 },
-        { offset: .72, transform: `translateX(${direction * 80}px)`, opacity: 0 },
+        { offset: .22, opacity: 0 },
+        { offset: .34, transform: 'translateX(0)', opacity: 1 },
+        { offset: .66, opacity: 1 },
+        { offset: .76, transform: `translateX(${direction * 80}px)`, opacity: 0 },
         { offset: 1, opacity: 0 }
       ]);
     }
@@ -611,12 +520,12 @@
 
   animate('.flash', [
     { offset: 0, opacity: 0 },
-    { offset: .272, opacity: 0 },
-    { offset: .286, opacity: .26 },
-    { offset: .305, opacity: 0 },
-    { offset: .675, opacity: 0 },
-    { offset: .692, opacity: .2 },
-    { offset: .715, opacity: 0 },
+    { offset: .21, opacity: 0 },
+    { offset: .24, opacity: .22 },
+    { offset: .28, opacity: 0 },
+    { offset: .7, opacity: 0 },
+    { offset: .73, opacity: .16 },
+    { offset: .78, opacity: 0 },
     { offset: 1, opacity: 0 }
   ]);
 

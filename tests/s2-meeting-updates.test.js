@@ -218,3 +218,17 @@ test('S2-Rule5: 导播台已精简（移除冗余展开项、收敛高级功能�
   assert.ok(read('broadcast.css').includes('.stu-legacy-hidden{display:none!important}'), 'broadcast.css must hide .stu-legacy-hidden');
   assert.ok(read('broadcast-runtime.js').includes('promo-manual-list'), 'broadcast-runtime.js must be rebuilt with streamlined controls');
 });
+
+test('S2-Rule7: 转场改快（内置 0.85s / 独立 1.0s）且极简展示旧雨杯与蓝桉互娱', () => {
+  const bHtml = read('broadcast.html');
+  assert.ok(bHtml.includes('stinger-lockup') && bHtml.includes('旧雨杯') && bHtml.includes('guild-lananhuyu-white.png'));
+  assert.ok(!bHtml.includes('WUTHERING WAVES TOURNAMENT'));
+  const bJs = read('broadcast.js');
+  assert.ok(bJs.includes('reduced?0:360') && bJs.includes('reduced?0:880'));
+  const bRt = read('broadcast-runtime.js');
+  assert.ok(bRt.includes('reduced?0:360') && bRt.includes('reduced?0:880'));
+  const tHtml = read('transition.html');
+  assert.ok(tHtml.includes('const TOTAL = 1000;'));
+  assert.ok(tHtml.includes('brand-lockup') && tHtml.includes('guild-lananhuyu-white.png'));
+  assert.ok(!tHtml.includes('WUTHERING WAVES TOURNAMENT'));
+});

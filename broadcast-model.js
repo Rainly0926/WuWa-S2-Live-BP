@@ -148,16 +148,28 @@
   function normalizePrematch(v){
     const d=v&&typeof v==='object'?v:{};
     const b=d.bracket&&typeof d.bracket==='object'?d.bracket:{};
+    const format=d.format==='single'?'single':'double';
     return {
+      format,
       title:cleanText(d.title,32)||'旧雨杯 S2',
-      subtitle:cleanText(d.subtitle,48)||'鸣潮竞速赛 · 16 强正赛淘汰赛',
-      screenLabel:cleanText(d.screenLabel,36)||'赛前放映 · 16 强晋级对阵图',
+      subtitle:cleanText(d.subtitle,48)||'鸣潮竞速赛 · 16 强正赛双败淘汰赛',
+      screenLabel:cleanText(d.screenLabel,36)||'赛前放映 · 16 强双败晋级对阵图',
       poster:safePoster(d.poster),
       bracket:{
         r16:normNameArray(b.r16,16,DEFAULT_PREMATCH_R16,'待定'),
         qf:normNameArray(b.qf,8,null,'TBD'),
         sf:normNameArray(b.sf,4,null,'TBD'),
         final:normNameArray(b.final,2,null,'TBD'),
+        ub2:normNameArray(b.ub2,8,null,'TBD'),
+        ub3:normNameArray(b.ub3,4,null,'TBD'),
+        ub4:normNameArray(b.ub4,2,null,'TBD'),
+        lb1:normNameArray(b.lb1,8,null,'TBD'),
+        lb2:normNameArray(b.lb2,8,null,'TBD'),
+        lb3:normNameArray(b.lb3,4,null,'TBD'),
+        lb4:normNameArray(b.lb4,4,null,'TBD'),
+        lb5:normNameArray(b.lb5,2,null,'TBD'),
+        lb6:normNameArray(b.lb6,2,null,'TBD'),
+        gf:normNameArray(b.gf,2,null,'TBD'),
         champion:cleanText(b.champion,24)||'待定冠军'
       }
     };

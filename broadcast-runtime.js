@@ -151,16 +151,28 @@
   function normalizePrematch(v){
     const d=v&&typeof v==='object'?v:{};
     const b=d.bracket&&typeof d.bracket==='object'?d.bracket:{};
+    const format=d.format==='single'?'single':'double';
     return {
+      format,
       title:cleanText(d.title,32)||'旧雨杯 S2',
-      subtitle:cleanText(d.subtitle,48)||'鸣潮竞速赛 · 16 强正赛淘汰赛',
-      screenLabel:cleanText(d.screenLabel,36)||'赛前放映 · 16 强晋级对阵图',
+      subtitle:cleanText(d.subtitle,48)||'鸣潮竞速赛 · 16 强正赛双败淘汰赛',
+      screenLabel:cleanText(d.screenLabel,36)||'赛前放映 · 16 强双败晋级对阵图',
       poster:safePoster(d.poster),
       bracket:{
         r16:normNameArray(b.r16,16,DEFAULT_PREMATCH_R16,'待定'),
         qf:normNameArray(b.qf,8,null,'TBD'),
         sf:normNameArray(b.sf,4,null,'TBD'),
         final:normNameArray(b.final,2,null,'TBD'),
+        ub2:normNameArray(b.ub2,8,null,'TBD'),
+        ub3:normNameArray(b.ub3,4,null,'TBD'),
+        ub4:normNameArray(b.ub4,2,null,'TBD'),
+        lb1:normNameArray(b.lb1,8,null,'TBD'),
+        lb2:normNameArray(b.lb2,8,null,'TBD'),
+        lb3:normNameArray(b.lb3,4,null,'TBD'),
+        lb4:normNameArray(b.lb4,4,null,'TBD'),
+        lb5:normNameArray(b.lb5,2,null,'TBD'),
+        lb6:normNameArray(b.lb6,2,null,'TBD'),
+        gf:normNameArray(b.gf,2,null,'TBD'),
         champion:cleanText(b.champion,24)||'待定冠军'
       }
     };
@@ -514,10 +526,11 @@
     <section class="waiting-tools stu-compact-waiting" aria-label="候场倒计时"><strong>开赛 / 候场倒计时</strong><label for="waiting-duration">时长（秒）<input id="waiting-duration" type="number" min="0" max="7200" step="1" value="300"></label><button id="waiting-apply" type="button">应用时长</button><output id="waiting-time">05:00</output><button id="waiting-start" type="button">开始／继续</button><button id="waiting-pause" type="button">暂停</button><button id="waiting-reset" type="button">重置</button></section>
     <section class="stu-prematch-box" aria-label="赛前候场大屏设置">
       <div class="stu-ext-row">
+        <label>赛制版式 <select id="pm-format-sel"><option value="double">16 强双败淘汰（胜者组+败者组）</option><option value="single">16 强单败淘汰</option></select></label>
         <label>大屏主标题 <input id="pm-title-in" type="text" maxlength="32" value="旧雨杯 S2"></label>
-        <label style="flex:1;min-width:180px;">大屏副标题 <input id="pm-subtitle-in" type="text" maxlength="48" value="鸣潮竞速赛 · 16 强正赛淘汰赛"></label>
-        <label style="flex:1;min-width:180px;">放映框标题 <input id="pm-label-in" type="text" maxlength="36" value="赛前放映 · 16 强晋级对阵图"></label>
-        <button type="button" id="pm-meta-save" class="stu-mini-btn is-primary">保存标题</button>
+        <label style="flex:1;min-width:170px;">大屏副标题 <input id="pm-subtitle-in" type="text" maxlength="48" value="鸣潮竞速赛 · 16 强正赛双败淘汰赛"></label>
+        <label style="flex:1;min-width:170px;">放映框标题 <input id="pm-label-in" type="text" maxlength="36" value="赛前放映 · 16 强双败晋级对阵图"></label>
+        <button type="button" id="pm-meta-save" class="stu-mini-btn is-primary">保存设置</button>
       </div>
       <div class="stu-ext-row" style="margin-top:8px;">
         <button type="button" id="pm-import-draw" class="stu-mini-btn is-primary">🎲 从 16 强抽签一键导入首轮对阵</button>
@@ -525,9 +538,9 @@
         <button type="button" id="pm-poster-clear" class="stu-mini-btn">切回实时对阵树</button>
         <button type="button" id="pm-bracket-reset" class="stu-mini-btn">清空晋级进度</button>
         <input id="pm-poster-file" type="file" accept="image/png,image/jpeg,image/webp" hidden>
-        <span id="pm-poster-status" class="stu-avatar-status">当前显示：实时 16 强对阵树</span>
+        <span id="pm-poster-status" class="stu-avatar-status">当前显示：实时 16 强双败对阵树</span>
       </div>
-      <p class="stu-avatar-lib-tip">直接点击下方每组对阵里的胜者即可一键晋级下一轮（16 强 → 8 强 → 半决赛 → 决赛 → 总冠军）；首轮 16 人可按「每行一组：A方 vs B方」快速修改。</p>
+      <p class="stu-avatar-lib-tip">双败模式点胜者后自动晋级下一轮并<strong>自动把败者落入败者组对应位置</strong>（交叉落位避免重逢）；首轮 16 人可展开下方文本框快速改名。</p>
       <div id="pm-bracket-editor" class="stu-pm-bracket-editor"></div>
       <details class="stu-sub-fold" style="margin-top:8px;"><summary>批量编辑 16 强首轮 8 组名单（每行：A方 | B方）</summary>
         <div class="stu-ext-row" style="margin-top:8px;"><label style="flex:1;min-width:260px;"><textarea id="pm-r16-text" rows="8"></textarea></label><button type="button" id="pm-r16-save" class="stu-mini-btn">保存首轮 8 组</button></div>
@@ -1327,7 +1340,14 @@
     msg('选手晋级名单已保存。');
   };
 
-  // 赛前候场大屏（P1 同款）控制：标题、16 强抽签导入、交互式晋级点选、自定义海报上传
+  // 赛前候场大屏（P1 同款 + 16 强双败自动落位）控制
+  function resetBracketProgress(b){
+    b.qf=Array(8).fill('TBD');b.sf=Array(4).fill('TBD');b.final=Array(2).fill('TBD');
+    b.ub2=Array(8).fill('TBD');b.ub3=Array(4).fill('TBD');b.ub4=Array(2).fill('TBD');
+    b.lb1=Array(8).fill('TBD');b.lb2=Array(8).fill('TBD');b.lb3=Array(4).fill('TBD');
+    b.lb4=Array(4).fill('TBD');b.lb5=Array(2).fill('TBD');b.lb6=Array(2).fill('TBD');
+    b.gf=Array(2).fill('TBD');b.champion='待定冠军';
+  }
   function updatePrematch(mutator){
     return window.BroadcastSession.set(cur=>{
       const pm=JSON.parse(JSON.stringify(cur.prematchData||{}));
@@ -1339,46 +1359,76 @@
   function renderPrematchBracketEditor(pm){
     const box=document.getElementById('pm-bracket-editor');
     if(!box||typeof box.appendChild!=='function')return;
+    const fmt=pm?.format==='single'?'single':'double';
     const bk=pm?.bracket||{};
-    const r16=Array.isArray(bk.r16)?bk.r16:[],qf=Array.isArray(bk.qf)?bk.qf:[],sf=Array.isArray(bk.sf)?bk.sf:[],fn=Array.isArray(bk.final)?bk.final:[];
+    const r16=Array.isArray(bk.r16)?bk.r16:[];
     const champ=bk.champion||'待定冠军';
-    const sig=JSON.stringify([r16,qf,sf,fn,champ]);
+    const sig=JSON.stringify([fmt,bk]);
     if(box.dataset.sig===sig&&box.children?.length)return;
     box.dataset.sig=sig;
     if(typeof box.replaceChildren==='function')box.replaceChildren();else box.innerHTML='';
-    const addStage=(title,pairs,winners,onAdvance)=>{
-      const sec=document.createElement('div');sec.className='stu-pm-stage';
+    const addStage=(title,pairs,winners,onAdvance,tone)=>{
+      const sec=document.createElement('div');sec.className='stu-pm-stage'+(tone?' is-'+tone:'');
       const h=document.createElement('strong');h.textContent=title;sec.appendChild(h);
       pairs.forEach(([a,b],i)=>{
         const row=document.createElement('div');row.className='stu-pm-pair';
-        const mk=(nm)=>{
+        const aTxt=a||'TBD',bTxt=b||'TBD';
+        const mk=(nm,other)=>{
           const btn=document.createElement('button');btn.type='button';btn.className='stu-mini-btn';
-          const txt=nm||'TBD';
-          btn.textContent=txt;
-          if(txt!=='TBD'&&txt!=='待定'&&winners[i]===txt)btn.classList?.add?.('is-primary');
-          btn.disabled=(txt==='TBD'||txt==='待定');
-          btn.onclick=()=>onAdvance(i,txt);
+          btn.textContent=nm;
+          if(nm!=='TBD'&&nm!=='待定'&&winners[i]===nm)btn.classList?.add?.('is-primary');
+          btn.disabled=(nm==='TBD'||nm==='待定');
+          btn.onclick=()=>onAdvance(i,nm,other);
           return btn;
         };
         const vs=document.createElement('span');vs.textContent='vs';
-        row.appendChild(mk(a));row.appendChild(vs);row.appendChild(mk(b));
+        row.appendChild(mk(aTxt,bTxt));row.appendChild(vs);row.appendChild(mk(bTxt,aTxt));
         sec.appendChild(row);
       });
       box.appendChild(sec);
     };
-    addStage('16 强（点胜者进 8 强）',Array.from({length:8},(_,i)=>[r16[i*2],r16[i*2+1]]),qf,(i,nm)=>updatePrematch(p=>{p.bracket.qf[i]=nm;}));
-    addStage('8 强（点胜者进 4 强）',Array.from({length:4},(_,i)=>[qf[i*2],qf[i*2+1]]),sf,(i,nm)=>updatePrematch(p=>{p.bracket.sf[i]=nm;}));
-    addStage('半决赛（点胜者进决赛）',Array.from({length:2},(_,i)=>[sf[i*2],sf[i*2+1]]),fn,(i,nm)=>updatePrematch(p=>{p.bracket.final[i]=nm;}));
-    addStage('决赛（点胜者夺冠）',[[fn[0],fn[1]]],[champ],(_,nm)=>updatePrematch(p=>{p.bracket.champion=nm;}));
+    if(fmt==='double'){
+      const ub2=bk.ub2||[],ub3=bk.ub3||[],ub4=bk.ub4||[],lb1=bk.lb1||[],lb2=bk.lb2||[],lb3=bk.lb3||[],lb4=bk.lb4||[],lb5=bk.lb5||[],lb6=bk.lb6||[],gf=bk.gf||[];
+      addStage('胜者组 16强（点胜者·败者自动进败R1）',Array.from({length:8},(_,i)=>[r16[i*2],r16[i*2+1]]),ub2,(i,w,l)=>updatePrematch(p=>{p.bracket.ub2[i]=w;if(l&&l!=='TBD'&&l!=='待定')p.bracket.lb1[i]=l;}),'upper');
+      addStage('胜者组 8强（败者自动交叉进败R2）',Array.from({length:4},(_,i)=>[ub2[i*2],ub2[i*2+1]]),ub3,(i,w,l)=>updatePrematch(p=>{p.bracket.ub3[i]=w;if(l&&l!=='TBD'&&l!=='待定')p.bracket.lb2[(3-i)*2]=l;}),'upper');
+      addStage('胜者组半决（败者自动进败R4）',Array.from({length:2},(_,i)=>[ub3[i*2],ub3[i*2+1]]),ub4,(i,w,l)=>updatePrematch(p=>{p.bracket.ub4[i]=w;if(l&&l!=='TBD'&&l!=='待定')p.bracket.lb4[(1-i)*2]=l;}),'upper');
+      addStage('胜者组决赛 & 总决赛',[[ub4[0],ub4[1]],[gf[0],gf[1]]],[gf[0],champ],(i,w,l)=>updatePrematch(p=>{if(i===0){p.bracket.gf[0]=w;if(l&&l!=='TBD'&&l!=='待定')p.bracket.lb6[0]=l;}else{p.bracket.champion=w;}}),'final');
+      addStage('败者组 R1（胜者进败R2）',Array.from({length:4},(_,i)=>[lb1[i*2],lb1[i*2+1]]),[lb2[1],lb2[3],lb2[5],lb2[7]],(i,w)=>updatePrematch(p=>{p.bracket.lb2[i*2+1]=w;}),'lower');
+      addStage('败者组 R2（胜者进败R3）',Array.from({length:4},(_,i)=>[lb2[i*2],lb2[i*2+1]]),lb3,(i,w)=>updatePrematch(p=>{p.bracket.lb3[i]=w;}),'lower');
+      addStage('败者组 R3 & R4',[[lb3[0],lb3[1]],[lb3[2],lb3[3]],[lb4[0],lb4[1]],[lb4[2],lb4[3]]],[lb4[1],lb4[3],lb5[0],lb5[1]],(i,w)=>updatePrematch(p=>{if(i<2)p.bracket.lb4[i*2+1]=w;else p.bracket.lb5[i-2]=w;}),'lower');
+      addStage('败者组半决 & 败者组决赛',[[lb5[0],lb5[1]],[lb6[0],lb6[1]]],[lb6[1],gf[1]],(i,w)=>updatePrematch(p=>{if(i===0)p.bracket.lb6[1]=w;else p.bracket.gf[1]=w;}),'lower');
+    }else{
+      const qf=bk.qf||[],sf=bk.sf||[],fn=bk.final||[];
+      addStage('16 强（点胜者进 8 强）',Array.from({length:8},(_,i)=>[r16[i*2],r16[i*2+1]]),qf,(i,nm)=>updatePrematch(p=>{p.bracket.qf[i]=nm;}));
+      addStage('8 强（点胜者进 4 强）',Array.from({length:4},(_,i)=>[qf[i*2],qf[i*2+1]]),sf,(i,nm)=>updatePrematch(p=>{p.bracket.sf[i]=nm;}));
+      addStage('半决赛（点胜者进决赛）',Array.from({length:2},(_,i)=>[sf[i*2],sf[i*2+1]]),fn,(i,nm)=>updatePrematch(p=>{p.bracket.final[i]=nm;}));
+      addStage('决赛（点胜者夺冠）',[[fn[0],fn[1]]],[champ],(_,nm)=>updatePrematch(p=>{p.bracket.champion=nm;}));
+    }
   }
+  const pmFmtSel=document.getElementById('pm-format-sel');
+  if(pmFmtSel)pmFmtSel.onchange=()=>{
+    const nextFmt=pmFmtSel.value==='single'?'single':'double';
+    updatePrematch(p=>{
+      p.format=nextFmt;
+      if(nextFmt==='double'){
+        if(!p.subtitle||p.subtitle==='鸣潮竞速赛 · 16 强正赛淘汰赛')p.subtitle='鸣潮竞速赛 · 16 强正赛双败淘汰赛';
+        if(!p.screenLabel||p.screenLabel==='赛前放映 · 16 强晋级对阵图')p.screenLabel='赛前放映 · 16 强双败晋级对阵图';
+      }else{
+        if(!p.subtitle||p.subtitle==='鸣潮竞速赛 · 16 强正赛双败淘汰赛')p.subtitle='鸣潮竞速赛 · 16 强正赛淘汰赛';
+        if(!p.screenLabel||p.screenLabel==='赛前放映 · 16 强双败晋级对阵图')p.screenLabel='赛前放映 · 16 强晋级对阵图';
+      }
+    });
+    msg('赛前候场对阵图已切换为：'+(nextFmt==='double'?'16 强双败淘汰赛':'16 强单败淘汰赛'));
+  };
   const pmMetaBtn=document.getElementById('pm-meta-save');
   if(pmMetaBtn)pmMetaBtn.onclick=()=>{
     updatePrematch(p=>{
+      p.format=document.getElementById('pm-format-sel')?.value==='single'?'single':'double';
       p.title=document.getElementById('pm-title-in')?.value||'旧雨杯 S2';
-      p.subtitle=document.getElementById('pm-subtitle-in')?.value||'鸣潮竞速赛 · 16 强正赛淘汰赛';
-      p.screenLabel=document.getElementById('pm-label-in')?.value||'赛前放映 · 16 强晋级对阵图';
+      p.subtitle=document.getElementById('pm-subtitle-in')?.value||'鸣潮竞速赛 · 16 强正赛双败淘汰赛';
+      p.screenLabel=document.getElementById('pm-label-in')?.value||'赛前放映 · 16 强双败晋级对阵图';
     });
-    msg('赛前候场大屏标题已保存并同步。');
+    msg('赛前候场大屏设置已保存并同步。');
   };
   const pmImportBtn=document.getElementById('pm-import-draw');
   if(pmImportBtn)pmImportBtn.onclick=()=>{
@@ -1391,23 +1441,15 @@
       updatePrematch(p=>{
         p.poster='';
         p.bracket.r16=names;
-        p.bracket.qf=Array(8).fill('TBD');
-        p.bracket.sf=Array(4).fill('TBD');
-        p.bracket.final=Array(2).fill('TBD');
-        p.bracket.champion='待定冠军';
+        resetBracketProgress(p.bracket);
       });
       msg('已从 16 强抽签导入 8 组对阵至赛前候场大屏。');
     }catch(_){msg('读取 16 强抽签数据失败，请重试。');}
   };
   const pmResetBtn=document.getElementById('pm-bracket-reset');
   if(pmResetBtn)pmResetBtn.onclick=()=>{
-    updatePrematch(p=>{
-      p.bracket.qf=Array(8).fill('TBD');
-      p.bracket.sf=Array(4).fill('TBD');
-      p.bracket.final=Array(2).fill('TBD');
-      p.bracket.champion='待定冠军';
-    });
-    msg('已重置 8 强至总冠军晋级进度（保留 16 强首轮名单）。');
+    updatePrematch(p=>{resetBracketProgress(p.bracket);});
+    msg('已清空胜/败者组晋级进度（保留首轮 16 人名单）。');
   };
   const pmR16Btn=document.getElementById('pm-r16-save');
   if(pmR16Btn)pmR16Btn.onclick=()=>{
@@ -1533,12 +1575,14 @@
     const qa=document.getElementById('quick-audio');if(qa&&document.activeElement!==qa)qa.checked=s.sourceAudio;
 
     const pmData=s.prematchData||{};
+    const pmFmtEl=document.getElementById('pm-format-sel');
+    if(pmFmtEl&&document.activeElement!==pmFmtEl)pmFmtEl.value=pmData.format==='single'?'single':'double';
     const pmTi=document.getElementById('pm-title-in'),pmSu=document.getElementById('pm-subtitle-in'),pmLa=document.getElementById('pm-label-in');
     if(pmTi&&document.activeElement!==pmTi)pmTi.value=pmData.title||'旧雨杯 S2';
-    if(pmSu&&document.activeElement!==pmSu)pmSu.value=pmData.subtitle||'鸣潮竞速赛 · 16 强正赛淘汰赛';
-    if(pmLa&&document.activeElement!==pmLa)pmLa.value=pmData.screenLabel||'赛前放映 · 16 强晋级对阵图';
+    if(pmSu&&document.activeElement!==pmSu)pmSu.value=pmData.subtitle||'鸣潮竞速赛 · 16 强正赛双败淘汰赛';
+    if(pmLa&&document.activeElement!==pmLa)pmLa.value=pmData.screenLabel||'赛前放映 · 16 强双败晋级对阵图';
     const pmPs=document.getElementById('pm-poster-status');
-    if(pmPs)pmPs.textContent=pmData.poster?'当前显示：自定义赛前放映海报':'当前显示：实时 16 强对阵树';
+    if(pmPs)pmPs.textContent=pmData.poster?'当前显示：自定义赛前放映海报':(pmData.format==='single'?'当前显示：实时 16 强单败对阵树':'当前显示：实时 16 强双败对阵树');
     const pmR16El=document.getElementById('pm-r16-text');
     if(pmR16El&&document.activeElement!==pmR16El){
       const arr=pmData.bracket?.r16||[];
@@ -2047,9 +2091,10 @@
       }
     }
     const pm=s.prematchData||{};
+    const pmFmt=pm.format==='single'?'single':'double';
     const pmTitle=document.getElementById('pm-title');if(pmTitle)pmTitle.textContent=pm.title||'旧雨杯 S2';
-    const pmSub=document.getElementById('pm-subtitle');if(pmSub)pmSub.textContent=pm.subtitle||'鸣潮竞速赛 · 16 强正赛淘汰赛';
-    const pmLbl=document.getElementById('pm-screen-label');if(pmLbl)pmLbl.textContent=pm.screenLabel||'赛前放映 · 16 强晋级对阵图';
+    const pmSub=document.getElementById('pm-subtitle');if(pmSub)pmSub.textContent=pm.subtitle||(pmFmt==='double'?'鸣潮竞速赛 · 16 强正赛双败淘汰赛':'鸣潮竞速赛 · 16 强正赛淘汰赛');
+    const pmLbl=document.getElementById('pm-screen-label');if(pmLbl)pmLbl.textContent=pm.screenLabel||(pmFmt==='double'?'赛前放映 · 16 强双败晋级对阵图':'赛前放映 · 16 强晋级对阵图');
     const pmPoster=document.getElementById('pm-poster-img');
     const pmBoard=document.getElementById('pm-bracket-board');
     if(pmPoster && pmBoard){
@@ -2060,25 +2105,18 @@
       }else{
         pmPoster.hidden=true;pmBoard.hidden=false;
         const bk=pm.bracket||{};
-        const bkKey=JSON.stringify([pm.title,bk]);
+        const bkKey=JSON.stringify([pmFmt,pm.title,bk]);
         if(pmBoard.dataset.k!==bkKey){
           pmBoard.dataset.k=bkKey;pmBoard.replaceChildren();
+          pmBoard.classList.toggle('is-double',pmFmt==='double');
           const r16=Array.isArray(bk.r16)?bk.r16:[];
-          const qf=Array.isArray(bk.qf)?bk.qf:[];
-          const sf=Array.isArray(bk.sf)?bk.sf:[];
-          const fn=Array.isArray(bk.final)?bk.final:[];
           const champ=bk.champion||'待定冠军';
           const hdr=document.createElement('div');hdr.className='pmb-header';
-          const hTitle=document.createElement('strong');hTitle.textContent=(pm.title||'旧雨杯 S2')+' · 16 强正赛淘汰晋级图';
-          const hTag=document.createElement('span');hTag.textContent='JIUYU CUP S2';
+          const hTitle=document.createElement('strong');hTitle.textContent=(pm.title||'旧雨杯 S2')+(pmFmt==='double'?' · 16 强正赛双败淘汰晋级图':' · 16 强正赛淘汰晋级图');
+          const hTag=document.createElement('span');hTag.textContent=pmFmt==='double'?'DOUBLE ELIMINATION':'SINGLE ELIMINATION';
           hdr.append(hTitle,hTag);
-          const colsHead=document.createElement('div');colsHead.className='pmb-col-heads';
-          for(const t of ['16 强（8 组）','8 强 · 1/4 决赛','半决赛 · 4 进 2','决赛冠军']){
-            const sEl=document.createElement('span');sEl.textContent=t;colsHead.append(sEl);
-          }
-          const tree=document.createElement('div');tree.className='pmb-tree';
-          const makeMatchBox=(aName,bName,winnerName,idxLabel)=>{
-            const box=document.createElement('div');box.className='pmb-match';
+          const makeMatchBox=(aName,bName,winnerName,idxLabel,tone)=>{
+            const box=document.createElement('div');box.className='pmb-match'+(tone?' is-'+tone:'');
             const mkRow=(nm,side)=>{
               const r=document.createElement('div');r.className='pmb-slot '+side;
               const txt=nm||'TBD';
@@ -2093,23 +2131,90 @@
             box.append(mkRow(aName,'a'),mkRow(bName,'b'));
             return box;
           };
-          const col1=document.createElement('div');col1.className='pmb-col pmb-col-r16';
-          for(let i=0;i<8;i++)col1.append(makeMatchBox(r16[i*2],r16[i*2+1],qf[i],'G'+(i+1)));
-          const col2=document.createElement('div');col2.className='pmb-col pmb-col-qf';
-          for(let i=0;i<4;i++)col2.append(makeMatchBox(qf[i*2],qf[i*2+1],sf[i],'Q'+(i+1)));
-          const col3=document.createElement('div');col3.className='pmb-col pmb-col-sf';
-          for(let i=0;i<2;i++)col3.append(makeMatchBox(sf[i*2],sf[i*2+1],fn[i],'S'+(i+1)));
-          const col4=document.createElement('div');col4.className='pmb-col pmb-col-final';
-          col4.append(makeMatchBox(fn[0],fn[1],champ,'决赛'));
-          const crown=document.createElement('div');crown.className='pmb-champion';
-          const cLbl=document.createElement('small');cLbl.textContent='👑 赛事总冠军';
-          const cName=document.createElement('strong');cName.textContent=champ;
-          if(champ==='待定冠军')crown.classList.add('is-tbd');
-          crown.append(cLbl,cName);
-          col4.append(crown);
           const art=document.createElement('img');art.className='pmb-art';art.src='./images/fx.jpg';art.alt='';art.onerror=()=>art.remove();
-          tree.append(col1,col2,col3,col4);
-          pmBoard.append(art,hdr,colsHead,tree);
+
+          if(pmFmt==='double'){
+            const ub2=Array.isArray(bk.ub2)?bk.ub2:[],ub3=Array.isArray(bk.ub3)?bk.ub3:[],ub4=Array.isArray(bk.ub4)?bk.ub4:[];
+            const lb1=Array.isArray(bk.lb1)?bk.lb1:[],lb2=Array.isArray(bk.lb2)?bk.lb2:[],lb3=Array.isArray(bk.lb3)?bk.lb3:[],lb4=Array.isArray(bk.lb4)?bk.lb4:[],lb5=Array.isArray(bk.lb5)?bk.lb5:[],lb6=Array.isArray(bk.lb6)?bk.lb6:[];
+            const gf=Array.isArray(bk.gf)?bk.gf:[];
+
+            const wrap=document.createElement('div');wrap.className='pmb-de-wrap';
+            // Upper Bracket + Grand Final
+            const ubSec=document.createElement('div');ubSec.className='pmb-de-band is-upper';
+            const ubHeads=document.createElement('div');ubHeads.className='pmb-de-heads is-upper';
+            for(const t of ['胜者组 16 强 (8场)','胜者组 8 强 (4场)','胜者组半决赛','胜者组决赛','总决赛 · 冠军']){
+              const sEl=document.createElement('span');sEl.textContent=t;ubHeads.append(sEl);
+            }
+            const ubGrid=document.createElement('div');ubGrid.className='pmb-de-grid is-upper';
+            const cU1=document.createElement('div');cU1.className='pmb-col pmb-col-tight';
+            for(let i=0;i<8;i++)cU1.append(makeMatchBox(r16[i*2],r16[i*2+1],ub2[i],'U'+(i+1),'upper'));
+            const cU2=document.createElement('div');cU2.className='pmb-col';
+            for(let i=0;i<4;i++)cU2.append(makeMatchBox(ub2[i*2],ub2[i*2+1],ub3[i],'Q'+(i+1),'upper'));
+            const cU3=document.createElement('div');cU3.className='pmb-col';
+            for(let i=0;i<2;i++)cU3.append(makeMatchBox(ub3[i*2],ub3[i*2+1],ub4[i],'S'+(i+1),'upper'));
+            const cU4=document.createElement('div');cU4.className='pmb-col pmb-col-center';
+            cU4.append(makeMatchBox(ub4[0],ub4[1],gf[0],'胜决','upper'));
+            const cGF=document.createElement('div');cGF.className='pmb-col pmb-col-center pmb-col-gf';
+            cGF.append(makeMatchBox(gf[0],gf[1],champ,'总决','final'));
+            const crown=document.createElement('div');crown.className='pmb-champion is-compact';
+            const cLbl=document.createElement('small');cLbl.textContent='👑 赛事总冠军';
+            const cName=document.createElement('strong');cName.textContent=champ;
+            if(champ==='待定冠军')crown.classList.add('is-tbd');
+            crown.append(cLbl,cName);
+            cGF.append(crown);
+            ubGrid.append(cU1,cU2,cU3,cU4,cGF);
+            ubSec.append(ubHeads,ubGrid);
+
+            // Lower Bracket (6 rounds)
+            const lbSec=document.createElement('div');lbSec.className='pmb-de-band is-lower';
+            const lbHeads=document.createElement('div');lbHeads.className='pmb-de-heads is-lower';
+            for(const t of ['败者组 R1 (4场)','败者组 R2 (4场)','败者组 R3 (2场)','败者组 R4 (2场)','败者组半决','败者组决赛']){
+              const sEl=document.createElement('span');sEl.textContent=t;lbHeads.append(sEl);
+            }
+            const lbGrid=document.createElement('div');lbGrid.className='pmb-de-grid is-lower';
+            const cL1=document.createElement('div');cL1.className='pmb-col pmb-col-lb';
+            for(let i=0;i<4;i++)cL1.append(makeMatchBox(lb1[i*2],lb1[i*2+1],lb2[i*2+1],'L'+(i+1),'lower'));
+            const cL2=document.createElement('div');cL2.className='pmb-col pmb-col-lb';
+            for(let i=0;i<4;i++)cL2.append(makeMatchBox(lb2[i*2],lb2[i*2+1],lb3[i],'L'+(i+5),'lower'));
+            const cL3=document.createElement('div');cL3.className='pmb-col';
+            for(let i=0;i<2;i++)cL3.append(makeMatchBox(lb3[i*2],lb3[i*2+1],lb4[i*2+1],'L'+(i+9),'lower'));
+            const cL4=document.createElement('div');cL4.className='pmb-col';
+            for(let i=0;i<2;i++)cL4.append(makeMatchBox(lb4[i*2],lb4[i*2+1],lb5[i],'L'+(i+11),'lower'));
+            const cL5=document.createElement('div');cL5.className='pmb-col pmb-col-center';
+            cL5.append(makeMatchBox(lb5[0],lb5[1],lb6[1],'败半','lower'));
+            const cL6=document.createElement('div');cL6.className='pmb-col pmb-col-center';
+            cL6.append(makeMatchBox(lb6[0],lb6[1],gf[1],'败决','lower'));
+            lbGrid.append(cL1,cL2,cL3,cL4,cL5,cL6);
+            lbSec.append(lbHeads,lbGrid);
+
+            wrap.append(ubSec,lbSec);
+            pmBoard.append(art,hdr,wrap);
+          }else{
+            const qf=Array.isArray(bk.qf)?bk.qf:[];
+            const sf=Array.isArray(bk.sf)?bk.sf:[];
+            const fn=Array.isArray(bk.final)?bk.final:[];
+            const colsHead=document.createElement('div');colsHead.className='pmb-col-heads';
+            for(const t of ['16 强（8 组）','8 强 · 1/4 决赛','半决赛 · 4 进 2','决赛冠军']){
+              const sEl=document.createElement('span');sEl.textContent=t;colsHead.append(sEl);
+            }
+            const tree=document.createElement('div');tree.className='pmb-tree';
+            const col1=document.createElement('div');col1.className='pmb-col pmb-col-r16';
+            for(let i=0;i<8;i++)col1.append(makeMatchBox(r16[i*2],r16[i*2+1],qf[i],'G'+(i+1)));
+            const col2=document.createElement('div');col2.className='pmb-col pmb-col-qf';
+            for(let i=0;i<4;i++)col2.append(makeMatchBox(qf[i*2],qf[i*2+1],sf[i],'Q'+(i+1)));
+            const col3=document.createElement('div');col3.className='pmb-col pmb-col-sf';
+            for(let i=0;i<2;i++)col3.append(makeMatchBox(sf[i*2],sf[i*2+1],fn[i],'S'+(i+1)));
+            const col4=document.createElement('div');col4.className='pmb-col pmb-col-final';
+            col4.append(makeMatchBox(fn[0],fn[1],champ,'决赛'));
+            const crown=document.createElement('div');crown.className='pmb-champion';
+            const cLbl=document.createElement('small');cLbl.textContent='👑 赛事总冠军';
+            const cName=document.createElement('strong');cName.textContent=champ;
+            if(champ==='待定冠军')crown.classList.add('is-tbd');
+            crown.append(cLbl,cName);
+            col4.append(crown);
+            tree.append(col1,col2,col3,col4);
+            pmBoard.append(art,hdr,colsHead,tree);
+          }
         }
       }
     }

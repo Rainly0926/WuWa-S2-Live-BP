@@ -331,19 +331,24 @@ test('S2-Rule1c: 回合内公网延迟抖动（1.8s 迟到预览包）不污染�
   assert.equal(obsWin._bpObsClockOffset, 0, 'OBS clock offset must ignore single 1.8s MQTT lag spike');
 });
 
-test('S2-Rule8: 赛前候场大屏（P1 同款倒计时 + 16 强晋级对阵树 / 自定义海报）已接入播出模型与导播台', () => {
+test('S2-Rule8: 赛前候场大屏（P1 同款倒计时 + 16 强双败淘汰对阵树 / 自定义海报）已接入播出模型与导播台', () => {
   const M = require('../broadcast-model.js');
   assert.ok(M.scenes.includes('prematch'), 'BroadcastModel.scenes must include prematch');
-  const norm = M.normalize({ scene: 'prematch', prematchData: { title: '旧雨杯 S2', bracket: { r16: ['甲', '乙'], qf: ['甲'] } } });
+  const norm = M.normalize({ scene: 'prematch', prematchData: { title: '旧雨杯 S2', bracket: { r16: ['甲', '乙'], ub2: ['甲'], lb1: ['乙'] } } });
   assert.equal(norm.scene, 'prematch');
+  assert.equal(norm.prematchData.format, 'double', 'prematch must default to 16-player double elimination');
   assert.equal(norm.prematchData.bracket.r16.length, 16);
-  assert.equal(norm.prematchData.bracket.r16[0], '甲');
-  assert.equal(norm.prematchData.bracket.qf[0], '甲');
+  assert.equal(norm.prematchData.bracket.ub2.length, 8);
+  assert.equal(norm.prematchData.bracket.lb1.length, 8);
+  assert.equal(norm.prematchData.bracket.lb6.length, 2);
+  assert.equal(norm.prematchData.bracket.gf.length, 2);
+  assert.equal(norm.prematchData.bracket.ub2[0], '甲');
+  assert.equal(norm.prematchData.bracket.lb1[0], '乙');
   assert.equal(norm.prematchData.bracket.champion, '待定冠军');
 
   const bHtml = read('broadcast.html');
   assert.ok(bHtml.includes('id="prematch-view"') && bHtml.includes('id="pm-countdown"') && bHtml.includes('id="pm-bracket-board"'));
   const ctrl = read('broadcast-controls.js');
-  assert.ok(ctrl.includes('data-scene="prematch"') && ctrl.includes('id="pm-import-draw"') && ctrl.includes('id="pm-bracket-editor"'));
-  assert.ok(read('broadcast-runtime.js').includes('pm-bracket-board'), 'broadcast-runtime.js must be rebuilt with prematch renderer');
+  assert.ok(ctrl.includes('data-scene="prematch"') && ctrl.includes('id="pm-import-draw"') && ctrl.includes('id="pm-format-sel"'));
+  assert.ok(read('broadcast-runtime.js').includes('DOUBLE ELIMINATION'), 'broadcast-runtime.js must be rebuilt with double-elim renderer');
 });

@@ -334,10 +334,26 @@ let bpConflictId=bpConflict?(readConflictValue(CONFLICT_ID_KEY)||null):null;
 let bpConflictStep=bpConflict && readConflictValue(CONFLICT_STEP_KEY)!==null?Number(readConflictValue(CONFLICT_STEP_KEY)):null;
 if(!Number.isInteger(bpConflictStep))bpConflictStep=null;
 if(!bpConflict){try{localStorage.removeItem(CONFLICT_ID_KEY);localStorage.removeItem(CONFLICT_STEP_KEY);}catch(e){}}
-// 锁定后一直等不到主导播确认：每秒提示已等待多久，方便立刻判断是导播页没响应，而不是自己点错。
-let bpWaitSince=0,bpWaitTimer=null,bpLastTurnKey=null;
+// 锁定后一直等不到主导播确认：超过 5 秒才提示异常，正常确认期间由 optimisticLock 做到 0ms 即时锁定体验。
+let bpWaitSince=0,bpWaitTimer=null,bpLastTurnKey=null,optimisticLock=null;
+function effectiveViewState(){
+  if(!optimisticLock) return S;
+  const seq = seqFor(S.mode);
+  if(S.done || S.step !== optimisticLock.step || !bpAuthoritySession?.hasPendingCommand?.()){
+    optimisticLock = null;
+    return S;
+  }
+  const next = {...S};
+  const key = 'p' + optimisticLock.player + (optimisticLock.phase === 'ban' ? 'bans' : 'picks');
+  next[key] = [...(S[key] || []), optimisticLock.char];
+  next.step = S.step + 1;
+  next.done = next.step >= seq.length;
+  next.timerStart = optimisticLock.lockedAt;
+  return next;
+}
 function syncSelectedForState(){
-  const key=`${S.mode||'ban_pick'}|${S.step}|${!!S.done}`;
+  const VS = effectiveViewState();
+  const key=`${VS.mode||'ban_pick'}|${VS.step}|${!!VS.done}`;
   if(bpLastTurnKey!==null&&bpLastTurnKey!==key){selectedHero=null;}
   else if(selectedHero&&isCharUsed(selectedHero.name)){selectedHero=null;}
   bpLastTurnKey=key;
@@ -461,11 +477,11 @@ function publishPendingState(done = () => {}){
       sequence:s=>seqFor(s.mode),
       character:name=>(window.ALL_CHARACTERS||[]).some(c=>c.name===name)?window.getCharInfo(name):null,
       onClient:client=>{mqttClient=client;},
-      onState:(next,meta)=>{updateClockOffset(next,meta);S={...next};delete S._bpLocalPending;syncSelectedForState();bpAppliedRaw=JSON.stringify(next);bpRemote=JSON.stringify(next);renderAll();},
-      onStatus:(message,flags)=>{bpReady=flags.ready;bpStatus(message);bpWaitWatch(!!flags.pendingCommand);const button=document.getElementById('bp-discard-command');if(button)button.hidden=!flags.pendingCommand;},
-      onCommandResult:result=>{selectedHero=null;renderAll();showToast(result.accepted?'主导播已确认锁定':result.reason);},
-      onResolved:()=>{try{const key=window.BP_STATE_KEY||'wuwa_bp_state';localStorage.removeItem(key+'__conflict_snapshot');localStorage.removeItem(CONFLICT_ID_KEY);localStorage.removeItem(CONFLICT_STEP_KEY);bpConflict=false;bpConflictId=null;bpConflictStep=null;}catch(e){bpStatus('● 裁决已收到，冲突标记清理失败，请刷新核对');}},
-      onConflict:incoming=>{if(incoming)bpRemote=JSON.stringify(incoming);markBPConflict();}
+      onState:(next,meta)=>{updateClockOffset(next,meta);S={...next};delete S._bpLocalPending;if(optimisticLock&&(S.done||S.step!==optimisticLock.step))optimisticLock=null;syncSelectedForState();bpAppliedRaw=JSON.stringify(next);bpRemote=JSON.stringify(next);renderAll();},
+      onStatus:(message,flags)=>{bpReady=flags.ready;const showPendingWarn=!!flags.pendingCommand&&!optimisticLock;bpStatus(optimisticLock&&flags.pendingCommand?('● 已锁定：'+optimisticLock.char.name):message);bpWaitWatch(!!flags.pendingCommand);const button=document.getElementById('bp-discard-command');if(button)button.hidden=!showPendingWarn;},
+      onCommandResult:result=>{if(result.accepted){optimisticLock=null;selectedHero=null;renderAll();}else{optimisticLock=null;selectedHero=null;renderAll();showToast(result.reason);}},
+      onResolved:()=>{optimisticLock=null;try{const key=window.BP_STATE_KEY||'wuwa_bp_state';localStorage.removeItem(key+'__conflict_snapshot');localStorage.removeItem(CONFLICT_ID_KEY);localStorage.removeItem(CONFLICT_STEP_KEY);bpConflict=false;bpConflictId=null;bpConflictStep=null;}catch(e){bpStatus('● 裁决已收到，冲突标记清理失败，请刷新核对');}},
+      onConflict:incoming=>{optimisticLock=null;if(incoming)bpRemote=JSON.stringify(incoming);markBPConflict();}
     });
     return;
   }
@@ -610,14 +626,15 @@ function isBanExpired(cur=seqFor(S.mode)[S.step]){
 }
 
 function isCharUsed(name){
+  const VS = effectiveViewState();
   // 决胜局：允许双方镜像选同一角色，但同一方自己不能重复选同一角色。
-  if(isDeciderMode(S.mode)){
-    const seq = seqFor(S.mode), cur = seq[S.step];
+  if(isDeciderMode(VS.mode)){
+    const seq = seqFor(VS.mode), cur = seq[VS.step];
     const side = (myPlayer === 1 || myPlayer === 2) ? myPlayer : (cur?.player || 1);
-    const own = side === 1 ? (S.p1picks || []) : (S.p2picks || []);
+    const own = side === 1 ? (VS.p1picks || []) : (VS.p2picks || []);
     return own.some(c => c && (typeof c === 'string' ? c : c.name) === name);
   }
-  const used = [...(S.p1bans||[]), ...(S.p2bans||[]), ...(S.p1picks||[]), ...(S.p2picks||[])];
+  const used = [...(VS.p1bans||[]), ...(VS.p2bans||[]), ...(VS.p1picks||[]), ...(VS.p2picks||[])];
   return used.some(c => c && (typeof c === 'string' ? c : c.name) === name);
 }
 
@@ -666,11 +683,18 @@ function confirmLock(){
   if(S.done||!cur||cur.player!==myPlayer)return;
   if(isTurnExpired(cur)){document.getElementById('lock-btn').disabled=true;showToast(cur.phase==='pick'?'选择时间已到，等待后台随机选角':'禁用时间已到，等待后台随机禁用');return;}
   if(bpAuthoritySession){
-    if(bpAuthoritySession.submit(myPlayer,selectedHero)){
+    const locked = selectedHero;
+    if(bpAuthoritySession.submit(myPlayer,locked)){
+      optimisticLock = { step: S.step, player: myPlayer, phase: cur.phase, char: locked, lockedAt: bpNow() };
+      selectedHero = null;
+      syncSelectedThumb();
       document.getElementById('lock-btn').disabled=true;
-      showToast('等待主导播确认锁定');
+      document.getElementById('pab-selected-text').textContent='— 未选择 —';
+      renderAll();
+      bpStatus('● 已锁定：' + locked.name);
+      showToast('已锁定: ' + locked.name);
     }else{
-      showToast(bpAuthoritySession.hasPendingCommand?.()?'锁定请求待主导播确认，请勿重复提交':'同步未就绪或主导播未上线，操作未提交');
+      showToast(bpAuthoritySession.hasPendingCommand?.()?'操作正在同步中，请稍候':'同步未就绪或主导播未上线，操作未提交');
     }
     return;
   }
@@ -728,8 +752,9 @@ function renderGrid(){
 }
 
 function renderRosters(){
-  document.getElementById('rst-p1-name').textContent = (S.p1name || '玩家一') + ' · BLUE';
-  document.getElementById('rst-p2-name').textContent = (S.p2name || '玩家二') + ' · RED';
+  const VS = effectiveViewState();
+  document.getElementById('rst-p1-name').textContent = (VS.p1name || '玩家一') + ' · BLUE';
+  document.getElementById('rst-p2-name').textContent = (VS.p2name || '玩家二') + ' · RED';
 
   const resolveRosterChar = raw => {
     if(!raw) return null;
@@ -738,19 +763,19 @@ function renderRosters(){
     return (key && window.getCharInfo ? window.getCharInfo(key) : null) || (typeof raw === 'object' ? raw : null);
   };
   let p1b = '', p1p = '', p2b = '', p2p = '';
-  (S.p1bans || []).forEach(raw => {
+  (VS.p1bans || []).forEach(raw => {
     const c = resolveRosterChar(raw);
     if(window.getBPPortrait(c)) p1b += `<div class="roster-mini-avatar ban-x"><img src="${window.getBPPortrait(c)}" alt="${c.name||''}"></div>`;
   });
-  (S.p1picks || []).forEach(raw => {
+  (VS.p1picks || []).forEach(raw => {
     const c = resolveRosterChar(raw);
     if(window.getBPPortrait(c)) p1p += `<div class="roster-mini-avatar"><img src="${window.getBPPortrait(c)}" alt="${c.name||''}"></div>`;
   });
-  (S.p2bans || []).forEach(raw => {
+  (VS.p2bans || []).forEach(raw => {
     const c = resolveRosterChar(raw);
     if(window.getBPPortrait(c)) p2b += `<div class="roster-mini-avatar ban-x"><img src="${window.getBPPortrait(c)}" alt="${c.name||''}"></div>`;
   });
-  (S.p2picks || []).forEach(raw => {
+  (VS.p2picks || []).forEach(raw => {
     const c = resolveRosterChar(raw);
     if(window.getBPPortrait(c)) p2p += `<div class="roster-mini-avatar"><img src="${window.getBPPortrait(c)}" alt="${c.name||''}"></div>`;
   });
@@ -772,16 +797,17 @@ function renderRosters(){
 let lastPlayerTimerKey='',lastPlayerTimerRem=null;
 function renderTimer(){
   if(!myPlayer)return;
-  const seq = seqFor(S.mode);
-  const isDone = S.done || S.step >= seq.length;
-  const cur = !isDone ? seq[S.step] : null;
+  const VS = effectiveViewState();
+  const seq = seqFor(VS.mode);
+  const isDone = VS.done || VS.step >= seq.length;
+  const cur = !isDone ? seq[VS.step] : null;
   const isMyTurn = !!cur && cur.player === myPlayer;
   const timerNode = document.getElementById('ph-timer-num');
 
-  if(S.timerStart && S.timerDuration > 0 && !isDone){
-    const elapsed = Math.max(0, (bpNow() - S.timerStart) / 1000);
-    let rem = Math.max(0, Math.min(S.timerDuration, Math.ceil(S.timerDuration - elapsed)));
-    const turnKey = `${S.step}:${S.timerStart}:${S.timerDuration}`;
+  if(VS.timerStart && VS.timerDuration > 0 && !isDone){
+    const elapsed = Math.max(0, (bpNow() - VS.timerStart) / 1000);
+    let rem = Math.max(0, Math.min(VS.timerDuration, Math.ceil(VS.timerDuration - elapsed)));
+    const turnKey = `${VS.step}:${VS.timerStart}:${VS.timerDuration}`;
     if(turnKey === lastPlayerTimerKey && lastPlayerTimerRem !== null) rem = Math.min(lastPlayerTimerRem, rem);
     lastPlayerTimerKey = turnKey;
     lastPlayerTimerRem = rem;
@@ -793,11 +819,11 @@ function renderTimer(){
     timerNode.textContent = '∞';
   }
 
-  const turnExpired = isMyTurn && isTurnExpired(cur);
+  const turnExpired = isMyTurn && !optimisticLock && isTurnExpired(cur);
   const lockBtn = document.getElementById('lock-btn');
   if(turnExpired){
     if(lockBtn) lockBtn.disabled = true;
-    const overdue = Math.max(0, Math.floor((bpNow() - (S.timerStart + S.timerDuration * 1000)) / 1000));
+    const overdue = Math.max(0, Math.floor((bpNow() - (VS.timerStart + VS.timerDuration * 1000)) / 1000));
     const isPick = cur?.phase === 'pick';
     const actName = isPick ? '选择' : '禁用';
     const autoName = isPick ? '随机选角' : '随机禁用';
@@ -813,9 +839,10 @@ function renderTimer(){
 
 function renderAll(){
   syncSelectedForState();
-  const seq = seqFor(S.mode);
-  const isDone = S.done || S.step >= seq.length;
-  const isMyTurn = !isDone && seq[S.step].player === myPlayer;
+  const VS = effectiveViewState();
+  const seq = seqFor(VS.mode);
+  const isDone = VS.done || VS.step >= seq.length;
+  const isMyTurn = !isDone && seq[VS.step].player === myPlayer;
 
   const badge = document.getElementById('ph-turn-badge');
   if(isDone){
@@ -823,13 +850,13 @@ function renderAll(){
     document.getElementById('pab-phase-name').textContent = 'BP 环节已全部结束';
     document.getElementById('pab-phase-hint').textContent = '请准备进入游戏对局';
   } else if(isMyTurn){
-    const cur = seq[S.step];
+    const cur = seq[VS.step];
     badge.textContent = '你的回合 · ' + (cur.phase === 'ban' ? '禁用' : '选择');
     badge.className = 'ph-state-badge your-turn';
     document.getElementById('pab-phase-name').textContent = '正在轮到你进行 · ' + (cur.phase === 'ban' ? '【禁用】' : '【选择】');
     document.getElementById('pab-phase-hint').textContent = '请在下方列表点击心仪的角色，然后点击右侧「锁定角色」';
   } else {
-    const cur = seq[S.step];
+    const cur = seq[VS.step];
     badge.textContent = '等待对方操作...';
     badge.className = 'ph-state-badge wait';
     document.getElementById('pab-phase-name').textContent = '正在轮到 玩家' + cur.player + ' 进行 ' + (cur.phase === 'ban' ? '【禁用】' : '【选择】');

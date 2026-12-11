@@ -245,7 +245,7 @@
    const commandKey=commandKeyFor(player);
    const command={_bpCommand:true,id:'op_'+Date.now().toString(36)+'_'+Math.random().toString(36).slice(2),player,owner:authority(state).owner,term:authority(state).term,expectedStep:state.step,expectedBpVersion:state._bpVersion,char:hero.name};
    try{storage.setItem(commandKey,JSON.stringify(command));}catch(e){status('● 保存失败：锁定请求未提交');return false;}
-   pendingCommand=command;status('● 锁定请求已发送，等待主导播确认');
+   pendingCommand=command;status('● 已锁定，正在同步场内');
    try{client.publish(channel+'_bp_cmd_p'+player,JSON.stringify(command),{qos:1,retain:false},error=>{if(error)status('● 锁定请求未确认，请核对主导播；不会自动重放');});}
    catch(e){status('● 锁定请求未确认，请核对主导播；不会自动重放');}
    return true;

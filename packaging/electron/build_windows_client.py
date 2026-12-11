@@ -43,6 +43,7 @@ WEB_FILES = [
     'control.html',
     'draw.html',
     'draw_obs.html',
+    'fast-tick.js',
     'guide.png',
     'index.html',
     'logo-crop.jpg',

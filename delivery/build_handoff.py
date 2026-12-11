@@ -30,8 +30,8 @@ ROLES = [
     ('03-给B方选手', 'B 方选手 · P2', '03-B方选手须知.md', 'b'),
     ('04-可选-OBS单独电脑', 'OBS 单独电脑（可选）', '04-OBS人员须知.md', 'obs'),
 ]
-OBS = ['broadcast.html','obs.html','transition.html','转场.html','旧雨杯转场使用说明.md','broadcast.css','theme-wuwa-deep.css','obs-clean.css','obs-arena.css','obs-raincourt.css','characters-data.js','mqtt.min.js','sync-security.js','bp-authority.js','sync-config.js','bp-live-layout.js','character-media.js','character-reveal.js','broadcast-runtime.js','broadcast-model.js','bp-arena.js','bp-rules.js','broadcast-sfx.js','live_server.py','requirements-live.txt']
-PLAYER = ['player.html','stream.html','characters-data.js','bp-rules.js','mqtt.min.js','sync-security.js','bp-authority.js','sync-config.js','theme-wuwa-deep.css','stream-signaling.js','live_server.py']
+OBS = ['broadcast.html','obs.html','transition.html','转场.html','旧雨杯转场使用说明.md','broadcast.css','theme-wuwa-deep.css','obs-clean.css','obs-arena.css','obs-raincourt.css','characters-data.js','fast-tick.js','mqtt.min.js','sync-security.js','bp-authority.js','sync-config.js','bp-live-layout.js','character-media.js','character-reveal.js','broadcast-runtime.js','broadcast-model.js','bp-arena.js','bp-rules.js','broadcast-sfx.js','live_server.py','requirements-live.txt']
+PLAYER = ['player.html','stream.html','characters-data.js','bp-rules.js','fast-tick.js','mqtt.min.js','sync-security.js','bp-authority.js','sync-config.js','theme-wuwa-deep.css','stream-signaling.js','live_server.py']
 DRAW = ['draw.html','draw_obs.html','draw_A.html','draw_B.html','draw_A_obs.html','draw_B_obs.html','draw-sync.js']
 EXCLUDE = {'.runtime-live','__pycache__','.DS_Store','.impeccable','.git','.pytest_cache'}
 WINDOWS_RUNTIME_ARCHIVES = (
@@ -134,17 +134,16 @@ def generate_keyset():
 
 def entry(role,label):
     if role=='director':
-        links=[('control.html','填写选手与 BP','填写双方信息，开始与推进 BP'),('studio.html','进入导播工作台','切换节目画面、直播来源、比分与队伍'),('draw.html','16 强正赛抽签控制','左侧抽签池 + 右侧 8 组对阵，支持拖拽/点选互换/上下顺延'),('draw_obs.html','16 强抽签 OBS 播出页','1920×1080 抽签实时播出画面'),('transition.html?dynamic=1','OBS 动态选角转场','1920×1080 透明转场源，自动读取双方前 3 名已选角色'),('转场.html','转场动画预览与检查','浏览器内试看 1.0 秒快节奏品牌转场动效与中点切屏时机')]
-        note='一个人可负责后台和 OBS。OBS 在本机时，复制下方播出地址；投屏只保留一个正式节目接收页。'
+        links=[('control.html','1. 选手与 BP 控台（独立窗口）','点此打开 BP 主控页并点击「成为主导播」，保持开启即可后台秒级确认','jiuyu-bp'),('studio.html','2. 导播工作台（独立窗口）','点此在另一标签页切画面、头像、解说与比分，随时操作不中断 BP','jiuyu-studio'),('draw.html','16 强正赛抽签控制','左侧抽签池 + 右侧 8 组对阵，支持拖拽/点选互换/上下顺延','jiuyu-draw'),('draw_obs.html','16 强抽签 OBS 播出页','1920×1080 抽签实时播出画面','jiuyu-draw-obs'),('transition.html?dynamic=1','OBS 动态选角转场','1920×1080 透明转场源，自动读取双方前 3 名已选角色','jiuyu-transition'),('转场.html','转场动画预览与检查','浏览器内试看 1.0 秒快节奏品牌转场动效与中点切屏时机','jiuyu-transition-preview')]
+        note='BP 控台与导播工作台现已自动分窗口打开，后台已解除浏览器限速（切去导播台切画面/比分时 BP 照常秒级确认，不会中断）。'
     elif role in ('a','b'):
         is_a=role=='a';identity='玩家一启动.html' if is_a else '玩家二启动.html'
-        links=[(identity,'打开我的 BP 选角页','已安排为 '+('A 方 / P1' if is_a else 'B 方 / P2')),('stream.html','提供游戏画面','仅在导播要求投屏时打开；再选择自己的 P1 / P2')]
+        links=[(identity,'打开我的 BP 选角页','已安排为 '+('A 方 / P1' if is_a else 'B 方 / P2'),'_blank'),('stream.html','提供游戏画面','仅在导播要求投屏时打开；再选择自己的 P1 / P2','_blank')]
         note='先与导播核对姓名、对手和回合。轮到自己时点击角色，再点击“锁定角色”。投屏页仍需单独选择相同位置。'
     else:
-        links=[('broadcast.html?output=1','预览纯净播出','OBS 接收投屏时，请关闭 Chrome 中的节目预览'),('broadcast.html','普通大屏预览','显示全屏放大按钮；仍然是一个投屏接收页'),('draw_obs.html','16 强抽签 OBS 播出页','独立 1920×1080 抽签浏览器源，实时同步调位结果'),('draw_A_obs.html','旧版 8 强抽签播出','兼容历史 8 强抽签源'),('transition.html?dynamic=1','OBS 动态选角转场','1920×1080 透明转场源，自动读取双方前 3 名已选角色'),('转场.html','转场动画预览与检查','浏览器内试看 1.0 秒快节奏品牌转场动效与中点切屏时机')]
+        links=[('broadcast.html?output=1','预览纯净播出','OBS 接收投屏时，请关闭 Chrome 中的节目预览','jiuyu-output'),('broadcast.html','普通大屏预览','显示全屏放大按钮；仍然是一个投屏接收页','jiuyu-output'),('draw_obs.html','16 强抽签 OBS 播出页','独立 1920×1080 抽签浏览器源，实时同步调位结果','jiuyu-draw-obs'),('draw_A_obs.html','旧版 8 强抽签播出','兼容历史 8 强抽签源',''),('transition.html?dynamic=1','OBS 动态选角转场','1920×1080 透明转场源，自动读取双方前 3 名已选角色','jiuyu-transition'),('转场.html','转场动画预览与检查','浏览器内试看 1.0 秒快节奏品牌转场动效与中点切屏时机','jiuyu-transition-preview')]
         note='正式 OBS 浏览器源使用下方完整地址，宽 1920、高 1080。投屏模式只留一个接收页；用 OBS 接收时关闭其他节目预览。'
-    new_tab=' target="_blank" rel="noopener"' if role in ('a','b') else ''
-    cards='<div class="actions">'+''.join('<a data-target="'+html.escape(target,quote=True)+'" href="'+html.escape(target,quote=True)+'"'+new_tab+'><strong>'+title+'</strong><span>'+desc+'</span></a>' for target,title,desc in links)+'</div>'
+    cards='<div class="actions">'+''.join('<a data-target="'+html.escape(target,quote=True)+'" href="'+html.escape(target,quote=True)+'"'+(f' target="{win_target}" rel="noopener"' if win_target else '')+'><strong>'+title+'</strong><span>'+desc+'</span></a>' for target,title,desc,win_target in links)+'</div>'
     output='<h2>复制给 OBS 的播出地址</h2><pre id="output-address"></pre><button id="copy-output" type="button">复制播出地址</button><p class="status" id="copy-status" role="status"></p><p class="notice" style="margin-top:12px">★ <strong>OBS 音频设置要点</strong>：分辨率设为 <strong>1920×1080</strong>；按现场混音方案选择【<strong>通过 OBS 控制音频</strong>】，核对推流音轨；需要本机监听时再启用监听，并录制回放检查声音和回声。</p>' if role in ('obs','director') else ''
     script='''<script src="sync-config.js"></script><script>
 (function(){const q=new URLSearchParams(location.search),local=q.get('local')==='1',channel=window.SYNC_CHANNEL,isFile=location.protocol==='file:';document.getElementById('channel').textContent=local?'本机彩排（不连接远程）':channel||'未设置';document.querySelectorAll('[data-target]').forEach(a=>{a.href=window.SyncConfig.url(a.dataset.target)});const out=document.getElementById('output-address');if(out){const u=new URL(window.SyncConfig.url('broadcast.html'));u.searchParams.set('output','1');if(isFile){out.textContent='请先双击对应角色的「.exe」或「启动-Windows.bat」/「启动-Mac.command」启动本机服务后，再复制 http://127.0.0.1 地址给 OBS（切勿粘贴 file:// 地址）。';const btn=document.getElementById('copy-output');if(btn)btn.disabled=true;return;}out.textContent=u.href;document.getElementById('copy-output').addEventListener('click',async()=>{try{await navigator.clipboard.writeText(u.href);document.getElementById('copy-status').textContent='已复制，可粘贴到 OBS 浏览器源。'}catch(e){document.getElementById('copy-status').textContent='请手动选中上方完整地址并复制。'}})}})();</script><script src="build-info.js"></script>'''

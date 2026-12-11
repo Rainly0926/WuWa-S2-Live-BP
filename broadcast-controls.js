@@ -12,7 +12,7 @@
   </aside>
   <h2>播出流程</h2>
   <div id="stu-bp-director-bar" class="stu-bp-director-bar" hidden role="status"></div>
-  <nav class="broadcast-nav" aria-label="切换播出画面"><button data-scene="prematch">0 · 赛前候场</button><button data-scene="bp">1 · BP 选角</button><button data-scene="versus">2 · PK 对阵</button><button data-scene="warmup">3 · 双画面热身</button><button data-scene="predict">4 · 比分预测</button><button data-scene="ready">5 · 比赛实况</button><a id="show-output" target="jiuyu-output">打开播出画面</a><a id="show-control" target="_blank">BP 选角操作</a><a id="show-draw" target="_blank">16 强抽签</a></nav>
+  <nav class="broadcast-nav" aria-label="切换播出画面"><button data-scene="prematch">0 · 赛前候场</button><button data-scene="bp">1 · BP 选角</button><button data-scene="versus">2 · PK 对阵</button><button data-scene="warmup">3 · 双画面热身</button><button data-scene="predict">4 · 比分预测</button><button data-scene="ready">5 · 比赛实况</button><a id="show-output" target="jiuyu-output">打开播出画面</a><a id="show-control" target="jiuyu-bp">BP 选角操作（独立窗口）</a><a id="show-draw" target="jiuyu-draw">16 强抽签</a></nav>
 
   <div class="stu-dual-grid">
     <section class="stu-card" aria-label="选手头像与本期解说配置">
@@ -536,18 +536,31 @@
     try{ hb = JSON.parse(localStorage.getItem((window.BP_STATE_KEY||'wuwa_bp_state') + '__director_hb') || 'null'); }catch(_){}
     const fresh = !!(hb && Number.isFinite(hb.at) && Date.now() - hb.at < 12000);
     bar.hidden = false;
+    let statusText = '';
     if(fresh && hb.owned && hb.connected && !hb.frozen){
       bar.dataset.tone = 'ok';
-      bar.textContent = '● BP 主导播在线运行中（后台自动保活已开启） · ' + window.SYNC_CHANNEL;
+      statusText = '● BP 主导播后台在线运行中（零限速保活已开启 · 切换本页场景不中断 BP） · ' + window.SYNC_CHANNEL;
     }else if(fresh && hb.frozen){
       bar.dataset.tone = 'err';
-      bar.textContent = '⚠️ BP 存在状态冲突已暂停：请切到「选手与 BP」页面与裁判核对并裁决';
+      statusText = '⚠️ BP 存在状态冲突已暂停：请切到「选手与 BP」独立窗口与裁判核对并裁决';
     }else if(fresh && !hb.owned){
       bar.dataset.tone = 'warn';
-      bar.textContent = '⚠️ 「选手与 BP」页当前处于只读模式：请切过去点击「成为 / 接管主导播」，否则选手点击锁定会一直等待';
+      statusText = '⚠️ 「选手与 BP」页当前处于只读模式：请点右侧打开独立窗口点击「成为 / 接管主导播」';
     }else{
       bar.dataset.tone = 'err';
-      bar.textContent = '⚠️ 未检测到「选手与 BP」主导播在线：请打开「选手与 BP」标签页并保持开启（已支持后台保活），否则选手无法锁定角色';
+      statusText = '⚠️ 未检测到「选手与 BP」主导播在线：请点右侧打开独立窗口并保持开启，否则选手无法锁定角色';
+    }
+    if(typeof document.createElement === 'function' && typeof bar.replaceChildren === 'function'){
+      const span = document.createElement('span');
+      span.textContent = statusText;
+      const a = document.createElement('a');
+      a.className = 'stu-bp-bar-link';
+      a.href = link('control.html');
+      a.target = 'jiuyu-bp';
+      a.textContent = (fresh && hb.owned && hb.connected && !hb.frozen) ? '切到 BP 控台 ↗' : '打开 BP 控台（独立窗口）↗';
+      bar.replaceChildren(span, a);
+    }else{
+      bar.textContent = statusText;
     }
   }
   // 比分预测编辑器

@@ -1402,7 +1402,9 @@ body.studio-mode .stu-workspace{padding-right:164px}
 
 /* 5. 比分预测 (#predict-view) */
 /* 导播工作台：BP 主导播在线监测条 + 选手头像素材库 */
-.stu-bp-director-bar{margin:0 0 12px;padding:9px 14px;border-radius:6px;font-size:13px;font-weight:700;border:1px solid rgba(56,189,248,.35);background:rgba(15,28,46,.9);color:#cde8ff}
+.stu-bp-director-bar{margin:0 0 12px;padding:9px 14px;border-radius:6px;font-size:13px;font-weight:700;border:1px solid rgba(56,189,248,.35);background:rgba(15,28,46,.9);color:#cde8ff;display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.stu-bp-bar-link{padding:4px 12px;border-radius:4px;background:rgba(255,255,255,.12);border:1px solid rgba(255,255,255,.28);color:#fff;font-size:12px;font-weight:800;text-decoration:none;white-space:nowrap}
+.stu-bp-bar-link:hover{background:rgba(255,255,255,.22)}
 .stu-bp-director-bar[data-tone="ok"]{border-color:rgba(32,232,160,.45);background:rgba(16,46,38,.78);color:#86f5cb}
 .stu-bp-director-bar[data-tone="warn"]{border-color:rgba(245,158,11,.6);background:rgba(68,42,10,.82);color:#fde68a}
 .stu-bp-director-bar[data-tone="err"]{border-color:rgba(239,68,68,.65);background:rgba(76,16,24,.86);color:#fecaca}

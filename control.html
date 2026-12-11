@@ -266,7 +266,7 @@ body::before {
 <script src="./characters-data.js"></script>
 <script src="bp-rules.js"></script>
 <script src="./character-media.js"></script>
-<script src="./mqtt.min.js"></script>
+<script src="./fast-tick.js"></script><script src="./mqtt.min.js"></script>
 <script src="sync-security.js"></script><script src="./bp-authority.js"></script>
 <script src="./sync-config.js?v=20261024audit"></script>
 <meta name="viewport" content="width=device-width,initial-scale=1">
@@ -275,7 +275,7 @@ body::before {
 <link rel="stylesheet" href="console.css?v=20261026console2">
 </head>
 <body class="console-mode console-bp" data-console-page="bp">
-<aside class="console-sidebar"><a class="console-brand" data-console-link="studio.html" href="studio.html"><span class="console-brand-mark"><img src="images/lanan-brand-original.png" alt=""></span><span><strong>旧雨杯</strong><small>赛事控制中心</small></span></a><nav class="console-nav" aria-label="赛事工具"><a data-console-link="studio.html" href="studio.html">导播工作台</a><a data-console-link="control.html" href="control.html" aria-current="page">选手与 BP</a><a data-console-link="draw.html" href="draw.html">16 强抽签</a><a data-console-link="使用说明.html" href="使用说明.html">使用说明</a></nav><div class="console-sidebar-note"><strong>开赛前，先走一轮彩排</strong><p>选角、声音、画面与比分都确认后，再正式播出。</p><a data-console-link="使用说明.html#rehearsal" href="使用说明.html#rehearsal">查看彩排清单</a></div></aside><main class="console-main"><header class="console-page-header"><div><div class="console-context-bar"><span class="mode-scope">赛事操作台</span><span class="remote-scope">正在读取频道</span></div><h1>选手与 BP</h1><p>先核对双方信息，再按当前回合禁用或锁定角色。输入的选手资料会实时同步到播出页。</p></div><div class="console-header-actions"><a class="console-help" data-console-link="使用说明.html" href="使用说明.html">使用说明</a><a class="console-primary-link" data-console-link="broadcast.html" href="broadcast.html" target="jiuyu-output">打开播出画面 <span aria-hidden="true">↗</span></a></div></header>
+<aside class="console-sidebar"><a class="console-brand" data-console-link="studio.html" href="studio.html" target="jiuyu-studio"><span class="console-brand-mark"><img src="images/lanan-brand-original.png" alt=""></span><span><strong>旧雨杯</strong><small>赛事控制中心</small></span></a><nav class="console-nav" aria-label="赛事工具"><a data-console-link="studio.html" href="studio.html" target="jiuyu-studio">导播工作台 ↗</a><a data-console-link="control.html" href="control.html" aria-current="page">选手与 BP</a><a data-console-link="draw.html" href="draw.html" target="jiuyu-draw">16 强抽签 ↗</a><a data-console-link="使用说明.html" href="使用说明.html" target="jiuyu-help">使用说明 ↗</a></nav><div class="console-sidebar-note"><strong>独立窗口运行 · 互不中断</strong><p>点左侧「导播工作台」会在独立标签页打开，本页继续保持主导播在线与秒级确认。</p><a data-console-link="使用说明.html#rehearsal" href="使用说明.html#rehearsal" target="jiuyu-help">查看彩排清单</a></div></aside><main class="console-main"><header class="console-page-header"><div><div class="console-context-bar"><span class="mode-scope">赛事操作台</span><span class="remote-scope">正在读取频道</span></div><h1>选手与 BP</h1><p>先核对双方信息，再按当前回合禁用或锁定角色。本页独立保持主导播在线，切去导播工作台不会中断 BP。</p></div><div class="console-header-actions"><a class="console-help" data-console-link="使用说明.html" href="使用说明.html" target="jiuyu-help">使用说明</a><a class="console-primary-link" data-console-link="broadcast.html" href="broadcast.html" target="jiuyu-output">打开播出画面 <span aria-hidden="true">↗</span></a></div></header>
 
 <div id="ctrl-app">
 

@@ -110,6 +110,15 @@ body::before {
   font-family: 'Oswald', var(--font-esports); font-size: 32px; font-weight: 700;
   color: var(--blue-team); text-shadow: 0 0 16px var(--blue-glow); min-width: 60px; text-align: right;
 }
+#bp-discard-command, #bp-recover-remote {
+  padding: 5px 11px; border-radius: 4px; cursor: pointer;
+  font-family: var(--font-body); font-size: 11px; font-weight: 700; letter-spacing: 0.5px;
+  border: 1px solid rgba(245, 196, 81, 0.55); background: rgba(245, 196, 81, 0.14); color: #fde68a;
+  transition: all 0.16s ease; white-space: nowrap;
+}
+#bp-discard-command:hover, #bp-recover-remote:hover {
+  background: rgba(245, 196, 81, 0.28); border-color: #f5c451; color: #fff;
+}
 
 /* 选手操作栏 (Action Bar) */
 #player-action-bar {
@@ -207,7 +216,7 @@ body::before {
 </style>
 <script src="./characters-data.js"></script>
 <script src="bp-rules.js"></script>
-<script src="./mqtt.min.js"></script>
+<script src="./fast-tick.js"></script><script src="./mqtt.min.js"></script>
 <script src="sync-security.js"></script><script src="./bp-authority.js"></script>
 <script src="./sync-config.js"></script>
 </head>

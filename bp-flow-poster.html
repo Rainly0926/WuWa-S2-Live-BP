@@ -1,0 +1,114 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<title>旧雨杯 S2 · BP 流程图</title>
+<style>
+  * { box-sizing:border-box; margin:0; padding:0; }
+  html,body { width:1920px; height:1080px; overflow:hidden; background:#030812; color:#f3fbff; font-family:'PingFang SC','Noto Sans SC','Microsoft YaHei',sans-serif; -webkit-font-smoothing:antialiased; }
+  .canvas { position:relative; width:1920px; height:1080px; background:radial-gradient(900px 520px at 12% 8%,rgba(0,210,255,.14),transparent 65%),radial-gradient(900px 600px at 90% 92%,rgba(229,185,96,.12),transparent 65%),linear-gradient(145deg,#030812,#071324 52%,#040b16); }
+  .grid { position:absolute; inset:0; background-image:linear-gradient(to right,rgba(56,189,248,.04) 1px,transparent 1px),linear-gradient(to bottom,rgba(56,189,248,.04) 1px,transparent 1px); background-size:48px 48px; }
+  .header { position:absolute; left:52px; right:52px; top:30px; height:84px; display:flex; align-items:center; justify-content:space-between; border-bottom:1px solid rgba(56,189,248,.2); padding-bottom:14px; }
+  .brand { display:flex; align-items:center; gap:20px; }
+  .logo { width:62px; height:62px; border-radius:15px; background:linear-gradient(145deg,#10243e,#061020); border:1px solid rgba(0,210,255,.36); display:flex; align-items:center; justify-content:center; padding:8px; }
+  .logo img { max-width:100%; max-height:100%; }
+  .kicker { font-size:14px; font-weight:700; letter-spacing:.2em; color:#00d2ff; }
+  h1 { font-size:38px; font-weight:900; letter-spacing:.05em; background:linear-gradient(90deg,#fff,#bff7ff 55%,#e5b960); -webkit-background-clip:text; -webkit-text-fill-color:transparent; }
+  .legend { display:flex; gap:20px; padding:11px 20px; border-radius:14px; background:rgba(10,22,40,.85); border:1px solid rgba(56,189,248,.2); font-size:15px; font-weight:700; color:#cfe4fa; }
+  .legend i { display:inline-block; width:13px; height:13px; border-radius:50%; margin-right:8px; vertical-align:-1px; }
+  .band { position:absolute; top:150px; height:56px; border-radius:14px; display:flex; align-items:center; justify-content:center; gap:12px; font-size:22px; font-weight:900; letter-spacing:.08em; }
+  .band small { font-size:14px; font-weight:700; opacity:.8; letter-spacing:.04em; }
+  .band.ban { background:rgba(248,113,113,.14); border:1px solid rgba(248,113,113,.5); color:#fecaca; }
+  .band.pick { background:rgba(0,150,220,.16); border:1px solid rgba(0,210,255,.45); color:#bff7ff; }
+  .lane { position:absolute; left:52px; right:52px; height:150px; border-radius:18px; }
+  .lane.a { top:250px; background:linear-gradient(90deg,rgba(255,138,92,.14),rgba(255,138,92,.03)); border:1px solid rgba(255,138,92,.4); }
+  .lane.b { top:470px; background:linear-gradient(90deg,rgba(92,183,255,.14),rgba(92,183,255,.03)); border:1px solid rgba(92,183,255,.4); }
+  .lane-name { position:absolute; left:18px; top:12px; font-size:19px; font-weight:900; letter-spacing:.12em; }
+  .lane.a .lane-name { color:#ffb08a; } .lane.b .lane-name { color:#9fd2ff; }
+  .node { position:absolute; width:56px; height:56px; border-radius:50%; display:flex; flex-direction:column; align-items:center; justify-content:center; font-size:22px; font-weight:900; color:#fff; line-height:1; border:2px solid; }
+  .node small { font-size:11px; font-weight:800; margin-top:2px; }
+  .node.ban { background:#7f1d1d; border-color:#f87171; }
+  .node.pick.a { background:linear-gradient(135deg,#f97316,#c2410c); border-color:#fdba74; }
+  .node.pick.b { background:linear-gradient(135deg,#0284c7,#1d4ed8); border-color:#7dd3fc; }
+  .node.ban.a { box-shadow:0 0 0 3px rgba(255,138,92,.45); }
+  .node.ban.b { box-shadow:0 0 0 3px rgba(92,183,255,.45); }
+  svg { position:absolute; inset:0; pointer-events:none; }
+  .sum { position:absolute; top:650px; height:362px; border-radius:18px; padding:20px 28px; background:rgba(10,22,40,.84); border:1px solid rgba(56,189,248,.22); }
+  .sum h3 { font-size:22px; font-weight:900; color:#bff7ff; margin-bottom:16px; }
+  .row { display:flex; align-items:center; justify-content:space-between; padding:10px 0; border-bottom:1px solid rgba(255,255,255,.07); font-size:18px; font-weight:700; color:#cfe4fa; }
+  .row:last-child { border:0; }
+  .row b { font-size:24px; font-weight:900; color:#fde68a; }
+  .seq-line { display:flex; flex-wrap:wrap; gap:8px; margin-top:6px; }
+  .chip { padding:4px 12px; border-radius:999px; font-size:15px; font-weight:800; }
+  .chip.a { background:rgba(249,115,22,.25); color:#fdba74; border:1px solid rgba(253,186,116,.5); }
+  .chip.b { background:rgba(2,132,199,.28); color:#7dd3fc; border:1px solid rgba(125,211,252,.5); }
+  .chip.sep { background:none; border:0; color:#8ea7c4; padding:6px 4px; }
+  .footer { position:absolute; left:52px; right:52px; bottom:22px; display:flex; justify-content:space-between; font-size:14px; color:#7f97b5; border-top:1px solid rgba(56,189,248,.14); padding-top:10px; }
+</style>
+</head>
+<body>
+<div class="canvas">
+  <div class="grid"></div>
+  <header class="header">
+    <div class="brand">
+      <div class="logo"><img src="images/guild-lananhuyu-white.png" alt=""></div>
+      <div><div class="kicker">JIUYU CUP SEASON 2 · 常规 BP · 4禁9选 · 共 26 步</div><h1>旧雨杯 S2 · BP 流程图</h1></div>
+    </div>
+    <div class="legend">
+      <span><i style="background:#f97316"></i>选手 A</span>
+      <span><i style="background:#0284c7"></i>选手 B</span>
+      <span><i style="background:#7f1d1d;border:2px solid #f87171"></i>禁用</span>
+      <span><i style="background:#c2410c"></i>选用</span>
+    </div>
+  </header>
+  <svg id="svg" width="1920" height="1080"></svg>
+  <div id="root"></div>
+  <div class="footer"><span>圆圈内数字 = 全局步序（1–26）；圆圈所在行 = 当步操作选手 · 以系统实际 BP 顺序为准</span><span>JIUYU CUP SEASON 2 · BP FLOW</span></div>
+</div>
+<script>
+const stages = [
+  {phase:'ban', name:'第一轮禁用', players:[1,2,1,2]},
+  {phase:'pick', name:'第一轮选用', players:[2,1,1,2,2,1,1,2]},
+  {phase:'ban', name:'第二轮禁用', players:[2,1,2,1]},
+  {phase:'pick', name:'第二轮选用', players:[1,2,2,1,1,2,2,1,1,2]},
+];
+const root = document.getElementById('root'), svg = document.getElementById('svg');
+const NS='http://www.w3.org/2000/svg';
+const LEFT = 52, RIGHT = 1868, N = 26, STEP = (RIGHT-LEFT)/N;
+const laneY = {1: 250+88, 2: 470+88};
+function el(cls, html, css){ const d=document.createElement('div'); d.className=cls; d.innerHTML=html||''; Object.assign(d.style,css||{}); root.appendChild(d); return d; }
+el('lane a','<span class="lane-name">选手 A</span>'); el('lane b','<span class="lane-name">选手 B</span>');
+let idx = 0, pts = [];
+const sum = {1:{ban:0,pick:0},2:{ban:0,pick:0}};
+stages.forEach((st, si) => {
+  const x0 = LEFT + idx*STEP, w = st.players.length*STEP - 8;
+  const cnt = st.players.length;
+  el('band '+st.phase, `${st.name}<small>${cnt} 步</small>`, {left:x0+'px', width:w+'px'});
+  st.players.forEach((p, k) => {
+    const n = idx+1, cx = LEFT + idx*STEP + STEP/2 - 4;
+    pts.push({cx, cy:laneY[p]});
+    el('node '+st.phase+' '+(p===1?'a':'b'), `${n}<small>${st.phase==='ban'?'禁':'选'}</small>`, {left:(cx-28)+'px', top:(laneY[p]-28)+'px'});
+    sum[p][st.phase]++;
+    idx++;
+  });
+});
+for (let i=0;i<pts.length-1;i++){
+  const a=pts[i], b=pts[i+1];
+  const p=document.createElementNS(NS,'line');
+  p.setAttribute('x1',a.cx); p.setAttribute('y1',a.cy); p.setAttribute('x2',b.cx); p.setAttribute('y2',b.cy);
+  p.setAttribute('stroke','rgba(191,247,255,.28)'); p.setAttribute('stroke-width','2'); p.setAttribute('stroke-dasharray','5 5');
+  svg.insertBefore(p, svg.firstChild);
+}
+/* 汇总 */
+const s1 = el('sum','<h3>每方数量</h3>',{left:'52px',width:'520px'});
+s1.innerHTML += `<div class="row"><span>选手 A · 禁用</span><b>${sum[1].ban}</b></div><div class="row"><span>选手 B · 禁用</span><b>${sum[2].ban}</b></div><div class="row"><span>选手 A · 选用</span><b>${sum[1].pick}</b></div><div class="row"><span>选手 B · 选用</span><b>${sum[2].pick}</b></div>`;
+const s2 = el('sum','<h3>操作顺序（A / B）</h3>',{left:'600px',width:'1268px'});
+let html = '';
+stages.forEach(st=>{
+  html += `<div style="margin-bottom:8px;"><div style="font-size:15px;font-weight:800;color:#8ea7c4;margin-bottom:2px;">${st.name}</div><div class="seq-line">` +
+    st.players.map(p=>`<span class="chip ${p===1?'a':'b'}">${p===1?'A':'B'}</span>`).join('') + '</div></div>';
+});
+s2.innerHTML += html;
+</script>
+</body>
+</html>

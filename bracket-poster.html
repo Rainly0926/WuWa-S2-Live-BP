@@ -1,0 +1,160 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<title>旧雨杯 S2 · 16强双败赛事图</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { width: 1920px; height: 1080px; overflow: hidden; background: #030812; color: #f3fbff;
+    font-family: 'PingFang SC','Noto Sans SC','Microsoft YaHei',system-ui,sans-serif; -webkit-font-smoothing: antialiased; }
+  .canvas { position: relative; width: 1920px; height: 1080px;
+    background: radial-gradient(900px 520px at 12% 8%, rgba(0,210,255,.14), transparent 65%),
+                radial-gradient(900px 600px at 90% 92%, rgba(229,185,96,.12), transparent 65%),
+                linear-gradient(145deg,#030812,#071324 52%,#040b16); }
+  .grid { position:absolute; inset:0; background-image:linear-gradient(to right,rgba(56,189,248,.04) 1px,transparent 1px),linear-gradient(to bottom,rgba(56,189,248,.04) 1px,transparent 1px); background-size:48px 48px; }
+  .header { position:absolute; left:52px; right:52px; top:30px; height:84px; display:flex; align-items:center; justify-content:space-between; border-bottom:1px solid rgba(56,189,248,.2); padding-bottom:14px; }
+  .brand { display:flex; align-items:center; gap:20px; }
+  .logo { width:62px; height:62px; border-radius:15px; background:linear-gradient(145deg,#10243e,#061020); border:1px solid rgba(0,210,255,.36); display:flex; align-items:center; justify-content:center; padding:8px; }
+  .logo img { max-width:100%; max-height:100%; }
+  .kicker { font-size:14px; font-weight:700; letter-spacing:.2em; color:#00d2ff; }
+  h1 { font-size:38px; font-weight:900; letter-spacing:.05em; background:linear-gradient(90deg,#fff,#bff7ff 55%,#e5b960); -webkit-background-clip:text; -webkit-text-fill-color:transparent; }
+  .legend { display:flex; gap:18px; padding:11px 20px; border-radius:14px; background:rgba(10,22,40,.85); border:1px solid rgba(56,189,248,.2); font-size:15px; font-weight:700; color:#cfe4fa; }
+  .legend i { display:inline-block; width:12px; height:12px; border-radius:3px; margin-right:8px; vertical-align:-1px; }
+  .sec-title { position:absolute; left:52px; font-size:20px; font-weight:900; letter-spacing:.08em; padding:6px 16px; border-radius:10px; }
+  .sec-title.wb { top:132px; color:#bff7ff; background:rgba(0,150,220,.2); border:1px solid rgba(0,210,255,.4); }
+  .sec-title.lb { top:606px; color:#99f6e4; background:rgba(20,184,166,.18); border:1px solid rgba(45,212,191,.42); }
+  .col-label { position:absolute; width:205px; text-align:center; font-size:14px; font-weight:700; color:#8ea7c4; letter-spacing:.06em; }
+  svg { position:absolute; inset:0; pointer-events:none; }
+  .m { position:absolute; width:205px; height:48px; border-radius:12px; display:flex; align-items:center; gap:10px; padding:0 10px; border:1.5px solid; }
+  .m .d { font-size:27px; font-weight:900; color:#fff; padding:2px 11px; border-radius:8px; line-height:1.1; box-shadow:0 2px 8px rgba(0,0,0,.45); min-width:68px; text-align:center; }
+  .m .t { font-size:13.5px; font-weight:700; line-height:1.25; color:#cfe4fa; }
+  .m .t small { display:block; font-size:12px; font-weight:600; color:#8ea7c4; }
+  .m.wb { background:linear-gradient(155deg,rgba(13,34,62,.92),rgba(8,20,40,.95)); border-color:rgba(0,210,255,.4); }
+  .m.wb .d { background:linear-gradient(135deg,#0284c7,#1d4ed8); }
+  .m.lb { background:linear-gradient(155deg,rgba(14,42,54,.92),rgba(8,24,38,.95)); border-color:rgba(45,212,191,.42); }
+  .m.lb .d { background:linear-gradient(135deg,#0d9488,#0f766e); }
+  .m.gold { background:linear-gradient(155deg,rgba(58,42,14,.9),rgba(18,24,40,.96)); border-color:rgba(229,185,96,.85); box-shadow:0 0 24px rgba(229,185,96,.25); }
+  .m.gold .d { background:linear-gradient(135deg,#eab308,#b45309); }
+  .m.wf { border-color:rgba(229,185,96,.6); }
+  .m.wf .d { background:linear-gradient(135deg,#eab308,#b45309); }
+  .drop { position:absolute; top:-15px; right:8px; font-size:11px; font-weight:800; padding:1px 8px; border-radius:999px; background:#0f3a4a; color:#7dd3fc; border:1px solid rgba(125,211,252,.5); }
+  .info { position:absolute; border-radius:18px; padding:22px 26px; background:rgba(10,22,40,.82); border:1px solid rgba(56,189,248,.22); }
+  .info h3 { font-size:17px; font-weight:900; color:#bff7ff; margin-bottom:6px; }
+  .info p { column-count:2; column-gap:18px; font-size:13.5px; line-height:1.55; color:#b5cae3; font-weight:600; }
+  .info b { color:#fde68a; }
+  .footer { position:absolute; left:52px; right:52px; bottom:22px; display:flex; justify-content:space-between; font-size:14px; color:#7f97b5; border-top:1px solid rgba(56,189,248,.14); padding-top:10px; }
+</style>
+</head>
+<body>
+<div class="canvas">
+  <div class="grid"></div>
+  <header class="header">
+    <div class="brand">
+      <div class="logo"><img src="images/guild-lananhuyu-white.png" alt=""></div>
+      <div><div class="kicker">JIUYU CUP SEASON 2 · 鸣潮竞速赛 · 2027.01</div><h1>旧雨杯 S2 · 16强双败赛事图</h1></div>
+    </div>
+    <div class="legend">
+      <span><i style="background:#0284c7"></i>胜者组</span>
+      <span><i style="background:#0d9488"></i>败者组</span>
+      <span><i style="background:#eab308"></i>胜决 / 总决赛</span>
+      <span>格内日期 = 该场比赛日</span>
+    </div>
+  </header>
+  <div class="sec-title wb">胜者组 WINNERS BRACKET</div>
+  <div class="sec-title lb">败者组 LOSERS BRACKET</div>
+  <svg id="lines" width="1920" height="1080"></svg>
+  <div id="nodes"></div>
+  <div class="footer"><span>旧雨杯第二季 S2 · 16 强双败淘汰 · 具体每日开赛时间以赛事群通知为准</span><span>JIUYU CUP SEASON 2 · DOUBLE ELIMINATION</span></div>
+</div>
+<script>
+const X0 = 52, CW = 257;
+const colX = c => X0 + c * CW;
+const W = 205, H = 48;
+const nodes = document.getElementById('nodes');
+const svg = document.getElementById('lines');
+const NS = 'http://www.w3.org/2000/svg';
+
+function node(col, cy, date, title, sub, cls, drop) {
+  const el = document.createElement('div');
+  el.className = 'm ' + cls;
+  el.style.left = colX(col) + 'px';
+  el.style.top = (cy - H/2) + 'px';
+  el.innerHTML = (drop ? '<span class="drop">+胜者组败者</span>' : '') +
+    `<span class="d">${date}</span><span class="t">${title}<small>${sub}</small></span>`;
+  nodes.appendChild(el);
+  return { col, cy };
+}
+function line(a, b, color) {
+  const x1 = colX(a.col) + W, y1 = a.cy, x2 = colX(b.col), y2 = b.cy;
+  const mx = x1 + (x2 - x1) / 2;
+  const p = document.createElementNS(NS, 'path');
+  p.setAttribute('d', `M${x1},${y1} H${mx} V${y2} H${x2}`);
+  p.setAttribute('fill', 'none');
+  p.setAttribute('stroke', color);
+  p.setAttribute('stroke-width', '2');
+  p.setAttribute('stroke-opacity', '.7');
+  svg.appendChild(p);
+}
+function colLabel(col, y, text) {
+  const l = document.createElement('div');
+  l.className = 'col-label';
+  l.style.left = colX(col) + 'px';
+  l.style.top = y + 'px';
+  l.textContent = text;
+  nodes.appendChild(l);
+}
+const BLUE = '#38bdf8', TEAL = '#2dd4bf', GOLD = '#e5b960';
+
+/* 胜者组 */
+const wbY0 = 238, wbP = 46;
+const r1d = ['1.1','1.1','1.1','1.1','1.2','1.2','1.2','1.2'];
+const wbR1 = r1d.map((d, i) => node(0, wbY0 + i * wbP, d, '16强', `第 ${i+1} 场`, 'wb'));
+const mid = (a, b) => (a.cy + b.cy) / 2;
+const r2d = ['1.3','1.3','1.4','1.4'];
+const wbR2 = r2d.map((d, i) => node(1, mid(wbR1[2*i], wbR1[2*i+1]), d, '8进4', `第 ${i+1} 场`, 'wb'));
+const sfd = ['1.8','1.9'];
+const wbSF = sfd.map((d, i) => node(2, mid(wbR2[2*i], wbR2[2*i+1]), d, '胜者组半决赛', `第 ${i+1} 场`, 'wb'));
+const wbF = node(3, mid(wbSF[0], wbSF[1]), '1.10', '胜者组决赛', '胜者直通总决赛', 'wf');
+wbR1.forEach((n, i) => line(n, wbR2[Math.floor(i/2)], BLUE));
+wbR2.forEach((n, i) => line(n, wbSF[Math.floor(i/2)], BLUE));
+wbSF.forEach(n => line(n, wbF, BLUE));
+colLabel(0, 186, '16强 · 8场'); colLabel(1, 186, '8进4 · 4场'); colLabel(2, 186, '半决赛 · 2场'); colLabel(3, 186, '胜决 · 1场');
+
+/* 败者组 */
+const lbY0 = 722, lbP = 74;
+const lbR1 = ['1.3','1.4','1.5','1.5'].map((d, i) => node(0, lbY0 + i * lbP, d, '败者组 R1', `第 ${i+1} 场`, 'lb'));
+const lbR2 = ['1.6','1.6','1.7','1.7'].map((d, i) => node(1, lbR1[i].cy, d, '败者组 R2', `第 ${i+1} 场`, 'lb', true));
+const lbR3 = ['1.8','1.8'].map((d, i) => node(2, mid(lbR2[2*i], lbR2[2*i+1]), d, '败者组 R3', `第 ${i+1} 场`, 'lb'));
+const lbR4 = ['1.9','1.9'].map((d, i) => node(3, lbR3[i].cy, d, '败者组 R4', `第 ${i+1} 场`, 'lb', true));
+const lbR5 = node(4, mid(lbR4[0], lbR4[1]), '1.10', '败者组 R5', '4 进 2 决出', 'lb');
+const lbR6 = node(5, lbR5.cy, '1.10', '败者组决赛', '胜者晋级总决赛', 'lb', true);
+lbR1.forEach((n, i) => line(n, lbR2[i], TEAL));
+lbR2.forEach((n, i) => line(n, lbR3[Math.floor(i/2)], TEAL));
+lbR3.forEach((n, i) => line(n, lbR4[i], TEAL));
+lbR4.forEach(n => line(n, lbR5, TEAL));
+line(lbR5, lbR6, TEAL);
+colLabel(0, 660, 'R1 · 4场'); colLabel(1, 660, 'R2 · 4场'); colLabel(2, 660, 'R3 · 2场'); colLabel(3, 660, 'R4 · 2场'); colLabel(4, 660, 'R5 · 1场'); colLabel(5, 660, 'R6 · 1场');
+
+/* 总决赛 */
+const gfY = (wbF.cy + lbR6.cy) / 2;
+const gf = node(6, gfY, '1.12', '总决赛', '冠军之夜', 'gold');
+line(wbF, gf, GOLD);
+line(lbR6, gf, GOLD);
+colLabel(6, gfY - 52, 'GRAND FINAL');
+
+/* 说明面板（填充胜者组右侧空区） */
+const info = document.createElement('div');
+info.className = 'info';
+info.style.left = colX(4) + 'px'; info.style.top = '440px'; info.style.width = '454px'; info.style.height = '150px'; info.style.padding = '12px 18px';
+info.innerHTML = `<h3>按日期速览</h3>
+<p><b>1.1–1.2</b> 16强 每天4场<br>
+<b>1.3–1.4</b> 8进4×2 + 败R1×1<br>
+<b>1.5</b> 败者组R1 ×2<br>
+<b>1.6–1.7</b> 败者组R2 每天2场<br>
+<b>1.8–1.9</b> 半决赛×1 + 败×2<br>
+<b>1.10</b> 胜决 + 败R5/决赛<br>
+<b>1.11</b> 休赛　<b>1.12</b> 总决赛</p>`;
+// info panel removed (overlaps GF connector)
+</script>
+</body>
+</html>

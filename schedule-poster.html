@@ -1,0 +1,643 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=1920, initial-scale=1.0" />
+  <title>旧雨杯 S2 · 赛制日程日历</title>
+  <style>
+    :root {
+      --bg-void: #030812;
+      --bg-deep: #071324;
+      --panel: rgba(10, 22, 40, 0.84);
+      --cell-idle: rgba(8, 17, 32, 0.58);
+      --cell-qual: rgba(12, 36, 48, 0.85);
+      --cell-main: rgba(11, 29, 54, 0.9);
+      --cell-gold: rgba(42, 32, 13, 0.78);
+      --ice: #00d2ff;
+      --ice-bright: #bff7ff;
+      --teal: #2dd4bf;
+      --gold: #e5b960;
+      --gold-bright: #fde68a;
+      --text: #f3fbff;
+      --muted: #7f97b5;
+      --border: rgba(56, 189, 248, 0.2);
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    html, body {
+      width: 1920px;
+      height: 1080px;
+      overflow: hidden;
+      background: var(--bg-void);
+      color: var(--text);
+      font-family: 'PingFang SC', 'Noto Sans SC', 'Microsoft YaHei', system-ui, -apple-system, sans-serif;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    .canvas {
+      position: relative;
+      width: 1920px;
+      height: 1080px;
+      padding: 36px 52px 32px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      background:
+        radial-gradient(960px 560px at 12% 10%, rgba(0, 210, 255, 0.14), transparent 65%),
+        radial-gradient(880px 620px at 88% 88%, rgba(229, 185, 96, 0.13), transparent 65%),
+        linear-gradient(145deg, #030812 0%, #071324 52%, #040b16 100%);
+    }
+
+    .bg-grid {
+      position: absolute;
+      inset: 0;
+      background-image:
+        linear-gradient(to right, rgba(56, 189, 248, 0.04) 1px, transparent 1px),
+        linear-gradient(to bottom, rgba(56, 189, 248, 0.04) 1px, transparent 1px);
+      background-size: 48px 48px;
+      pointer-events: none;
+    }
+
+    .bg-watermark {
+      position: absolute;
+      right: 60px;
+      bottom: 60px;
+      width: 520px;
+      opacity: 0.03;
+      pointer-events: none;
+    }
+
+    .corner {
+      position: absolute;
+      width: 24px;
+      height: 24px;
+      border-color: rgba(0, 210, 255, 0.45);
+      pointer-events: none;
+    }
+    .corner.tl { top: 18px; left: 18px; border-top: 2px solid; border-left: 2px solid; }
+    .corner.tr { top: 18px; right: 18px; border-top: 2px solid; border-right: 2px solid; }
+    .corner.bl { bottom: 18px; left: 18px; border-bottom: 2px solid; border-left: 2px solid; }
+    .corner.br { bottom: 18px; right: 18px; border-bottom: 2px solid; border-right: 2px solid; }
+
+    /* 顶部栏 */
+    .header {
+      position: relative;
+      z-index: 2;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding-bottom: 18px;
+      border-bottom: 1px solid rgba(56, 189, 248, 0.2);
+    }
+
+    .brand-left {
+      display: flex;
+      align-items: center;
+      gap: 20px;
+    }
+
+    .logo-box {
+      width: 68px;
+      height: 68px;
+      border-radius: 16px;
+      background: linear-gradient(145deg, rgba(16, 36, 62, 0.92), rgba(6, 16, 32, 0.96));
+      border: 1px solid rgba(0, 210, 255, 0.36);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 8px;
+      box-shadow: 0 0 24px rgba(0, 210, 255, 0.16);
+    }
+
+    .logo-box img {
+      max-width: 100%;
+      max-height: 100%;
+      object-fit: contain;
+    }
+
+    .title-kicker {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-size: 14px;
+      font-weight: 700;
+      letter-spacing: 0.2em;
+      color: var(--ice);
+    }
+
+    .kicker-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: var(--gold);
+      box-shadow: 0 0 8px var(--gold);
+    }
+
+    .main-title {
+      font-size: 40px;
+      font-weight: 900;
+      letter-spacing: 0.05em;
+      line-height: 1.1;
+      background: linear-gradient(90deg, #ffffff 0%, #bff7ff 55%, #e5b960 100%);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+    }
+
+    .legend {
+      display: flex;
+      align-items: center;
+      gap: 18px;
+      padding: 12px 20px;
+      border-radius: 14px;
+      background: rgba(10, 22, 40, 0.84);
+      border: 1px solid var(--border);
+    }
+
+    .legend-item {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 15px;
+      font-weight: 700;
+      color: #cfe4fa;
+    }
+
+    .swatch {
+      width: 12px;
+      height: 12px;
+      border-radius: 3px;
+    }
+    .swatch.qual { background: var(--teal); box-shadow: 0 0 8px rgba(45, 212, 191, 0.55); }
+    .swatch.draw { background: #38bdf8; box-shadow: 0 0 8px rgba(56, 189, 248, 0.55); }
+    .swatch.main { background: var(--ice); box-shadow: 0 0 8px rgba(0, 210, 255, 0.55); }
+    .swatch.gold { background: var(--gold); box-shadow: 0 0 8px rgba(229, 185, 96, 0.65); }
+
+    /* 日历主体 */
+    .calendar-wrap {
+      position: relative;
+      z-index: 2;
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      padding: 16px 0 12px;
+      gap: 10px;
+    }
+
+    .weekdays {
+      display: grid;
+      grid-template-columns: repeat(7, 1fr);
+      gap: 12px;
+    }
+
+    .weekday {
+      text-align: center;
+      padding: 10px 0;
+      border-radius: 10px;
+      background: rgba(12, 28, 50, 0.78);
+      border: 1px solid rgba(56, 189, 248, 0.16);
+      font-size: 16px;
+      font-weight: 800;
+      letter-spacing: 0.12em;
+      color: var(--ice-bright);
+    }
+
+    .weekday.weekend {
+      color: var(--gold-bright);
+      border-color: rgba(229, 185, 96, 0.24);
+    }
+
+    .cal-grid {
+      flex: 1;
+      display: grid;
+      grid-template-columns: repeat(7, 1fr);
+      grid-template-rows: repeat(5, 1fr);
+      gap: 12px;
+    }
+
+    .day-cell {
+      position: relative;
+      border-radius: 14px;
+      padding: 12px 14px;
+      background: var(--cell-idle);
+      border: 1px solid rgba(56, 189, 248, 0.1);
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      overflow: hidden;
+    }
+
+    .day-cell.qual {
+      background: linear-gradient(155deg, rgba(14, 42, 54, 0.88), rgba(8, 24, 38, 0.92));
+      border-color: rgba(45, 212, 191, 0.36);
+    }
+
+    .day-cell.draw {
+      background: linear-gradient(155deg, rgba(12, 48, 68, 0.92), rgba(9, 26, 46, 0.94));
+      border-color: rgba(56, 189, 248, 0.55);
+      box-shadow: inset 0 0 22px rgba(0, 210, 255, 0.08);
+    }
+
+    .day-cell.main {
+      background: linear-gradient(155deg, rgba(13, 34, 62, 0.9), rgba(8, 20, 40, 0.94));
+      border-color: rgba(0, 210, 255, 0.36);
+    }
+
+    .day-cell.winner-final {
+      background: linear-gradient(155deg, rgba(44, 34, 14, 0.78), rgba(14, 24, 42, 0.94));
+      border-color: rgba(229, 185, 96, 0.55);
+    }
+
+    .day-cell.grand-final {
+      background:
+        radial-gradient(circle at 80% 20%, rgba(229, 185, 96, 0.25), transparent 65%),
+        linear-gradient(145deg, rgba(58, 42, 14, 0.88), rgba(18, 24, 40, 0.96));
+      border: 1.5px solid rgba(229, 185, 96, 0.85);
+      box-shadow: 0 0 28px rgba(229, 185, 96, 0.22);
+    }
+
+    .day-cell.muted-day {
+      background: rgba(6, 14, 28, 0.72);
+      border-color: rgba(56, 189, 248, 0.14);
+    }
+
+    .cell-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding-bottom: 8px;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+    }
+
+    .date-label {
+      font-size: 27px;
+      font-weight: 900;
+      letter-spacing: 0.02em;
+      color: #ffffff;
+      line-height: 1.05;
+      padding: 4px 12px;
+      border-radius: 8px;
+      background: #1e3a5f;
+      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.45);
+    }
+
+    .day-cell.qual .date-label {
+      background: linear-gradient(135deg, #0d9488, #0f766e);
+      color: #ffffff;
+    }
+    .day-cell.draw .date-label {
+      background: linear-gradient(135deg, #0ea5e9, #0369a1);
+      color: #ffffff;
+    }
+    .day-cell.main .date-label {
+      background: linear-gradient(135deg, #0284c7, #1d4ed8);
+      color: #ffffff;
+    }
+    .day-cell.winner-final .date-label,
+    .day-cell.grand-final .date-label {
+      background: linear-gradient(135deg, #eab308, #b45309);
+      color: #fffbeb;
+    }
+
+    .day-cell.muted-day .date-label {
+      background: rgba(30, 48, 72, 0.85);
+      color: #cbd5e1;
+      font-weight: 800;
+    }
+
+    .month-badge {
+      font-size: 12px;
+      font-weight: 800;
+      padding: 3px 8px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.08);
+      color: #b7cde6;
+    }
+
+    .day-cell.qual .month-badge { background: rgba(45, 212, 191, 0.18); color: #5eead4; }
+    .day-cell.draw .month-badge { background: rgba(56, 189, 248, 0.22); color: #7dd3fc; }
+    .day-cell.main .month-badge { background: rgba(0, 210, 255, 0.16); color: var(--ice-bright); }
+    .day-cell.winner-final .month-badge,
+    .day-cell.grand-final .month-badge { background: rgba(229, 185, 96, 0.22); color: var(--gold-bright); }
+
+    .cell-body {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+
+    .event-main {
+      font-size: 19px;
+      font-weight: 800;
+      line-height: 1.25;
+      color: #ffffff;
+    }
+
+    .day-cell.grand-final .event-main {
+      font-size: 25px;
+      font-weight: 900;
+      color: var(--gold-bright);
+      letter-spacing: 0.06em;
+    }
+
+    .event-sub {
+      font-size: 13.5px;
+      font-weight: 600;
+      line-height: 1.3;
+      color: #9cb4cf;
+    }
+
+    .day-cell.draw .event-sub { color: #99e9ff; }
+    .day-cell.winner-final .event-sub,
+    .day-cell.grand-final .event-sub { color: #f3d999; }
+
+    .idle-note {
+      font-size: 14.5px;
+      font-weight: 600;
+      color: #7d96b4;
+    }
+
+    /* 右下角空白日合并为赛事信息卡 */
+    .info-span {
+      grid-column: 3 / 8;
+      border-radius: 14px;
+      padding: 16px 26px;
+      background: linear-gradient(135deg, rgba(10, 24, 44, 0.88), rgba(7, 16, 30, 0.92));
+      border: 1px solid rgba(56, 189, 248, 0.22);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 24px;
+    }
+
+    .info-summary {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .info-summary h3 {
+      font-size: 20px;
+      font-weight: 800;
+      color: var(--ice-bright);
+    }
+
+    .info-summary p {
+      font-size: 15px;
+      color: #a9c0da;
+      line-height: 1.5;
+    }
+
+    .info-host {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      padding: 10px 18px;
+      border-radius: 12px;
+      background: rgba(255, 255, 255, 0.04);
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      flex-shrink: 0;
+    }
+
+    .info-host img {
+      height: 38px;
+      width: auto;
+      object-fit: contain;
+    }
+
+    .info-host-text {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+
+    .info-host-text strong {
+      font-size: 17px;
+      color: #ffffff;
+    }
+
+    .info-host-text span {
+      font-size: 13px;
+      color: var(--muted);
+    }
+
+    /* 页脚 */
+    .footer {
+      position: relative;
+      z-index: 2;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding-top: 10px;
+      border-top: 1px solid rgba(56, 189, 248, 0.14);
+      font-size: 14px;
+      color: var(--muted);
+    }
+  </style>
+</head>
+<body>
+  <div class="canvas">
+    <div class="bg-grid"></div>
+    <img class="bg-watermark" src="images/guild-lananhuyu-white.png" alt="" />
+    <div class="corner tl"></div>
+    <div class="corner tr"></div>
+    <div class="corner bl"></div>
+    <div class="corner br"></div>
+
+    <!-- 顶部栏 -->
+    <header class="header">
+      <div class="brand-left">
+        <div class="logo-box">
+          <img src="images/guild-lananhuyu-white.png" alt="蓝桉互娱" />
+        </div>
+        <div>
+          <div class="title-kicker">
+            <span class="kicker-dot"></span>
+            <span>JIUYU CUP SEASON 2 · 鸣潮竞速赛 · 2026.12 — 2027.01</span>
+          </div>
+          <h1 class="main-title">旧雨杯 S2 · 赛制日程日历</h1>
+        </div>
+      </div>
+
+      <div class="legend">
+        <div class="legend-item"><span class="swatch qual"></span><span>海选 / 小组晋级</span></div>
+        <div class="legend-item"><span class="swatch draw"></span><span>正赛抽签</span></div>
+        <div class="legend-item"><span class="swatch main"></span><span>正赛 / 败者组</span></div>
+        <div class="legend-item"><span class="swatch gold"></span><span>胜决 / 总决赛</span></div>
+      </div>
+    </header>
+
+    <!-- 5周完整日历 -->
+    <main class="calendar-wrap">
+      <div class="weekdays">
+        <div class="weekday">周一 MON</div>
+        <div class="weekday">周二 TUE</div>
+        <div class="weekday">周三 WED</div>
+        <div class="weekday">周四 THU</div>
+        <div class="weekday">周五 FRI</div>
+        <div class="weekday weekend">周六 SAT</div>
+        <div class="weekday weekend">周日 SUN</div>
+      </div>
+
+      <div class="cal-grid">
+        <!-- 第1周：12.14 - 12.20 -->
+        <div class="day-cell qual">
+          <div class="cell-top"><span class="date-label">12.14</span><span class="month-badge">海选</span></div>
+          <div class="cell-body"><div class="event-main">第一次海选</div><div class="event-sub">QQ 群 · 第 1 日</div></div>
+        </div>
+        <div class="day-cell qual">
+          <div class="cell-top"><span class="date-label">12.15</span><span class="month-badge">海选</span></div>
+          <div class="cell-body"><div class="event-main">第一次海选</div><div class="event-sub">QQ 群 · 第 2 日</div></div>
+        </div>
+        <div class="day-cell qual">
+          <div class="cell-top"><span class="date-label">12.16</span><span class="month-badge">海选</span></div>
+          <div class="cell-body"><div class="event-main">第一次海选</div><div class="event-sub">QQ 群 · 第 3 日</div></div>
+        </div>
+        <div class="day-cell qual">
+          <div class="cell-top"><span class="date-label">12.17</span><span class="month-badge">海选</span></div>
+          <div class="cell-body"><div class="event-main">第一次海选</div><div class="event-sub">QQ 群 · 第 4 日</div></div>
+        </div>
+        <div class="day-cell qual">
+          <div class="cell-top"><span class="date-label">12.18</span><span class="month-badge">海选</span></div>
+          <div class="cell-body"><div class="event-main">第一次海选</div><div class="event-sub">QQ 群 · 第 5 日</div></div>
+        </div>
+        <div class="day-cell qual">
+          <div class="cell-top"><span class="date-label">12.19</span><span class="month-badge">海选</span></div>
+          <div class="cell-body"><div class="event-main">第一次海选</div><div class="event-sub">QQ 群 · 第 6 日</div></div>
+        </div>
+        <div class="day-cell qual">
+          <div class="cell-top"><span class="date-label">12.20</span><span class="month-badge">海选</span></div>
+          <div class="cell-body"><div class="event-main">第一次海选</div><div class="event-sub">QQ 群 · 第 7 日</div></div>
+        </div>
+
+        <!-- 第2周：12.21 - 12.27 -->
+        <div class="day-cell qual">
+          <div class="cell-top"><span class="date-label">12.21</span><span class="month-badge">海选收官</span></div>
+          <div class="cell-body"><div class="event-main">第一次海选</div><div class="event-sub">QQ 群 · 结束日</div></div>
+        </div>
+        <div class="day-cell muted-day">
+          <div class="cell-top"><span class="date-label">12.22</span></div>
+          <div class="idle-note">休赛筹备</div>
+        </div>
+        <div class="day-cell muted-day">
+          <div class="cell-top"><span class="date-label">12.23</span></div>
+          <div class="idle-note">休赛筹备</div>
+        </div>
+        <div class="day-cell muted-day">
+          <div class="cell-top"><span class="date-label">12.24</span></div>
+          <div class="idle-note">休赛筹备</div>
+        </div>
+        <div class="day-cell muted-day">
+          <div class="cell-top"><span class="date-label">12.25</span></div>
+          <div class="idle-note">休赛筹备</div>
+        </div>
+        <div class="day-cell muted-day">
+          <div class="cell-top"><span class="date-label">12.26</span></div>
+          <div class="idle-note">休赛筹备</div>
+        </div>
+        <div class="day-cell muted-day">
+          <div class="cell-top"><span class="date-label">12.27</span></div>
+          <div class="idle-note">休赛筹备</div>
+        </div>
+
+        <!-- 第3周：12.28 - 1.3 -->
+        <div class="day-cell muted-day">
+          <div class="cell-top"><span class="date-label">12.28</span></div>
+          <div class="idle-note">赛前准备</div>
+        </div>
+        <div class="day-cell qual">
+          <div class="cell-top"><span class="date-label">12.29</span><span class="month-badge">晋级赛</span></div>
+          <div class="cell-body"><div class="event-main">第二次小组赛</div><div class="event-sub">晋级正赛 16 强</div></div>
+        </div>
+        <div class="day-cell qual">
+          <div class="cell-top"><span class="date-label">12.30</span><span class="month-badge">晋级赛</span></div>
+          <div class="cell-body"><div class="event-main">第二次小组赛</div><div class="event-sub">晋级正赛 16 强</div></div>
+        </div>
+        <div class="day-cell draw">
+          <div class="cell-top"><span class="date-label">12.31</span><span class="month-badge">晋级 + 抽签</span></div>
+          <div class="cell-body"><div class="event-main">小组赛 + 抽签</div><div class="event-sub">确定 16 强对阵</div></div>
+        </div>
+        <div class="day-cell main">
+          <div class="cell-top"><span class="date-label">1月1日</span><span class="month-badge">正赛</span></div>
+          <div class="cell-body"><div class="event-main">16 强正赛 4 场</div><div class="event-sub">正赛揭幕战</div></div>
+        </div>
+        <div class="day-cell main">
+          <div class="cell-top"><span class="date-label">1.2</span><span class="month-badge">正赛</span></div>
+          <div class="cell-body"><div class="event-main">16 强 · 4 场</div><div class="event-sub">16 强阶段收官</div></div>
+        </div>
+        <div class="day-cell main">
+          <div class="cell-top"><span class="date-label">1.3</span><span class="month-badge">正赛</span></div>
+          <div class="cell-body"><div class="event-main">4强 2场 + 败者 1场</div><div class="event-sub">双线对决</div></div>
+        </div>
+
+        <!-- 第4周：1.4 - 1.10 -->
+        <div class="day-cell main">
+          <div class="cell-top"><span class="date-label">1.4</span><span class="month-badge">正赛</span></div>
+          <div class="cell-body"><div class="event-main">4强 2场 + 败者 1场</div><div class="event-sub">双线对决</div></div>
+        </div>
+        <div class="day-cell main">
+          <div class="cell-top"><span class="date-label">1.5</span><span class="month-badge">败者组</span></div>
+          <div class="cell-body"><div class="event-main">2 场败者</div><div class="event-sub">败者组淘汰赛</div></div>
+        </div>
+        <div class="day-cell main">
+          <div class="cell-top"><span class="date-label">1.6</span><span class="month-badge">败者组</span></div>
+          <div class="cell-body"><div class="event-main">2 场败者</div><div class="event-sub">败者组淘汰赛</div></div>
+        </div>
+        <div class="day-cell main">
+          <div class="cell-top"><span class="date-label">1.7</span><span class="month-badge">败者组</span></div>
+          <div class="cell-body"><div class="event-main">2 场败者</div><div class="event-sub">败者组淘汰赛</div></div>
+        </div>
+        <div class="day-cell main">
+          <div class="cell-top"><span class="date-label">1.8</span><span class="month-badge">晋级战</span></div>
+          <div class="cell-body"><div class="event-main">1场进2 + 2场败</div><div class="event-sub">半决赛席位战</div></div>
+        </div>
+        <div class="day-cell main">
+          <div class="cell-top"><span class="date-label">1.9</span><span class="month-badge">晋级战</span></div>
+          <div class="cell-body"><div class="event-main">1场进2 + 2场败</div><div class="event-sub">半决赛席位战</div></div>
+        </div>
+        <div class="day-cell winner-final">
+          <div class="cell-top"><span class="date-label">1.10</span><span class="month-badge">胜者组决赛</span></div>
+          <div class="cell-body"><div class="event-main">胜决 + 2场败者</div><div class="event-sub">胜者组冠军诞生</div></div>
+        </div>
+
+        <!-- 第5周：1.11 - 1.12 + 赛事信息卡 -->
+        <div class="day-cell muted-day">
+          <div class="cell-top"><span class="date-label">1.11</span><span class="month-badge">休赛</span></div>
+          <div class="idle-note">决赛前休赛调整</div>
+        </div>
+        <div class="day-cell grand-final">
+          <div class="cell-top"><span class="date-label">1.12</span><span class="month-badge">GRAND FINAL</span></div>
+          <div class="cell-body"><div class="event-main">总决赛</div><div class="event-sub">旧雨杯 S2 冠军之夜</div></div>
+        </div>
+
+        <div class="info-span">
+          <div class="info-summary">
+            <h3>赛程总览 · 12月14日 — 1月12日</h3>
+            <p>
+              12.14–21 第一次海选（QQ 群） → 12.29–31 第二次小组晋级正赛 16 强（31 日抽签） → 1.1–1.10 正赛及败者组淘汰 → 1.12 巅峰总决赛
+            </p>
+          </div>
+          <div class="info-host">
+            <img src="images/guild-lananhuyu-white.png" alt="蓝桉互娱" />
+            <div class="info-host-text">
+              <strong>蓝桉互娱</strong>
+              <span>旧雨杯 S2 赛事组委会</span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </main>
+
+    <!-- 页脚 -->
+    <footer class="footer">
+      <span>旧雨杯第二季 S2 · 鸣潮竞速赛官方赛制日程（具体每日开赛时间以赛事群通知为准）</span>
+      <span>JIUYU CUP SEASON 2 · TOURNAMENT CALENDAR</span>
+    </footer>
+  </div>
+</body>
+</html>

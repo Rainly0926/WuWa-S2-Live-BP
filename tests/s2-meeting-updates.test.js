@@ -418,10 +418,15 @@ test('S2-Rule10: 比赛全流程逐页完整展示螃蟹账号官方赞助（同
   const cover = bHtml.match(/<div id="scene-cover"[\s\S]*?<\/div>\s*<\/div>/);
   assert.ok(cover && !cover[0].includes('螃蟹账号'), 'scene-cover transition must remain clean 旧雨杯 | 蓝桉互娱');
 
-  // Standalone & role pages
-  for (const rel of ['obs.html', 'draw_obs.html', 'draw.html', 'player.html', 'stream.html', 'studio.html', 'control.html']) {
+  // Standalone & broadcast/draw/player pages keep sponsor branding
+  for (const rel of ['obs.html', 'draw_obs.html', 'draw.html', 'player.html']) {
     const html = read(rel);
     assert.ok(html.includes('crab-icon.webp') && html.includes('螃蟹账号'), `${rel} must include 螃蟹账号 sponsor branding`);
+  }
+  // Director console & player stream pages remain ad-free per client request
+  for (const rel of ['studio.html', 'control.html', 'stream.html']) {
+    const html = read(rel);
+    assert.ok(!html.includes('crab-icon.webp') && !html.includes('螃蟹账号'), `${rel} must not contain 螃蟹账号 ads`);
   }
   assert.ok(!read('stream.html').includes('fonts.googleapis.com'), 'stream.html must not block on Google Fonts');
 

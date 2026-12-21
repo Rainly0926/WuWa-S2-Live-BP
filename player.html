@@ -213,6 +213,20 @@ body::before {
   opacity: 0; pointer-events: none; transition: opacity 0.3s; z-index: 9999;
 }
 #toast.show { opacity: 1; }
+.player-sponsor-foot {
+  display: flex; align-items: center; justify-content: center; gap: 18px; flex-wrap: wrap;
+  padding: 9px 16px; border-radius: 6px;
+  background: rgba(6, 14, 32, 0.88); border: 1px solid rgba(56, 189, 248, 0.16);
+  font-size: 13px; color: var(--text-muted);
+}
+.psf-item { display: inline-flex; align-items: center; gap: 8px; font-weight: 700; white-space: nowrap; }
+.psf-item img { width: 22px; height: 22px; border-radius: 5px; object-fit: contain; }
+.psf-item.is-crab {
+  padding: 3px 10px 3px 6px; border-radius: 6px;
+  background: rgba(255, 174, 66, 0.11); border: 1px solid rgba(255, 174, 66, 0.36); color: #ffae42;
+}
+.psf-item small { font-size: 11px; font-weight: 500; color: #9db4ce; }
+.psf-sep { width: 1px; height: 14px; background: rgba(255, 255, 255, 0.18); }
 </style>
 <script src="./characters-data.js"></script>
 <script src="bp-rules.js"></script>
@@ -229,6 +243,11 @@ body::before {
   <div class="ps-button-group">
     <button class="ps-choice-btn p1" onclick="choosePlayer(1)">◈ 选手一 · BLUE P1</button>
     <button class="ps-choice-btn p2" onclick="choosePlayer(2)">◈ 选手二 · RED P2</button>
+  </div>
+  <div class="player-sponsor-foot" style="margin-top:8px;" aria-label="赛事赞助方">
+    <span class="psf-item is-crab"><img src="./images/crab-icon.webp" alt="螃蟹账号" onerror="this.style.display='none'">螃蟹账号<small>官方赞助支持</small></span>
+    <span class="psf-sep" aria-hidden="true"></span>
+    <span class="psf-item"><img src="./guide.png" alt="蓝桉互娱" onerror="this.style.display='none'"><span style="color:#62c8ff;">蓝桉互娱</span><small>主办支持</small></span>
   </div>
 </div>
 
@@ -297,6 +316,14 @@ body::before {
     </div>
     <div class="cs-cards-grid" id="char-grid"></div>
   </div>
+
+  <footer class="player-sponsor-foot" aria-label="赛事赞助方">
+    <span class="psf-item is-crab"><img src="./images/crab-icon.webp" alt="螃蟹账号" onerror="this.style.display='none'">螃蟹账号<small>官方赞助支持</small></span>
+    <span class="psf-sep" aria-hidden="true"></span>
+    <span class="psf-item"><img src="./guide.png" alt="蓝桉互娱" onerror="this.style.display='none'"><span style="color:#62c8ff;">蓝桉互娱</span><small>主办支持</small></span>
+    <span class="psf-sep" aria-hidden="true"></span>
+    <span class="psf-item"><span style="color:#f3cf7a;">旧雨杯 S2</span><small>鸣潮竞速赛</small></span>
+  </footer>
 
 </div>
 

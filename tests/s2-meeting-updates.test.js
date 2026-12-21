@@ -391,3 +391,47 @@ test('S2-Rule9: 纯网页版在线赛事中心 start.html + PWA 清单 + 同源�
   vm.runInNewContext(cfgSrc, { window: tab2Win, location: tab2Win.location, URL, URLSearchParams, atob, localStorage: { getItem: k => sharedLocal.get(k) || null, setItem: (k, v) => sharedLocal.set(k, String(v)) }, sessionStorage: { getItem: k => tab2Sess.get(k) || null, setItem: (k, v) => tab2Sess.set(k, String(v)) } });
   assert.equal(tab2Win.SYNC_AUTH.role, 'director');
 });
+
+test('S2-Rule10: 比赛全流程逐页完整展示螃蟹账号官方赞助（同时保持转场纯净与外链广告槽兼容）', () => {
+  const bHtml = read('broadcast.html');
+  const sectionIds = [
+    'prematch-view',
+    'versus-view',
+    'warmup-view',
+    'predict-view',
+    'ready-view',
+    'result-view',
+    'schedule_today-view',
+    'schedule_future-view',
+    'promotion-view',
+  ];
+  for (const id of sectionIds) {
+    const startIdx = bHtml.indexOf(`<section id="${id}"`);
+    assert.ok(startIdx >= 0, `broadcast.html must contain section #${id}`);
+    const endIdx = bHtml.indexOf('\n    </section>', startIdx);
+    assert.ok(endIdx > startIdx, `broadcast.html must close top-level section #${id}`);
+    const block = bHtml.slice(startIdx, endIdx);
+    assert.ok(block.includes('crab-icon.webp'), `#${id} must render crab-icon.webp`);
+    assert.ok(block.includes('螃蟹账号'), `#${id} must render 螃蟹账号 brand text`);
+  }
+  // Transition cover remains clean per S2-Rule7
+  const cover = bHtml.match(/<div id="scene-cover"[\s\S]*?<\/div>\s*<\/div>/);
+  assert.ok(cover && !cover[0].includes('螃蟹账号'), 'scene-cover transition must remain clean 旧雨杯 | 蓝桉互娱');
+
+  // Standalone & role pages
+  for (const rel of ['obs.html', 'draw_obs.html', 'draw.html', 'player.html', 'stream.html', 'studio.html', 'control.html']) {
+    const html = read(rel);
+    assert.ok(html.includes('crab-icon.webp') && html.includes('螃蟹账号'), `${rel} must include 螃蟹账号 sponsor branding`);
+  }
+  assert.ok(!read('stream.html').includes('fonts.googleapis.com'), 'stream.html must not block on Google Fonts');
+
+  // Predict default Crab guest includes official crab avatar
+  const M = require('../broadcast-model.js');
+  const norm = M.normalize({});
+  const crabGuest = norm.predictions.find(p => p.name.includes('螃蟹'));
+  assert.ok(crabGuest && crabGuest.avatar.includes('crab-icon.webp'), 'default 螃蟹 prediction guest must carry crab-icon.webp avatar');
+
+  // Standalone Draw Go server serves sponsor logos offline
+  const goSrc = read('packaging/jiuyu-draw-standalone/main.go');
+  assert.ok(goSrc.includes('/images/crab-icon.webp') && goSrc.includes('/guide.png'), 'standalone draw Go server must embed sponsor & guild logos');
+});

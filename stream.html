@@ -4,8 +4,6 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>旧雨杯 · 选手投屏</title>
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+SC:wght@300;400;700;900&family=Oswald:wght@400;600;700&display=swap">
 <script src="./fast-tick.js"></script><script src="./mqtt.min.js"></script><script src="sync-security.js"></script>
 <script src="./sync-config.js?v=20261024audit"></script>
 <script src="./stream-signaling.js?v=20261022signaling"></script>
@@ -181,6 +179,9 @@ body::before{content:'';position:fixed;inset:0;pointer-events:none;
     <button class="ps-btn ps-p1" onclick="choosePlayer(1)">玩 家 一 · P1</button>
     <button class="ps-btn ps-p2" onclick="choosePlayer(2)">玩 家 二 · P2</button>
   </div>
+  <div style="display:inline-flex;align-items:center;gap:10px;padding:6px 14px 6px 8px;border-radius:6px;background:rgba(255,174,66,0.10);border:1px solid rgba(255,174,66,0.34);font-size:12px;font-weight:700;color:#ffae42;">
+    <img src="./images/crab-icon.webp" alt="螃蟹账号" style="width:22px;height:22px;border-radius:5px;object-fit:contain;" onerror="this.style.display='none'">螃蟹账号<span style="color:#a9bfd6;font-weight:500;">官方赞助支持 · 蓝桉互娱 主办</span>
+  </div>
 </div>
 
 <!-- 主界面 -->
@@ -272,6 +273,7 @@ body::before{content:'';position:fixed;inset:0;pointer-events:none;
   <div id="mqtt-bar">
     <div id="mqtt-dot" class="warn"></div>
     <div id="mqtt-text">正在连接信令服务器...</div>
+    <span style="margin-left:auto;display:inline-flex;align-items:center;gap:6px;padding:2px 10px 2px 6px;border-radius:5px;background:rgba(255,174,66,0.10);border:1px solid rgba(255,174,66,0.32);font-size:11px;font-weight:700;color:#ffae42;"><img src="./images/crab-icon.webp" alt="螃蟹账号" style="width:16px;height:16px;border-radius:3px;object-fit:contain;" onerror="this.style.display='none'">螃蟹账号 · 官方赞助</span>
   </div>
 </div>
 

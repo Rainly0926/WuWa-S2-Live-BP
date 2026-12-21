@@ -1818,4 +1818,124 @@ body.warmup-cutout #warmup-host .feed-screen{border:2px dashed rgba(255,255,255,
 .pmb-champion.is-compact small{font-size:11.5px}
 .pmb-champion.is-compact strong{font-size:19px}
 
+/* ===== 全流程统一官方赞助模块（螃蟹账号 · 广播级深海曜石视觉，零丑陋占位框、零元素遮挡） ===== */
+.pm-top-brands{display:flex;align-items:center;gap:20px}
+.pm-brand-sep{display:block;width:1px;height:38px;background:rgba(125,211,252,.24)}
+.pm-sponsor-top{
+  display:flex;align-items:center;gap:12px;padding:6px 16px 6px 8px;border-radius:8px;
+  background:linear-gradient(135deg,rgba(255,174,66,.13),rgba(16,24,42,.88));
+  border:1px solid rgba(255,174,66,.40);
+  box-shadow:0 6px 20px rgba(0,0,0,.35);
+}
+.pm-sponsor-top img{width:38px;height:38px;border-radius:7px;object-fit:contain;box-shadow:0 2px 10px rgba(0,0,0,.45)}
+.pm-sponsor-top-meta{display:flex;flex-direction:column;gap:1px;line-height:1.15}
+.pm-sponsor-top-meta b{font-size:18px;font-weight:900;letter-spacing:1.2px;color:#ffae42;text-shadow:0 0 14px rgba(255,174,66,.30)}
+.pm-sponsor-top-meta span{font-size:11px;font-weight:700;letter-spacing:1.8px;color:#cbd8e8}
+.pm-partner-item.is-crab-primary{
+  padding:5px 14px 5px 8px;border-radius:8px;
+  background:rgba(255,174,66,.10);border:1px solid rgba(255,174,66,.36);
+}
+.pm-partner-item b.is-crab{color:#ffae42;text-shadow:0 0 14px rgba(255,174,66,.28)}
+
+/* 实况页顶栏左列：旧雨杯 × 螃蟹账号 官方赞助锁合（距居中大比分留白充裕，不挤占选手名与比分） */
+.live-left-cluster{
+  display:flex;align-items:center;gap:18px;min-width:0;justify-self:start;
+}
+.live-brand-sep{
+  display:block;width:1px;height:38px;flex:0 0 1px;
+  background:linear-gradient(180deg,transparent,rgba(255,255,255,.22),transparent);
+}
+.live-sponsor-lockup{
+  display:inline-flex;align-items:center;gap:10px;
+  padding:6px 14px 6px 8px;border-radius:6px;flex:0 0 auto;
+  background:linear-gradient(135deg,rgba(255,174,66,.11) 0%,rgba(12,18,32,.90) 100%);
+  border:1px solid rgba(255,174,66,.36);
+  box-shadow:0 4px 16px rgba(0,0,0,.42);
+}
+.live-sponsor-lockup img{
+  width:38px;height:38px;border-radius:6px;object-fit:contain;flex:0 0 38px;
+  box-shadow:0 2px 8px rgba(0,0,0,.45);
+}
+.live-sponsor-meta{display:flex;flex-direction:column;gap:2px;line-height:1.1;white-space:nowrap}
+.live-sponsor-meta strong{
+  font-size:18px;font-weight:900;letter-spacing:1px;color:#ffae42;
+  text-shadow:0 0 14px rgba(255,174,66,.28);
+}
+.live-sponsor-meta span{
+  font-size:11px;font-weight:700;letter-spacing:1.6px;color:#c5d4e8;
+}
+
+/* PK 对阵页：VS 正下方螃蟹账号铭牌（启用外链 ?sponsorLeft/Center/Right 时自动隐藏兼容） */
+#versus-view.pk-scene{padding:18px 48px 14px;gap:10px}
+.pk-crab-badge{
+  display:inline-flex;align-items:center;justify-content:center;gap:12px;
+  margin-top:14px;padding:8px 20px 8px 12px;border-radius:8px;
+  background:linear-gradient(135deg,rgba(255,174,66,.12),rgba(11,16,28,.92));
+  border:1px solid rgba(255,174,66,.38);
+  box-shadow:0 10px 26px rgba(0,0,0,.45);
+  white-space:nowrap;
+}
+.pk-crab-badge img{width:34px;height:34px;border-radius:6px;object-fit:contain;box-shadow:0 2px 8px rgba(0,0,0,.45)}
+.pk-crab-badge strong{font-size:20px;font-weight:900;letter-spacing:1.2px;color:#ffae42;text-shadow:0 0 14px rgba(255,174,66,.30)}
+.pk-crab-badge i{display:block;width:1px;height:18px;background:rgba(255,255,255,.22)}
+.pk-crab-badge span{font-size:14px;font-weight:700;letter-spacing:1.5px;color:#d0dced}
+.has-sponsors .pk-crab-badge{display:none!important}
+
+/* 通用底部合作赞助条（PK 对阵 / 双画面热身 / 本场赛果 / 今日赛程 / 未来赛程 / 选手晋级） */
+.scene-sponsor-bar{
+  flex:0 0 54px;height:54px;display:flex;align-items:center;justify-content:center;gap:30px;
+  padding:0 24px;border-radius:8px;
+  background:linear-gradient(90deg,rgba(9,14,26,.88),rgba(14,22,38,.94) 50%,rgba(9,14,26,.88));
+  border:1px solid rgba(255,255,255,.10);
+  box-shadow:0 8px 24px rgba(0,0,0,.38);
+}
+.scene-sponsor-bar.is-stage-foot{margin:0 58px 18px}
+.scene-sponsor-bar.is-compact{flex:0 0 44px;height:44px;gap:26px;padding:0 20px}
+.scene-sponsor-bar.is-warmup-foot{
+  position:absolute;left:32px;right:32px;bottom:10px;height:44px;gap:26px;padding:0 20px;z-index:4;
+}
+.scene-sponsor-inline{display:flex;align-items:center;gap:24px}
+.ssb-item{
+  display:inline-flex;align-items:center;gap:10px;white-space:nowrap;
+  font-size:17px;font-weight:800;letter-spacing:.8px;
+}
+.ssb-item img{
+  width:30px;height:30px;border-radius:6px;object-fit:contain;
+  box-shadow:0 2px 8px rgba(0,0,0,.45);
+}
+.scene-sponsor-bar.is-compact .ssb-item,
+.scene-sponsor-bar.is-warmup-foot .ssb-item{font-size:16px;gap:9px}
+.scene-sponsor-bar.is-compact .ssb-item img,
+.scene-sponsor-bar.is-warmup-foot .ssb-item img{width:26px;height:26px}
+.ssb-item.is-crab-primary{
+  padding:4px 14px 4px 8px;border-radius:7px;
+  background:rgba(255,174,66,.11);border:1px solid rgba(255,174,66,.38);
+}
+.ssb-crab{color:#ffae42;text-shadow:0 0 14px rgba(255,174,66,.30)}
+.ssb-lanan{color:#62c8ff;text-shadow:0 0 14px rgba(98,200,255,.26)}
+.ssb-cup{color:#f3cf7a;text-shadow:0 0 14px rgba(243,207,122,.24)}
+.ssb-tech{color:#3ae8be;text-shadow:0 0 14px rgba(58,232,190,.28)}
+.ssb-item span{font-size:13.5px;font-weight:600;color:#c2cfe2;letter-spacing:.6px}
+.ssb-sep{display:block;width:1px;height:20px;background:rgba(255,255,255,.20)}
+
+/* 各场景细微间距对齐，确保 1920×1080 零溢出、零挤压 */
+.warmup-lineups{top:682px;bottom:62px}
+body.warmup-cutout .scene-sponsor-bar.is-warmup-foot{
+  background:rgba(7,12,22,.88)!important;
+  border-color:rgba(255,174,66,.32)!important;
+}
+.predict-foot{
+  height:66px;flex:0 0 66px;justify-content:space-between;padding:0 8px;
+  border-top:1px solid rgba(255,255,255,.09);
+}
+.predict-disclaimer{font-size:14px;letter-spacing:2px;color:#7f93ad;white-space:nowrap}
+.result-headline{padding:18px 0 12px}
+.result-stage-grid{padding:0 58px 18px}
+.sched-today-list{padding:22px 86px 20px}
+.sched-today-list.is-dense,.sched-future-list.is-dense{padding:16px 48px 16px}
+.sched-future-list{padding:22px 92px 20px}
+.promo-cards-grid{padding:26px 96px 20px}
+.promo-cards-grid.is-dense{padding:16px 64px 16px}
+
+
 

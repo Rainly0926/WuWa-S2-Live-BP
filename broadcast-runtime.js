@@ -6,7 +6,7 @@
   const scenes = ['prematch', 'bp', 'versus', 'warmup', 'predict', 'ready', 'result', 'schedule_today', 'schedule_future', 'promotion'];
   const DEFAULT_PREDICTIONS = [
     { name: '旧雨', handle: '抖音：旧雨', avatar: '', score1: 2, score2: 1, enabled: true },
-    { name: '螃蟹', handle: '抖音：螃蟹账号', avatar: '', score1: 2, score2: 0, enabled: true },
+    { name: '螃蟹', handle: '抖音：螃蟹账号', avatar: './images/crab-icon.webp', score1: 2, score2: 0, enabled: true },
     { name: '主播一', handle: '抖音：特邀主播', avatar: '', score1: 2, score2: 1, enabled: true },
     { name: '主播二', handle: '抖音：特邀主播', avatar: '', score1: 1, score2: 2, enabled: true },
     { name: '主播三', handle: '抖音：特邀主播', avatar: '', score1: 2, score2: 0, enabled: false },
@@ -18,7 +18,8 @@
       const item = arr[i] && typeof arr[i] === 'object' ? arr[i] : {};
       const name = typeof item.name === 'string' && item.name.trim() ? item.name.trim().slice(0, 24) : def.name;
       const handle = typeof item.handle === 'string' ? item.handle.trim().slice(0, 40) : def.handle;
-      const avatar = safeAvatar(item.avatar);
+      const hasExplicitAvatar = Object.prototype.hasOwnProperty.call(item, 'avatar');
+      const avatar = hasExplicitAvatar ? safeAvatar(item.avatar) : safeAvatar(def.avatar);
       const score1 = Number.isInteger(item.score1) && item.score1 >= 0 && item.score1 <= 99 ? item.score1 : def.score1;
       const score2 = Number.isInteger(item.score2) && item.score2 >= 0 && item.score2 <= 99 ? item.score2 : def.score2;
       const enabled = typeof item.enabled === 'boolean' ? item.enabled : def.enabled;
@@ -1796,7 +1797,8 @@
        const side=item.score1>item.score2?1:item.score2>item.score1?2:0;
        const row=el('article','pr-row side-'+side);row.style.setProperty('--i',String(i));
        const av=el('div','pr-avatar');av.append(el('span','',Array.from(item.name).slice(0,1).join('')));
-       if(item.avatar){const img=document.createElement('img');img.alt=item.name;img.onerror=()=>img.remove();img.src=item.avatar;av.append(img);}
+       const avSrc=item.avatar||(/螃蟹/.test((item.name||'')+(item.handle||''))?'./images/crab-icon.webp':'');
+       if(avSrc){const img=document.createElement('img');img.alt=item.name;img.onerror=()=>img.remove();img.src=avSrc;av.append(img);}
        const who=el('div','pr-who');who.append(el('strong','',item.name),el('small','',item.handle||''));
        const sc=el('div','pr-score');
        sc.append(el('b',side===1?'win':side===0?'tie':'',String(item.score1)),el('i','',':'),el('b',side===2?'win':side===0?'tie':'',String(item.score2)));

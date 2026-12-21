@@ -48,6 +48,14 @@
     background: linear-gradient(135deg, rgba(56, 189, 248, 0.22), rgba(34, 211, 238, 0.1));
     border: 1px solid var(--border-strong); color: var(--ice-light);
   }
+  .crab-top-pill {
+    display: inline-flex; align-items: center; gap: 7px;
+    padding: 4px 11px 4px 6px; border-radius: 8px;
+    background: rgba(255, 174, 66, 0.12); border: 1px solid rgba(255, 174, 66, 0.42);
+    font-size: 12px; font-weight: 800; color: #ffae42; white-space: nowrap;
+  }
+  .crab-top-pill img { width: 20px; height: 20px; border-radius: 4px; object-fit: contain; }
+  .crab-top-pill span { color: #cbd8e8; font-weight: 600; font-size: 11px; }
   .title-input {
     background: rgba(4, 10, 22, 0.72); border: 1px solid rgba(125, 211, 252, 0.2);
     border-radius: 6px; color: #fff; font-size: 18px; font-weight: 800; letter-spacing: 1px;
@@ -274,6 +282,7 @@
     <div class="brand">
       <span class="brand-badge">独立抽签应用</span>
       <input id="draw-title-in" class="title-input" value="旧雨杯 S2 · 16 强正赛抽签" maxlength="40" aria-label="抽签标题">
+      <div class="crab-top-pill" aria-label="官方赞助 螃蟹账号"><img src="./images/crab-icon.webp" alt="螃蟹账号" onerror="this.style.display='none'">螃蟹账号<span>官方赞助</span></div>
     </div>
     <div class="top-actions">
       <select id="group-count-select" class="select-pill" aria-label="对阵组数">

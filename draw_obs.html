@@ -27,8 +27,8 @@
       radial-gradient(ellipse 50% 42% at 8% 100%, rgba(14, 165, 233, 0.14), transparent 60%),
       radial-gradient(ellipse 50% 42% at 92% 100%, rgba(251, 113, 133, 0.1), transparent 60%),
       linear-gradient(160deg, #040914 0%, #0a162b 52%, #050b16 100%);
-    padding: 36px 56px 28px;
-    display: flex; flex-direction: column; gap: 22px;
+    padding: 28px 56px 18px;
+    display: flex; flex-direction: column; gap: 16px;
   }
   #stage::before {
     content: ""; position: absolute; inset: 0; pointer-events: none;
@@ -50,6 +50,25 @@
     text-shadow: 0 4px 28px rgba(56, 189, 248, 0.35);
   }
   .hdr-right { display: flex; align-items: center; gap: 16px; }
+  .hdr-sponsor-pill {
+    display: inline-flex; align-items: center; gap: 11px;
+    padding: 6px 16px 6px 9px; border-radius: 10px;
+    background: linear-gradient(135deg, rgba(255, 174, 66, 0.14), rgba(10, 22, 44, 0.92));
+    border: 1.5px solid rgba(255, 174, 66, 0.44);
+    box-shadow: 0 6px 22px rgba(0, 0, 0, 0.36);
+  }
+  .hdr-sponsor-pill img {
+    width: 34px; height: 34px; border-radius: 7px; object-fit: contain;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.45);
+  }
+  .hdr-sponsor-pill strong {
+    font-size: 20px; font-weight: 900; letter-spacing: 1px; color: #ffae42;
+    text-shadow: 0 0 14px rgba(255, 174, 66, 0.3);
+  }
+  .hdr-sponsor-pill span {
+    font-size: 13px; font-weight: 700; letter-spacing: 1.5px; color: #d6e4f4;
+    padding-left: 10px; border-left: 1px solid rgba(255, 255, 255, 0.22);
+  }
   .progress-pill {
     padding: 10px 22px; border-radius: 999px; font-size: 20px; font-weight: 800; letter-spacing: 2px;
     background: rgba(12, 26, 50, 0.9); border: 1.5px solid rgba(56, 189, 248, 0.48); color: var(--ice-light);
@@ -58,7 +77,7 @@
 
   /* 抽签聚光横幅 */
   .spotlight-bar {
-    position: relative; z-index: 2; height: 118px; border-radius: 14px;
+    position: relative; z-index: 2; height: 104px; border-radius: 14px;
     background: linear-gradient(90deg, rgba(8, 18, 36, 0.94), rgba(14, 34, 66, 0.96) 50%, rgba(8, 18, 36, 0.94));
     border: 1.5px solid rgba(56, 189, 248, 0.36);
     display: flex; align-items: center; justify-content: center; gap: 28px;
@@ -149,10 +168,34 @@
 
   /* 底部剩余池条 */
   .footer-pool {
-    position: relative; z-index: 2; height: 58px; border-radius: 10px; padding: 0 20px;
+    position: relative; z-index: 2; height: 52px; border-radius: 10px; padding: 0 20px;
     background: rgba(8, 17, 34, 0.88); border: 1px solid rgba(125, 211, 252, 0.18);
     display: flex; align-items: center; gap: 14px; overflow: hidden;
   }
+  .draw-partner-bar {
+    position: relative; z-index: 2; height: 46px; border-radius: 10px; padding: 0 24px;
+    background: linear-gradient(90deg, rgba(8, 16, 32, 0.9), rgba(14, 26, 48, 0.94) 50%, rgba(8, 16, 32, 0.9));
+    border: 1px solid rgba(125, 211, 252, 0.18);
+    display: flex; align-items: center; justify-content: center; gap: 28px;
+  }
+  .dp-item {
+    display: inline-flex; align-items: center; gap: 9px; white-space: nowrap;
+    font-size: 16px; font-weight: 800; letter-spacing: 0.8px;
+  }
+  .dp-item img {
+    width: 28px; height: 28px; border-radius: 6px; object-fit: contain;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.45);
+  }
+  .dp-item.is-crab-primary {
+    padding: 3px 13px 3px 7px; border-radius: 7px;
+    background: rgba(255, 174, 66, 0.12); border: 1px solid rgba(255, 174, 66, 0.4);
+  }
+  .dp-crab { color: #ffae42; text-shadow: 0 0 12px rgba(255, 174, 66, 0.3); }
+  .dp-lanan { color: #62c8ff; text-shadow: 0 0 12px rgba(98, 200, 255, 0.26); }
+  .dp-cup { color: #f3cf7a; }
+  .dp-tech { color: #3ae8be; }
+  .dp-item span { font-size: 13px; font-weight: 600; color: #c2cfe2; letter-spacing: 0.6px; }
+  .dp-sep { display: block; width: 1px; height: 18px; background: rgba(255, 255, 255, 0.2); }
   .footer-pool-lbl {
     flex-shrink: 0; font-size: 15px; font-weight: 800; letter-spacing: 2px; color: var(--ice-light);
     padding-right: 14px; border-right: 1px solid rgba(125, 211, 252, 0.2);
@@ -179,6 +222,11 @@
         <h1 class="hdr-title" id="obs-title">旧雨杯 S2 · 16 强正赛抽签</h1>
       </div>
       <div class="hdr-right">
+        <div class="hdr-sponsor-pill" aria-label="官方赞助 螃蟹账号">
+          <img src="./images/crab-icon.webp" alt="螃蟹账号" onerror="this.style.display='none'">
+          <strong>螃蟹账号</strong>
+          <span>官方赞助支持</span>
+        </div>
         <div class="progress-pill" id="obs-progress">已落位 0 / 16</div>
       </div>
     </header>
@@ -194,6 +242,16 @@
       <span class="footer-pool-lbl" id="obs-pool-lbl">剩余抽签池</span>
       <div class="footer-pool-list" id="obs-pool-list"></div>
     </footer>
+
+    <div class="draw-partner-bar" aria-label="赛事赞助与合作伙伴">
+      <div class="dp-item is-crab-primary"><img src="./images/crab-icon.webp" alt="螃蟹账号" onerror="this.style.display='none'"><b class="dp-crab">螃蟹账号</b><span>赞助支持</span></div>
+      <i class="dp-sep" aria-hidden="true"></i>
+      <div class="dp-item"><img src="./guide.png" alt="蓝桉互娱" onerror="this.style.display='none'"><b class="dp-lanan">蓝桉互娱</b><span>主办支持</span></div>
+      <i class="dp-sep" aria-hidden="true"></i>
+      <div class="dp-item"><b class="dp-cup">旧 雨 杯</b><span>鸣潮竞速赛</span></div>
+      <i class="dp-sep" aria-hidden="true"></i>
+      <div class="dp-item"><b class="dp-tech">Rainly 雨棋</b><span>技术支持</span></div>
+    </div>
   </main>
 </div>
 

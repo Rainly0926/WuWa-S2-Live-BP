@@ -485,6 +485,10 @@
         <label><input type="checkbox" id="quick-audio"> 🔊 播放当前直播间声音</label>
         <label><input type="checkbox" id="quick-auto-open" checked> 🚀 切实况/热身自动开抖音窗</label>
       </div>
+      <section class="stu-cap-strip" aria-label="抖音与快手快捷上台">
+        <div class="stu-cap-head"><strong>抖音 / 快手一键上台（保存链接后直接点 ②）</strong><span>B站链接自动出画面，无需点这里</span></div>
+        <div class="stu-cap-grid">${[1,2].map(p=>`<div class="stu-cap-box ${p===1?'blue':'red'}"><div class="stu-cap-top"><b>${p===1?'A':'B'} 方 · <span data-plat-owner="${p}">玩家${p===1?'一':'二'}</span></b><span class="stu-cap-pill empty" id="stu-cap-pill-${p}">未填链接</span></div><div class="stu-cap-btns"><button type="button" class="stu-cap-open" data-quick-room="${p}">① 打开直播间</button><button type="button" class="stu-cap-go" data-quick-capture="${p}">② 采集上台</button></div></div>`).join('')}</div>
+      </section>
 
       <h4 class="stu-section-label">当前队伍（<span id="stu-squad-target">当前 A 方</span>）</h4>
       <div class="stu-team-row">${[1,2,3].map(t=>`<button type="button" class="stu-team-btn" data-quick-squad="${t}">第${t}队</button>`).join('')}</div>
@@ -751,9 +755,21 @@
     quickRoom(p);
   }
   const roomWins={},roomWinUrl={};
+  function pickFallbackRoomUrl(p){
+    const s=window.BroadcastSession.get();
+    const cur=s['roomUrl'+p]||quickUrl[p]||pickUrl(document.getElementById('quick-url-'+p)?.value||'');
+    if(cur)return cur;
+    for(const k of ['douyin','kuaishou']){
+      const v=normPlatInput(document.getElementById('plat-url-'+p+'-'+k)?.value||'')||(s['platformUrls'+p]?.[k]||'');
+      if(v)return v;
+    }
+    return '';
+  }
   function quickRoom(p){
-    const url=window.BroadcastSession.get()['roomUrl'+p]||quickUrl[p]||pickUrl(document.getElementById('quick-url-'+p).value);if(!url)return;
+    const url=pickFallbackRoomUrl(p);if(!url){quickState(p,'请先在上方粘贴抖音或快手直播间链接并保存','err');msg('请先在上方粘贴 '+(p===1?'A':'B')+' 方抖音/快手直播间链接');return;}
     quickUrl[p]=url;
+    const sNow=window.BroadcastSession.get();
+    if(!sNow['roomUrl'+p])window.BroadcastSession.set({['roomUrl'+p]:url});
     const old=roomWins[p];
     if(old&&!old.closed){
       if(roomWinUrl[p]!==url){try{old.location.href=url;roomWinUrl[p]=url;}catch(e){}}
@@ -1117,9 +1133,10 @@
     platDirty[key]=false;
     const cur=window.BroadcastSession.get();
     const patch={['platformUrls'+p]:{...(cur['platformUrls'+p]||{}),[plat]:val}};
-    if(cur.activePlatform===key&&val)patch['roomUrl'+p]=val;
+    if(val&&(cur.activePlatform===key||((plat==='douyin'||plat==='kuaishou')&&!cur['roomUrl'+p])))patch['roomUrl'+p]=val;
     window.BroadcastSession.set(patch);
     msg('已保存 '+(p===1?'A':'B')+'方 '+(platLabels[plat]||plat)+' 直播地址');
+    if(val&&(plat==='douyin'||plat==='kuaishou')){quickUrl[p]=val;quickRoom(p);}
   });
   (host.querySelectorAll?.('[data-plat-switch]')||[]).forEach(b=>b.onclick=()=>{
     const [pStr,plat]=String(b.dataset.platSwitch||'').split(':'),p=Number(pStr),key=p+':'+plat;
@@ -1579,6 +1596,20 @@
           quickSteps(p,true,'已预填直播间：① 打开直播间窗口，点播放器“网页全屏”；② 点“采集画面上台”（也可以在 OBS 里对这个窗口做窗口采集）。');
           if(isStatic)quickState(p,config.kind==='webrtc'?'已预填 · 待采集':'已预填 · 切到实况/热身时自动打开','ok');
         }else if(saved&&isStatic){quickState(p,'已预填','ok');}
+      }
+      const capPill=document.getElementById('stu-cap-pill-'+p);
+      if(capPill){
+        const hasDy=Boolean((s['platformUrls'+p]?.douyin)||(s['platformUrls'+p]?.kuaishou)||(s['roomUrl'+p]&&classify(s['roomUrl'+p])==='douyin'));
+        const hasBili=Boolean(config.kind==='room'||(s['roomUrl'+p]&&classify(s['roomUrl'+p])==='bilibili'));
+        if(hasDy&&config.kind==='webrtc'){
+          capPill.textContent='已切投屏';capPill.className='stu-cap-pill live';
+        }else if(hasDy){
+          capPill.textContent='待采集';capPill.className='stu-cap-pill wait';
+        }else if(hasBili){
+          capPill.textContent='B站直连';capPill.className='stu-cap-pill bili';
+        }else{
+          capPill.textContent='未填链接';capPill.className='stu-cap-pill empty';
+        }
       }
       for(const t of [1,2,3]){
         document.getElementById('team-'+p+'-'+t).setAttribute('aria-pressed',String(t===s['squad'+p]));

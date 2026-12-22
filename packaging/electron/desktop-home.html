@@ -146,7 +146,7 @@ html, body {
       <img src="./images/guild-lananhuyu-white.png" alt="蓝桉互娱" onerror="this.style.display='none'">
       <div>
         <h1>旧雨杯 S2 · 赛事客户端</h1>
-        <p>独立运行包 · 零黑框 · 无需 GitHub / 无需翻墙 · 63 角色本地秒开</p>
+        <p>独立运行包 · 零黑框 · 无需 GitHub / 无需翻墙 · 62 角色本地秒开</p>
       </div>
     </div>
     <div class="top-actions">
@@ -190,24 +190,25 @@ html, body {
 
     <section class="role-card obs" aria-label="OBS 直播推流">
       <div class="role-head">
-        <h2>📺 OBS 直播推流（本机零延迟）</h2>
-        <span class="role-tag">直接贴进 OBS 浏览器源</span>
+        <h2>📺 原生原画播出窗 / OBS 推流</h2>
+        <span class="role-tag">内置抖音·快手·B站原画直出</span>
       </div>
-      <p class="role-desc">在 OBS 新增「浏览器源」（宽 1920 × 高 1080），直接复制下方本机地址粘贴即可。所有立绘、语音、转场全走本机硬盘加载。</p>
+      <p class="role-desc"><strong>推荐（视频同款原画模式）：</strong>点下方「打开原生播出窗口」，直播伴侣 / OBS 直接对该窗口做「窗口采集」，在导播台粘贴抖音/快手/B站链接即可在窗口内直出原画、可调清晰度且关闭外部浏览器不受影响。</p>
       <div class="btn-row">
-        <button class="btn primary" id="btn-copy-obs" type="button">
-          <strong>📋 复制 OBS 播出地址</strong>
-          <span>含 0·赛前双败 / BP / PK / 实况</span>
+        <button class="btn primary" id="btn-preview-obs" type="button">
+          <strong>🖥 打开原生播出窗口（推荐）</strong>
+          <span>内置抖音/快手/B站原画 · 窗内可调清晰度</span>
         </button>
-        <button class="btn" id="btn-copy-stinger" type="button">
-          <strong>📋 复制 OBS 转场地址</strong>
-          <span>1.0s 旧雨杯 × 蓝桉互娱</span>
+        <button class="btn" id="btn-copy-obs" type="button">
+          <strong>📋 复制 OBS 浏览器源地址</strong>
+          <span>备用 · 1920×1080 纯净页</span>
         </button>
       </div>
       <div class="url-box" id="obs-preview-url">正在启动本机播出地址…</div>
       <p class="copy-status" id="status-obs" role="status"></p>
       <div class="sublinks">
-        <button id="btn-preview-obs" type="button">窗口预览播出画面</button>
+        <button id="btn-login-douyin" type="button">🔑 抖音原画登录（仅存本地）</button>
+        <button id="btn-copy-stinger" type="button">复制 OBS 转场地址</button>
         <button id="btn-copy-draw-obs" type="button">复制抽签 OBS 源</button>
         <button id="btn-copy-obs-code" type="button">复制跨机 OBS 口令</button>
         <button id="btn-open-stinger" type="button">试看 1.0s 转场</button>
@@ -507,7 +508,15 @@ html, body {
       copyText(makeInviteCode('OBS', currentRoom), statusObs, '✓ 已复制「跨机 OBS 口令」，推流电脑打开客户端粘贴即可获取本机 OBS 地址！');
 
     document.getElementById('btn-preview-obs').onclick = () =>
-      openAppWindow('obs-preview', buildPageUrl('broadcast.html', {}, 'obs'), '旧雨杯 S2 · 播出画面预览', { width: 1280, height: 760 });
+      openAppWindow('obs-preview', buildPageUrl('broadcast.html', {}, 'obs'), '旧雨杯 S2', { width: 1600, height: 900 });
+
+    const btnLoginDy = document.getElementById('btn-login-douyin');
+    if (btnLoginDy) btnLoginDy.onclick = () => {
+      if (window.JiuyuDesktop?.liveView?.openLogin) {
+        window.JiuyuDesktop.liveView.openLogin('douyin');
+        statusObs.textContent = '✓ 已打开本机抖音登录窗口（扫码后关闭窗口即可永久畅享原画）';
+      }
+    };
 
     document.getElementById('btn-open-stinger').onclick = () =>
       openAppWindow('stinger-preview', new URL('转场.html', baseOrigin + '/').href, '旧雨杯 S2 · 1.0s 转场试看', { width: 1280, height: 760 });

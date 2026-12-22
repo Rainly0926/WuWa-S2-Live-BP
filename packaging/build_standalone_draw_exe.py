@@ -63,8 +63,10 @@ def build_standalone_draw(output_zip: Path, resedit_path: Path = None):
         shutil.copytree(src_dir, build_dir)
         web_dir = build_dir / 'web'
         web_dir.mkdir(parents=True, exist_ok=True)
-        for name in ('draw.html', 'draw_obs.html', 'draw-sync.js'):
+        for name in ('draw.html', 'draw_obs.html', 'draw-sync.js', 'guide.png'):
             shutil.copy2(REPO / name, web_dir / name)
+        (web_dir / 'images').mkdir(parents=True, exist_ok=True)
+        shutil.copy2(REPO / 'images' / 'crab-icon.webp', web_dir / 'images' / 'crab-icon.webp')
 
         exe_name = '旧雨杯S2-独立抽签应用.exe'
         exe_path = td_path / exe_name

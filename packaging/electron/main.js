@@ -2,11 +2,32 @@
 
 const fs = require('node:fs');
 const path = require('node:path');
-const { app, BrowserWindow, Menu, clipboard, dialog, ipcMain, shell } = require('electron');
+const electron = require('electron');
+const { app, BrowserWindow, Menu, clipboard, desktopCapturer, dialog, ipcMain, session, shell } = electron;
 const { createDesktopServer } = require('./server');
+const { createLiveViewManager, isAllowedLiveEmbedUrl } = require('./live-view-manager');
 
 const APP_TITLE = '旧雨杯 S2 · 赛事客户端';
 const BG_COLOR = '#06101c';
+
+// 便携版将登录态与本地缓存保存在 EXE 同级「客户端数据」目录，删目录即清空，拷盘不丢原画登录态
+try {
+  if (app.isPackaged && !process.argv.some(a => a.startsWith('--smoke-test-out='))) {
+    const portableBase = process.platform === 'win32'
+      ? path.dirname(process.execPath)
+      : (process.platform === 'darwin' ? path.resolve(path.dirname(process.execPath), '..', '..', '..') : path.dirname(process.execPath));
+    const dataDir = path.join(portableBase, '客户端数据');
+    fs.mkdirSync(dataDir, { recursive: true });
+    const probe = path.join(dataDir, '.write-probe');
+    fs.writeFileSync(probe, 'ok', 'utf8');
+    fs.unlinkSync(probe);
+    app.setPath('userData', dataDir);
+  }
+} catch (_) {}
+app.commandLine.appendSwitch('autoplay-policy', 'no-user-gesture-required');
+// 比赛进行中主进程出现未捕获异常/未处理 Promise 拒绝时只记录，不弹错误框、不中断本机服务
+process.on('uncaughtException', err => { try { console.error('[uncaughtException]', err && err.stack || err); } catch (_) {} });
+process.on('unhandledRejection', err => { try { console.error('[unhandledRejection]', err && err.stack || err); } catch (_) {} });
 
 let mainWindow = null;
 let serverHandle = null;
@@ -15,6 +36,7 @@ let serverPort = 0;
 let externalAvatarDir = '';
 let isQuitting = false;
 const childWindows = new Map();
+const liveViewManager = createLiveViewManager(electron, { resolveIconPath });
 
 function getCliArgValue(prefix) {
   const found = process.argv.find(arg => arg.startsWith(prefix));
@@ -146,17 +168,20 @@ function openChildWindow(opts = {}) {
     return { ok: true, reused: true };
   }
 
+  const isBroadcastPage = /\/broadcast\.html(?:\?|#|$)/i.test(url);
   const partition = typeof opts.partition === 'string' ? opts.partition : '';
   const win = new BrowserWindow({
-    width: Number(opts.width) || 1380,
-    height: Number(opts.height) || 860,
+    width: Number(opts.width) || (isBroadcastPage ? 1600 : 1380),
+    height: Number(opts.height) || (isBroadcastPage ? 900 : 860),
     minWidth: 960,
-    minHeight: 620,
+    minHeight: 540,
+    useContentSize: isBroadcastPage,
     title: String(opts.title || APP_TITLE),
     icon: resolveIconPath(),
     backgroundColor: BG_COLOR,
     autoHideMenuBar: true,
     webPreferences: {
+      preload: path.join(__dirname, 'preload.js'),
       contextIsolation: true,
       nodeIntegration: false,
       sandbox: true,
@@ -170,6 +195,7 @@ function openChildWindow(opts = {}) {
 
   childWindows.set(key, win);
   win.on('closed', () => {
+    liveViewManager.destroyForWindow(win);
     childWindows.delete(key);
   });
 
@@ -276,6 +302,49 @@ function registerIpc() {
     }
   });
 
+  ipcMain.handle('jiuyu:open-live-external', async (event, url) => {
+    if (!isAllowedLocalUrl(event.senderFrame?.url || '')) return { ok: false, error: '非法来源' };
+    if (!isAllowedLiveEmbedUrl(url)) return { ok: false, error: '仅允许打开受信任直播间链接' };
+    try {
+      await shell.openExternal(url);
+      return { ok: true };
+    } catch (err) {
+      return { ok: false, error: err.message };
+    }
+  });
+
+  ipcMain.handle('jiuyu:live-view-sync', (event, payload) => {
+    if (!isAllowedLocalUrl(event.senderFrame?.url || '')) return { ok: false, error: '非法来源' };
+    const win = BrowserWindow.fromWebContents(event.sender);
+    return liveViewManager.sync(win, payload);
+  });
+
+  ipcMain.handle('jiuyu:live-view-reload', (event, slot) => {
+    if (!isAllowedLocalUrl(event.senderFrame?.url || '')) return { ok: false, error: '非法来源' };
+    const win = BrowserWindow.fromWebContents(event.sender);
+    return liveViewManager.reload(win, slot);
+  });
+
+  ipcMain.handle('jiuyu:live-open-login', (event, platform) => {
+    if (!isAllowedLocalUrl(event.senderFrame?.url || '')) return { ok: false, error: '非法来源' };
+    return liveViewManager.openLoginWindow(platform);
+  });
+
+  ipcMain.handle('jiuyu:live-clear-login', async event => {
+    if (!isAllowedLocalUrl(event.senderFrame?.url || '')) return { ok: false, error: '非法来源' };
+    return liveViewManager.clearLoginData();
+  });
+
+  ipcMain.handle('jiuyu:set-window-size', (event, size) => {
+    if (!isAllowedLocalUrl(event.senderFrame?.url || '')) return { ok: false, error: '非法来源' };
+    const win = BrowserWindow.fromWebContents(event.sender);
+    if (!win || win.isDestroyed()) return { ok: false };
+    const w = Math.max(960, Math.min(3840, Number(size?.width) || 1600));
+    const h = Math.max(540, Math.min(2160, Number(size?.height) || 900));
+    win.setContentSize(w, h);
+    return { ok: true, width: w, height: h };
+  });
+
   ipcMain.handle('jiuyu:quit-app', () => {
     isQuitting = true;
     app.quit();
@@ -355,6 +424,16 @@ if (!gotLock) {
     serverBaseUrl = serverHandle.baseUrl;
 
     registerIpc();
+    try {
+      session.defaultSession.setDisplayMediaRequestHandler(async (_request, callback) => {
+        try {
+          const sources = await desktopCapturer.getSources({ types: ['screen', 'window'] });
+          callback({ video: sources[0], audio: process.platform === 'win32' ? 'loopback' : undefined });
+        } catch (_) {
+          callback({});
+        }
+      });
+    } catch (_) {}
     createMainWindow();
     runSmokeTestIfRequested();
   }).catch(err => {

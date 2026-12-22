@@ -28,21 +28,28 @@ WEB_FILES = [
     'broadcast.html',
     'broadcast.css',
     'broadcast-runtime.js',
-    'broadcast-core.js',
     'broadcast-model.js',
     'broadcast-session.js',
     'broadcast-controls.js',
     'broadcast-receiver.js',
+    'broadcast-fit.js',
+    'broadcast-fullscreen.js',
+    'broadcast-sfx.js',
     'broadcast.js',
+    'live-media.js',
+    'bp-arena.js',
     'bp-authority.js',
-    'bp-crypto.js',
+    'bp-live-layout.js',
     'bp-rules.js',
     'character-media.js',
     'character-reveal.js',
-    'characters.js',
+    'characters-data.js',
+    'console-ui.js',
+    'console.css',
     'control.html',
     'draw.html',
     'draw_obs.html',
+    'draw-sync.js',
     'fast-tick.js',
     'guide.png',
     'index.html',
@@ -50,11 +57,16 @@ WEB_FILES = [
     'manifest.webmanifest',
     'mqtt.min.js',
     'obs.html',
+    'obs-arena.css',
+    'obs-raincourt.css',
     'player.html',
     'start.html',
     'stream.html',
+    'stream-signaling.js',
     'studio.html',
     'sync-config.js',
+    'sync-security.js',
+    'theme-wuwa-deep.css',
     'transition.html',
     '1.jpg',
     '2.jpg',
@@ -70,22 +82,28 @@ WEB_DIRS = [
     'images',
     'media',
     'vendor',
+    'docs/比赛使用指南',
 ]
 
 ELECTRON_APP_FILES = [
     'package.json',
     'main.js',
     'preload.js',
+    'live-view-manager.js',
+    'live-resolver.js',
     'server.js',
     'desktop-home.html',
 ]
 
 README_TEXT = (
-    '旧雨杯 S2 · Windows 独立客户端运行包（零 .bat · 零黑框 · 无需 GitHub / 无需翻墙）\r\n'
+    '旧雨杯 S2 · Windows 独立客户端运行包（零 .bat · 零黑框 · 内置原画直播间）\r\n'
     '========================================================================\r\n'
     '1. 请先把整个压缩包【全部解压】到一个普通文件夹（不要在压缩包预览窗口里直接双击）。\r\n'
     '2. 双击本文件夹里的【旧雨杯S2.exe】直接打开客户端窗口：\r\n'
-    '   - 导播 / 主办方：直接点「打开导播工作台」「打开 BP 控台」「复制 OBS 播出地址」。\r\n'
+    '   - 导播 / 主办方：直接点「打开导播工作台」「打开 BP 控台」「打开主播出大屏」。\r\n'
+    '   - 原画直播间内嵌：先点首页「登录抖音 / 快手 / B站」扫码登录一次（状态自动保存在本机 客户端数据/），\r\n'
+    '     然后在导播台贴入直播间链接点「保存」，主播出大屏（直播窗口）会自动直接嵌播原画直播间，\r\n'
+    '     无需再开外部浏览器窗口采集、切换原画/清屏/全屏直接在主大屏画面内操作即可。\r\n'
     '   - A / B 方选手：把导播微信发来的 JIUYU-A-... / JIUYU-B-... 口令贴进客户端顶部框点「立即进入」即可选角。\r\n'
     '   - 选手头像素材：直接把选手照片（PNG / JPG / WebP）拖进旁边的【选手头像】文件夹即可。\r\n'
     '3. 首次运行提示：因本软件未购买商业签名证书，Windows 首次双击可能弹出蓝色安全提示，\r\n'
@@ -105,10 +123,15 @@ def _ignore_junk(_src, names):
 
 def _copy_web_runtime(dest_web: Path):
     dest_web.mkdir(parents=True, exist_ok=True)
+    missing = []
     for rel in WEB_FILES:
         src = REPO_ROOT / rel
         if src.is_file():
             shutil.copy2(src, dest_web / rel)
+        else:
+            missing.append(rel)
+    if missing:
+        raise FileNotFoundError(f'WEB_FILES 中存在缺失文件：{missing}')
     for rel_dir in WEB_DIRS:
         src_dir = REPO_ROOT / rel_dir
         if src_dir.is_dir():
@@ -117,20 +140,41 @@ def _copy_web_runtime(dest_web: Path):
 
 
 def _zip_directory(src_dir: Path, zip_path: Path, root_name: str):
+    import time, unicodedata
+    from zipfile import ZipInfo, ZIP_STORED
     zip_path.parent.mkdir(parents=True, exist_ok=True)
     tmp_zip = zip_path.with_suffix('.zip.tmp')
     if tmp_zip.exists():
         tmp_zip.unlink()
+    def _dos_time(p: Path):
+        lt = time.localtime(p.stat().st_mtime)
+        return (max(1980, lt.tm_year), lt.tm_mon, lt.tm_mday, lt.tm_hour, lt.tm_min, lt.tm_sec)
+    root_nfc = unicodedata.normalize('NFC', root_name)
     with ZipFile(tmp_zip, 'w', compression=ZIP_DEFLATED, compresslevel=6) as zf:
+        root_zi = ZipInfo(root_nfc + '/', date_time=_dos_time(src_dir))
+        root_zi.create_system = 0
+        root_zi.external_attr = 0x10
+        root_zi.compress_type = ZIP_STORED
+        root_zi.flag_bits |= 0x800
+        zf.writestr(root_zi, b'')
         for path in sorted(src_dir.rglob('*')):
             if any(part in ('__MACOSX', '.DS_Store') or part.startswith('._') for part in path.parts):
                 continue
-            arc = f'{root_name}/{path.relative_to(src_dir).as_posix()}'
+            arc = unicodedata.normalize('NFC', f'{root_nfc}/{path.relative_to(src_dir).as_posix()}')
             if path.is_dir():
-                if not any(path.iterdir()):
-                    zf.writestr(arc + '/', b'')
+                di = ZipInfo(arc + '/', date_time=_dos_time(path))
+                di.create_system = 0
+                di.external_attr = 0x10
+                di.compress_type = ZIP_STORED
+                di.flag_bits |= 0x800
+                zf.writestr(di, b'')
                 continue
-            zf.write(path, arc)
+            fi = ZipInfo(arc, date_time=_dos_time(path))
+            fi.create_system = 0
+            fi.external_attr = 0x20
+            fi.compress_type = ZIP_DEFLATED
+            fi.flag_bits |= 0x800
+            zf.writestr(fi, path.read_bytes())
     with ZipFile(tmp_zip, 'r') as zf:
         bad = zf.testzip()
         if bad is not None:

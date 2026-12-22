@@ -11,9 +11,11 @@ import (
 
 func TestDrawStandaloneHandlerSyncAndSecurity(t *testing.T) {
 	assets := fstest.MapFS{
-		"draw.html":     {Data: []byte("<!doctype html><title>抽签控制</title>")},
-		"draw_obs.html": {Data: []byte("<!doctype html><title>抽签OBS</title>")},
-		"draw-sync.js":  {Data: []byte("/* draw sync */")},
+		"draw.html":             {Data: []byte("<!doctype html><title>抽签控制</title>")},
+		"draw_obs.html":         {Data: []byte("<!doctype html><title>抽签OBS</title>")},
+		"draw-sync.js":          {Data: []byte("/* draw sync */")},
+		"images/crab-icon.webp": {Data: []byte("RIFFmockWEBP")},
+		"guide.png":             {Data: []byte("\x89PNGmock")},
 	}
 	h := newDrawHandler(assets)
 
@@ -25,8 +27,8 @@ func TestDrawStandaloneHandlerSyncAndSecurity(t *testing.T) {
 		t.Fatalf("health expected 200, got %d", rec.Code)
 	}
 
-	// 2. Serve draw.html & draw_obs.html
-	for _, p := range []string{"/", "/draw.html", "/draw_obs.html", "/draw-sync.js"} {
+	// 2. Serve draw.html, draw_obs.html, scripts & sponsor logos
+	for _, p := range []string{"/", "/draw.html", "/draw_obs.html", "/draw-sync.js", "/images/crab-icon.webp", "/guide.png"} {
 		r := httptest.NewRequest(http.MethodGet, "http://127.0.0.1:18975"+p, nil)
 		w := httptest.NewRecorder()
 		h.ServeHTTP(w, r)

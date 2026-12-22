@@ -1277,7 +1277,7 @@ html,body{background:var(--rain-ink)}
 #spotlight .spot-bg-overlay{background:radial-gradient(ellipse,#112b24aa,transparent 70%)}
 #spotlight .spot-banner-info{padding:60px 22px 23px}#spotlight .spot-name-zh{font-size:34px}#spotlight .spot-name-en{font-size:14px}#spotlight .spot-action-desc{font-size:12px}#spotlight .spot-badge-tag{font-size:10px}
 #spotlight .spot-ban-icon{font-size:105px}#spotlight .spot-ban-text{font-size:11px}
-#sfx-unlock{top:128px;left:675px;font-size:12px}
+#sfx-unlock{top:128px;left:40px;font-size:12px}
 .ban-tray-lbl::before,.ban-tray-lbl::after{display:none!important}.ban-tray-lbl{font-size:11px;color:#aec5b6}
 #spotlight::after{content:'';position:absolute;left:calc(50% - 185px);top:44px;width:1px;height:520px;background:linear-gradient(180deg,transparent,#e5f0d8,transparent);opacity:0}
 #spotlight.show::after{animation:rain-confirm-trace .7s cubic-bezier(.16,1,.3,1) both}
@@ -1374,7 +1374,7 @@ html,body{background:#080a0f!important}
 .es-ban-slot.empty span{color:#728199}
 .es-ban-slot.active{background:rgba(255,255,255,.10);border-color:rgba(243,246,251,.72)}
 .es-ban-slot.active span{color:#f3f6fb}
-.es-ban-slash{background:#e6455e}
+.es-ban-slash{display:none!important}
 
 /* 中央回合与倒计时：纯净象牙白 */
 #arena-action{color:#c9d3e2}
@@ -1429,6 +1429,7 @@ html,body{background:#080a0f!important}
 }
 #sponsor-bar .sp-item span{color:inherit!important}
 #sponsor-bar .sp-item .sp-brand-crab{color:#ffae42!important;text-shadow:0 0 14px rgba(255,174,66,.28)}
+#sponsor-bar .sp-item.is-crab-primary{padding:5px 16px 5px 9px!important;border-radius:8px!important;background:rgba(255,174,66,.11)!important;border:1px solid rgba(255,174,66,.38)!important;box-shadow:0 4px 16px rgba(0,0,0,.35)!important}
 #sponsor-bar .sp-item .sp-brand-lanan{color:#62c8ff!important;text-shadow:0 0 14px rgba(98,200,255,.26)}
 #sponsor-bar .sp-item .sp-brand-cup{color:#f3cf7a!important;text-shadow:0 0 14px rgba(243,207,122,.26)}
 #sponsor-bar .sp-item .sp-brand-rainly{color:#3ae8be!important;text-shadow:0 0 14px rgba(58,232,190,.30)}
@@ -1465,14 +1466,18 @@ html,body{background:#080a0f!important}
 .bt-score-digits{font:900 38px var(--font-title)!important;line-height:1!important;gap:12px!important;letter-spacing:1px!important}
 .bt-score-divider{font-size:28px!important;opacity:.55!important}
 
-/* 移走选手抬头后，y=130..232 留给两侧 4 禁区与中央回合/倒计时，视觉更清爽大气 */
-.ban-section-tray,#p2-panel .ban-section-tray{top:164px!important;height:46px!important;width:450px!important;gap:14px!important}
+/* 移走选手抬头后，y=130..232 留给两侧 4 禁区与中央回合/倒计时：72×72 正方形、无斜线、与中央倒计时中轴对齐 */
+.ban-section-tray,#p2-panel .ban-section-tray{top:146px!important;height:72px!important;width:416px!important;gap:14px!important}
 .ban-section-tray{left:320px!important}
 #p2-panel .ban-section-tray{left:auto!important;right:320px!important}
 .ban-tray-lbl{width:76px!important;flex-basis:76px!important;font-size:13px!important;font-weight:700!important;letter-spacing:1.5px!important}
-.ban-cards-grid{flex:0 0 326px!important;height:44px!important;gap:8px!important}
-.es-ban-slot{width:74px!important;flex:0 0 74px!important;height:44px!important}
-.es-ban-slot.empty span{font-size:11px!important}
+.ban-cards-grid{flex:0 0 318px!important;height:72px!important;gap:10px!important}
+.es-ban-slot{width:72px!important;flex:0 0 72px!important;height:72px!important;border-radius:3px!important}
+.es-ban-slot.filled{border-color:rgba(230,69,94,.58)!important}
+.es-ban-slot.active{display:flex!important;align-items:center!important;justify-content:center!important}
+.es-ban-artwork{object-position:center 28%!important;filter:grayscale(.72) brightness(.86)!important}
+.es-ban-slash{display:none!important}
+.es-ban-slot.empty span{font-size:12px!important}
 #bottom{top:134px!important;height:96px!important}
 #arena-action{font-size:14px!important;font-weight:700!important;height:28px!important}
 #bp-timer-widget{top:32px!important}
@@ -1506,6 +1511,7 @@ html,body{background:#080a0f!important}
 body.has-bp-casters #arena-divider{display:none!important}
 body.has-bp-casters #sponsor-bar{top:1026px!important;height:46px!important;gap:34px!important}
 body.has-bp-casters #sponsor-bar .sp-item{font-size:17px!important}
+body.has-bp-casters #sponsor-bar .sp-item.is-crab-primary{padding:3px 13px 3px 7px!important}
 body.has-bp-casters #sponsor-bar .sp-item img{height:30px!important;max-height:30px!important}
 body.has-bp-casters #sponsor-bar .sp-item .sp-sub{font-size:13px!important}
 body.has-bp-casters #sponsor-bar .sp-sep{height:20px!important}
@@ -1675,7 +1681,7 @@ html.is-embedded #bp-character-reveal{display:none!important}
   <!-- ════════ 2. 底部解说栏与赞助商跑马条 ════════ -->
   <div id="bp-casters-bar" hidden aria-label="本期解说"></div>
   <div id="sponsor-bar">
-    <div class="sp-item"><img src="./images/crab-icon.webp" onerror="this.style.display='none'" alt="螃蟹账号"><span class="sp-brand-crab">螃蟹账号</span><span class="sp-sub">赞助支持</span></div>
+    <div class="sp-item is-crab-primary"><img src="./images/crab-icon.webp" onerror="this.style.display='none'" alt="螃蟹账号"><span class="sp-brand-crab">螃蟹账号</span><span class="sp-sub">赞助支持</span></div>
     <div class="sp-sep"></div>
     <div class="sp-item"><img src="./guide.png" onerror="this.style.display='none'" alt="蓝桉互娱"><span class="sp-brand-lanan">蓝桉互娱</span><span class="sp-sub">赞助支持</span></div>
     <div class="sp-sep"></div>
@@ -1967,7 +1973,6 @@ function renderBanCards(id, slots, player, activeInfo){
       h += `
       <div class="es-ban-slot filled">
         <img class="es-ban-artwork" src="${portrait}" onerror="this.style.display='none'" alt="${safeName}">
-        <div class="es-ban-slash"></div>
         <div class="es-ban-badge-x">✕</div>
         <div class="es-ban-name-overlay">${safeName}</div>
       </div>`;

@@ -3,6 +3,7 @@
 const fs = require('node:fs');
 const http = require('node:http');
 const path = require('node:path');
+const { createLiveResolver } = require('./live-resolver');
 
 const MIME_TYPES = {
   '.html': 'text/html; charset=utf-8',
@@ -229,6 +230,25 @@ function createDesktopServer(options = {}) {
   const onShutdownRequest = typeof options.onShutdownRequest === 'function' ? options.onShutdownRequest : null;
 
   let boundPort = 0;
+  const liveResolver = createLiveResolver();
+  const drawState = { seq: 0, state: null, event: null, eventSeq: 0 };
+
+  function readJsonBody(req, maxBytes = 128 * 1024) {
+    return new Promise((resolve, reject) => {
+      const chunks = [];
+      let total = 0;
+      req.on('data', chunk => {
+        total += chunk.length;
+        if (total > maxBytes) { reject(new Error('请求体过大')); req.destroy(); return; }
+        chunks.push(chunk);
+      });
+      req.on('end', () => {
+        try { resolve(JSON.parse(Buffer.concat(chunks).toString('utf8') || '{}')); }
+        catch (_) { reject(new Error('JSON 格式无效')); }
+      });
+      req.on('error', reject);
+    });
+  }
 
   const server = http.createServer((req, res) => {
     if (!isLocalRequest(req)) {
@@ -256,8 +276,32 @@ function createDesktopServer(options = {}) {
         }, 30);
         return;
       }
-      if (reqPath === '/api/resolve' || reqPath === '/api/media') {
-        sendJson(res, 400, { error: '桌面运行包请直接使用 OBS 采集、网页投屏或本地视频文件' });
+      if (reqPath === '/api/draw-state') {
+        readJsonBody(req, 128 * 1024).then(payload => {
+          if (payload && typeof payload.state === 'object' && payload.state) {
+            drawState.state = payload.state;
+            drawState.seq += 1;
+          }
+          if (payload && typeof payload.event === 'object' && payload.event) {
+            drawState.event = payload.event;
+            drawState.eventSeq += 1;
+          }
+          sendJson(res, 200, { ok: true, seq: drawState.seq, eventSeq: drawState.eventSeq });
+        }).catch(err => sendJson(res, 400, { error: err.message || '抽签状态无效' }));
+        return;
+      }
+      if (reqPath === '/api/resolve') {
+        readJsonBody(req, 16 * 1024).then(async payload => {
+          const out = await liveResolver.resolveRoom(payload?.url || '');
+          sendJson(res, 200, out);
+        }).catch(err => sendJson(res, 400, { error: err.message || '直播间解析失败' }));
+        return;
+      }
+      if (reqPath === '/api/media') {
+        readJsonBody(req, 16 * 1024).then(async payload => {
+          const out = await liveResolver.registerDirectMedia(payload?.url || '');
+          sendJson(res, 200, out);
+        }).catch(err => sendJson(res, 400, { error: err.message || '媒体地址无效' }));
         return;
       }
       sendJson(res, 404, { error: '接口不存在' });
@@ -266,6 +310,20 @@ function createDesktopServer(options = {}) {
 
     if (req.method !== 'GET' && req.method !== 'HEAD') {
       sendText(res, 405, 'Method Not Allowed');
+      return;
+    }
+
+    if (reqPath === '/api/draw-state') {
+      sendJson(res, 200, drawState);
+      return;
+    }
+
+    if (reqPath.startsWith('/api/video/')) {
+      const m = /^\/api\/video\/([a-f0-9]{16,64})\.(?:m3u8|bin)$/i.exec(reqPath);
+      if (!m) { sendText(res, 404, 'Not Found'); return; }
+      liveResolver.serveProxy(req, res, m[1]).catch(() => {
+        if (!res.headersSent) sendText(res, 502, 'Proxy Error');
+      });
       return;
     }
 

@@ -3,7 +3,7 @@
   const scenes = ['prematch', 'bp', 'versus', 'warmup', 'predict', 'ready', 'result', 'schedule_today', 'schedule_future', 'promotion'];
   const DEFAULT_PREDICTIONS = [
     { name: '旧雨', handle: '抖音：旧雨', avatar: '', score1: 2, score2: 1, enabled: true },
-    { name: '螃蟹', handle: '抖音：螃蟹账号', avatar: '', score1: 2, score2: 0, enabled: true },
+    { name: '螃蟹', handle: '抖音：螃蟹账号', avatar: './images/crab-icon.webp', score1: 2, score2: 0, enabled: true },
     { name: '主播一', handle: '抖音：特邀主播', avatar: '', score1: 2, score2: 1, enabled: true },
     { name: '主播二', handle: '抖音：特邀主播', avatar: '', score1: 1, score2: 2, enabled: true },
     { name: '主播三', handle: '抖音：特邀主播', avatar: '', score1: 2, score2: 0, enabled: false },
@@ -15,7 +15,8 @@
       const item = arr[i] && typeof arr[i] === 'object' ? arr[i] : {};
       const name = typeof item.name === 'string' && item.name.trim() ? item.name.trim().slice(0, 24) : def.name;
       const handle = typeof item.handle === 'string' ? item.handle.trim().slice(0, 40) : def.handle;
-      const avatar = safeAvatar(item.avatar);
+      const hasExplicitAvatar = Object.prototype.hasOwnProperty.call(item, 'avatar');
+      const avatar = hasExplicitAvatar ? safeAvatar(item.avatar) : safeAvatar(def.avatar);
       const score1 = Number.isInteger(item.score1) && item.score1 >= 0 && item.score1 <= 99 ? item.score1 : def.score1;
       const score2 = Number.isInteger(item.score2) && item.score2 >= 0 && item.score2 <= 99 ? item.score2 : def.score2;
       const enabled = typeof item.enabled === 'boolean' ? item.enabled : def.enabled;
@@ -47,9 +48,9 @@
     if(!url || url.length>4000)return {kind:'webrtc',url:'',revision:0};
     if(/^https?:\/\//i.test(url)){
       if(/[<>\s]/.test(url))return {kind:'webrtc',url:'',revision:0};
-      let host='';try{host=new URL(url).hostname||'';}catch(_){return {kind:'webrtc',url:'',revision:0};}
-      if(/(^|\.)(douyin|iesdouyin|kuaishou|huya|douyu)\.com$/i.test(host)) return {kind:'douyin',url,revision};
-      if(/(^|\.)live\.bilibili\.com$/i.test(host)) return {kind:'room',url,revision};
+      let host='',pathname='';try{const u=new URL(url);host=(u.hostname||'').toLowerCase();pathname=u.pathname||'';}catch(_){return {kind:'webrtc',url:'',revision:0};}
+      if(/(^|\.)(douyin|iesdouyin|kuaishou|gifshow|chenzhongtech|kwai|huya|douyu)\.com$/i.test(host)||host==='webcast.amemv.com') return {kind:'douyin',url,revision};
+      if(/(^|\.)live\.bilibili\.com$/i.test(host)||host==='b23.tv'||(/(^|\.)bilibili\.com$/i.test(host)&&/^\/live\//i.test(pathname))) return {kind:'room',url,revision};
       if(/\.(mp4|webm|m3u8)(\?|$)/i.test(url)) return {kind:'media',url,revision};
       return {kind:'webrtc',url:'',revision:0};
     }
@@ -110,13 +111,13 @@
   }
   const ACTIVE_PLATFORMS=['1:douyin','1:kuaishou','1:bilibili','2:douyin','2:kuaishou','2:bilibili'];
   function normalizeActivePlatform(v){return ACTIVE_PLATFORMS.includes(v)?v:'1:douyin';}
-  const DEFAULT_TODAY_MATCHES=[{time:'19:00',round:'第 1 场',p1:'选手待定',p2:'选手待定',caster:'待定',bo:'BO3'}];
-  const DEFAULT_FUTURE_MATCHES=[{time:'日期时间',round:'第 1 场',p1:'选手待定',p2:'选手待定',caster:'待定',bo:'BO3'},{time:'日期时间',round:'第 2 场',p1:'选手待定',p2:'选手待定',caster:'待定',bo:'BO3'}];
+  const DEFAULT_TODAY_MATCHES=[{time:'19:00',round:'第 1 场',p1:'选手待定',p2:'选手待定',caster:'待定',bo:'BO3',note:''}];
+  const DEFAULT_FUTURE_MATCHES=[{time:'日期时间',round:'第 1 场',p1:'选手待定',p2:'选手待定',caster:'待定',bo:'BO3',note:''},{time:'日期时间',round:'第 2 场',p1:'选手待定',p2:'选手待定',caster:'待定',bo:'BO3',note:''}];
   function normMatchList(arr, fallback){
     if(!Array.isArray(arr))return fallback.map(m=>({...m}));
     return arr.slice(0,8).map((m,i)=>{
       const o=m&&typeof m==='object'?m:{};
-      return {time:cleanText(o.time,24),round:cleanText(o.round,24)||('第 '+(i+1)+' 场'),p1:cleanText(o.p1,24),p2:cleanText(o.p2,24),caster:cleanText(o.caster,40),bo:cleanText(o.bo,12)||'BO3'};
+      return {time:cleanText(o.time,24),round:cleanText(o.round,24)||('第 '+(i+1)+' 场'),p1:cleanText(o.p1,24),p2:cleanText(o.p2,24),caster:cleanText(o.caster,40),bo:cleanText(o.bo,12)||'BO3',note:cleanText(o.note,48)};
     });
   }
   function normalizeSchedule(v){
@@ -216,7 +217,7 @@
   }
   // Merge independent edits per field. Counter use accumulates per actor in a
   // reset generation, so concurrent consumes count once and replays are safe.
-  const fields=['scene','p1avatar','p2avatar','volume','activeSource','source1','source2','roomUrl1','roomUrl2','muteLiveAudio','warmupCutout','predictions','squad1','squad2','waitingClock','casters','platformUrls1','platformUrls2','activePlatform','matchScore1','matchScore2','matchScoreTouched','matchScoreAt','resultWinner','scheduleData','promotionData','prematchData'];
+  const fields=['scene','p1avatar','p2avatar','volume','activeSource','source1','source2','roomUrl1','roomUrl2','muteLiveAudio','warmupCutout','predictions','squad1','squad2','waitingClock','casters','platformUrls1.douyin','platformUrls1.kuaishou','platformUrls1.bilibili','platformUrls2.douyin','platformUrls2.kuaishou','platformUrls2.bilibili','activePlatform','matchScore1','matchScore2','matchScoreTouched','matchScoreAt','resultWinner','scheduleData','promotionData','prematchData'];
   for(const p of [1,2])for(const t of [0,1,2])for(const f of ['score','restartsRemaining','scoreAttemptsRemaining'])fields.push('teamStats'+p+'.'+t+'.'+f);
   const at=(s,path)=>path.split('.').reduce((v,k)=>v[k],s);
   function put(s,path,value){const parts=path.split('.'),last=parts.pop();parts.reduce((v,k)=>v[k],s)[last]=value;}

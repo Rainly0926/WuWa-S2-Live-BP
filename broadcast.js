@@ -2,7 +2,8 @@
   if(!document.getElementById('stage')) return;
   const params=new URLSearchParams(location.search), stage=document.getElementById('stage'),viewport=document.getElementById('stage-viewport');
   document.body.classList.add('output-mode');
-  function scale(){const s=Math.min(innerWidth/1920,innerHeight/1080);stage.style.transform=`scale(${s})`;viewport.style.height=(1080*s)+'px';stage.style.left=Math.max(0,(innerWidth-1920*s)/2)+'px';}
+  function notifyStageLayout(){try{window.dispatchEvent(new Event('jiuyu-stage-layout-change'));}catch(_){}}
+  function scale(){const s=Math.min(innerWidth/1920,innerHeight/1080);stage.style.transform=Math.abs(s-1)<0.001?'':`scale(${s})`;viewport.style.height=(1080*s)+'px';stage.style.left=Math.max(0,(innerWidth-1920*s)/2)+'px';notifyStageLayout();}
   addEventListener('resize',scale);scale();
   const versus=document.getElementById('versus-view');
   const sponsorSlots=[...versus.querySelectorAll('[data-sponsor]')];
@@ -47,18 +48,20 @@
     bp.contentWindow?.postMessage({type:'jiuyu-scene-active',active:scene==='bp'},TARGET);
     current=scene;
     if(scene==='bp'){lastBP='';renderBP();}
+    notifyStageLayout();
   }
   function switchScene(scene){
     if(current===null){desired=scene;show(scene);return;}
     // 正在向同一目标场景播放门闸转场期间，避免 PUBACK 或比分更新重播或半途硬切掉门闸。
     if(scene===desired&&(timer||swapTimer))return;
     desired=scene;
-    if(current===scene){clearTimeout(timer);clearTimeout(swapTimer);timer=null;swapTimer=null;document.getElementById('scene-cover').classList.remove('active');return;}
+    if(current===scene){clearTimeout(timer);clearTimeout(swapTimer);timer=null;swapTimer=null;document.getElementById('scene-cover').classList.remove('active');notifyStageLayout();return;}
     clearTimeout(timer);clearTimeout(swapTimer);timer=null;swapTimer=null;
     const cover=document.getElementById('scene-cover');cover.classList.remove('active');void cover.offsetWidth;cover.classList.add('active');
+    notifyStageLayout();
     const reduced=matchMedia('(prefers-reduced-motion: reduce)').matches;
     swapTimer=setTimeout(()=>{swapTimer=null;show(desired);window.JiuyuSFX?.play?.('transition');},reduced?0:360);
-    timer=setTimeout(()=>{timer=null;cover.classList.remove('active');},reduced?0:880);
+    timer=setTimeout(()=>{timer=null;cover.classList.remove('active');notifyStageLayout();},reduced?0:880);
   }
   function avatar(p,s){
     const value=s['p'+p+'avatar'];
@@ -177,7 +180,8 @@
        const side=item.score1>item.score2?1:item.score2>item.score1?2:0;
        const row=el('article','pr-row side-'+side);row.style.setProperty('--i',String(i));
        const av=el('div','pr-avatar');av.append(el('span','',Array.from(item.name).slice(0,1).join('')));
-       if(item.avatar){const img=document.createElement('img');img.alt=item.name;img.onerror=()=>img.remove();img.src=item.avatar;av.append(img);}
+       const avSrc=item.avatar||(/螃蟹/.test((item.name||'')+(item.handle||''))?'./images/crab-icon.webp':'');
+       if(avSrc){const img=document.createElement('img');img.alt=item.name;img.onerror=()=>img.remove();img.src=avSrc;av.append(img);}
        const who=el('div','pr-who');who.append(el('strong','',item.name),el('small','',item.handle||''));
        const sc=el('div','pr-score');
        sc.append(el('b',side===1?'win':side===0?'tie':'',String(item.score1)),el('i','',':'),el('b',side===2?'win':side===0?'tie':'',String(item.score2)));
@@ -417,7 +421,10 @@
       const tKey=JSON.stringify([items,p1n,p2n,s.p1avatar,s.p2avatar]);
       if(todayHost.dataset.k!==tKey){
         todayHost.dataset.k=tKey;todayHost.replaceChildren();
-        items.forEach((it,idx)=>{
+        if(!items.length){
+          const emp=document.createElement('div');emp.className='sched-empty-card';emp.textContent='今日暂无已安排赛程 · 请在导播台「今日赛程 / 未来赛程管理」中添加';
+          todayHost.append(emp);
+        }else items.forEach((it,idx)=>{
           const card=document.createElement('article');card.className='sched-today-card';
           const main=document.createElement('div');main.className='sched-today-main';
           const badge=document.createElement('div');badge.className='sched-idx-badge';badge.textContent=String(idx+1).padStart(2,'0');
@@ -435,8 +442,10 @@
           main.append(badge,b1,mid,b2);
           const foot=document.createElement('div');foot.className='sched-today-foot';
           const cf=document.createElement('span');cf.textContent='解说阵容：';const cs=document.createElement('strong');cs.textContent=it.caster||'待定';cf.append(cs);
+          if(it.note){const nt=document.createElement('em');nt.className='sched-note-chip';nt.textContent=it.note;foot.append(cf,nt);}
+          else foot.append(cf);
           const bo=document.createElement('span');bo.textContent=it.bo||'BO3';
-          foot.append(cf,bo);card.append(main,foot);todayHost.append(card);
+          foot.append(bo);card.append(main,foot);todayHost.append(card);
         });
       }
     }
@@ -448,17 +457,21 @@
       const fKey=JSON.stringify([items,p1n,p2n,s.p1avatar,s.p2avatar]);
       if(futHost.dataset.k!==fKey){
         futHost.dataset.k=fKey;futHost.replaceChildren();
-        items.forEach((it,idx)=>{
+        if(!items.length){
+          const emp=document.createElement('div');emp.className='sched-empty-card';emp.textContent='暂未安排未来赛程 · 敬请期待';
+          futHost.append(emp);
+        }else items.forEach((it,idx)=>{
           const card=document.createElement('article');card.className='sched-future-card';
           const l=document.createElement('div');l.className='sched-future-player left';
           const n1=document.createElement('strong');n1.textContent=it.p1||'选手待定';
           l.append(n1,buildCircle('sched-round-avatar',it.p1||'A',matchAvatar(it.p1)));
           const mid=document.createElement('div');mid.className='sched-future-mid';
-          const rd=document.createElement('small');rd.textContent=it.round||('第 '+(idx+1)+' 场');
+          const rd=document.createElement('small');rd.textContent=(it.round||('第 '+(idx+1)+' 场'))+(it.bo?' · '+it.bo:'');
           const tm=document.createElement('strong');tm.textContent=it.time||'日期时间';
           const vs=document.createElement('b');vs.textContent='VS';
           const cs=document.createElement('span');cs.textContent='解说 — '+(it.caster||'待定');
           mid.append(rd,tm,vs,cs);
+          if(it.note){const nt=document.createElement('em');nt.className='sched-future-note';nt.textContent=it.note;mid.append(nt);}
           const r=document.createElement('div');r.className='sched-future-player right';
           const n2=document.createElement('strong');n2.textContent=it.p2||'选手待定';
           r.append(n2,buildCircle('sched-round-avatar',it.p2||'B',matchAvatar(it.p2)));

@@ -71,10 +71,12 @@ func writeJSON(w http.ResponseWriter, code int, v any) {
 func newDrawHandler(assets fs.FS) http.Handler {
 	store := &drawStore{}
 	allowedFiles := map[string]string{
-		"/":              "draw.html",
-		"/draw.html":     "draw.html",
-		"/draw_obs.html": "draw_obs.html",
-		"/draw-sync.js":  "draw-sync.js",
+		"/":                       "draw.html",
+		"/draw.html":              "draw.html",
+		"/draw_obs.html":          "draw_obs.html",
+		"/draw-sync.js":           "draw-sync.js",
+		"/images/crab-icon.webp":  "images/crab-icon.webp",
+		"/guide.png":              "guide.png",
 	}
 
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -171,6 +173,10 @@ func newDrawHandler(assets fs.FS) http.Handler {
 			w.Header().Set("Content-Type", "text/html; charset=utf-8")
 		} else if strings.HasSuffix(target, ".js") {
 			w.Header().Set("Content-Type", "application/javascript; charset=utf-8")
+		} else if strings.HasSuffix(target, ".webp") {
+			w.Header().Set("Content-Type", "image/webp")
+		} else if strings.HasSuffix(target, ".png") {
+			w.Header().Set("Content-Type", "image/png")
 		}
 		w.WriteHeader(http.StatusOK)
 		if r.Method == http.MethodGet {

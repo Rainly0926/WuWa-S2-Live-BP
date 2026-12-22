@@ -154,16 +154,19 @@ body::before {
   padding: 10px 14px; display: flex; flex-direction: column; gap: 6px;
 }
 .roster-side-title { font-family: var(--font-esports); font-size: 11px; font-weight: 700; letter-spacing: 2px; }
-.roster-mini-row { display: flex; gap: 6px; flex-wrap: wrap; }
+.roster-mini-row { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+#rst-p1-bans, #rst-p2-bans { gap: 8px; }
 .roster-mini-avatar {
-  width: 32px; height: 32px; border-radius: 3px; overflow: hidden; position: relative;
-  background: rgba(4, 10, 24, 0.8); border: 1px solid rgba(56, 189, 248, 0.25);
+  width: 40px; height: 40px; border-radius: 4px; overflow: hidden; position: relative;
+  background: rgba(4, 10, 24, 0.8); border: 1px solid rgba(56, 189, 248, 0.32);
 }
-.roster-mini-avatar img { width: 100%; height: 100%; object-fit: cover; object-position: center 42%; }
-.roster-mini-avatar.ban-x::after {
-  content: '✕'; position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
-  background: rgba(200, 20, 20, 0.65); color: #fff; font-size: 14px; font-weight: 900;
+.roster-mini-avatar img { width: 100%; height: 100%; object-fit: cover; object-position: center 28%; }
+.roster-mini-avatar.ban-x {
+  width: 52px; height: 52px; border-radius: 5px;
+  border: 2px solid rgba(255, 77, 109, 0.88);
+  box-shadow: 0 0 8px rgba(255, 51, 102, 0.28);
 }
+.roster-mini-avatar.ban-x img { filter: grayscale(0.35) brightness(0.98) contrast(1.04); }
 
 /* 角色筛选与网格 */
 #char-select-section {
@@ -186,7 +189,7 @@ body::before {
 
 .cs-cards-grid {
   display: grid; grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); gap: 8px;
-  max-height: 460px; overflow-y: auto; padding-right: 4px;
+  max-height: clamp(220px, calc(100vh - 510px), 460px); overflow-y: auto; padding-right: 4px;
 }
 
 .cs-hero-card {
@@ -196,7 +199,8 @@ body::before {
 }
 .cs-hero-card:hover { border-color: var(--blue-team); transform: translateY(-2px); box-shadow: 0 4px 16px var(--blue-glow); }
 .cs-hero-card.selected { border: 2px solid var(--gold-hex); box-shadow: 0 0 20px var(--gold-glow); }
-.cs-hero-card.disabled { filter: grayscale(1); opacity: 0.22; cursor: not-allowed; pointer-events: none; }
+.cs-hero-card.disabled { filter: grayscale(0.65) brightness(0.9); opacity: 0.62; cursor: not-allowed; pointer-events: none; }
+.cs-hero-card.disabled.is-banned { filter: grayscale(0.42) brightness(0.96); opacity: 0.74; border: 1.5px solid rgba(255, 77, 109, 0.78); }
 
 .cs-hero-card img { width: 100%; height: 100%; object-fit: cover; object-position: center 42%; }
 .cs-hero-name {
@@ -213,6 +217,20 @@ body::before {
   opacity: 0; pointer-events: none; transition: opacity 0.3s; z-index: 9999;
 }
 #toast.show { opacity: 1; }
+.player-sponsor-foot {
+  display: flex; align-items: center; justify-content: center; gap: 18px; flex-wrap: wrap;
+  padding: 9px 16px; border-radius: 6px;
+  background: rgba(6, 14, 32, 0.88); border: 1px solid rgba(56, 189, 248, 0.16);
+  font-size: 13px; color: var(--text-muted);
+}
+.psf-item { display: inline-flex; align-items: center; gap: 8px; font-weight: 700; white-space: nowrap; }
+.psf-item img { width: 22px; height: 22px; border-radius: 5px; object-fit: contain; }
+.psf-item.is-crab {
+  padding: 3px 10px 3px 6px; border-radius: 6px;
+  background: rgba(255, 174, 66, 0.11); border: 1px solid rgba(255, 174, 66, 0.36); color: #ffae42;
+}
+.psf-item small { font-size: 11px; font-weight: 500; color: #9db4ce; }
+.psf-sep { width: 1px; height: 14px; background: rgba(255, 255, 255, 0.18); }
 </style>
 <script src="./characters-data.js"></script>
 <script src="bp-rules.js"></script>
@@ -229,6 +247,11 @@ body::before {
   <div class="ps-button-group">
     <button class="ps-choice-btn p1" onclick="choosePlayer(1)">◈ 选手一 · BLUE P1</button>
     <button class="ps-choice-btn p2" onclick="choosePlayer(2)">◈ 选手二 · RED P2</button>
+  </div>
+  <div class="player-sponsor-foot" style="margin-top:8px;" aria-label="赛事赞助方">
+    <span class="psf-item is-crab"><img src="./images/crab-icon.webp" alt="螃蟹账号" onerror="this.style.display='none'">螃蟹账号<small>官方赞助支持</small></span>
+    <span class="psf-sep" aria-hidden="true"></span>
+    <span class="psf-item"><img src="./guide.png" alt="蓝桉互娱" onerror="this.style.display='none'"><span style="color:#62c8ff;">蓝桉互娱</span><small>主办支持</small></span>
   </div>
 </div>
 
@@ -264,16 +287,16 @@ body::before {
   <div id="roster-overview">
     <div class="roster-side-card">
       <div class="roster-side-title" style="color:var(--blue-team);" id="rst-p1-name">蓝方 P1 阵容</div>
-      <div style="font-size:9px;color:var(--text-muted);margin-top:2px;">禁用:</div>
+      <div style="font-size:11px;font-weight:700;color:#ff8ea1;margin-top:2px;">禁用:</div>
       <div class="roster-mini-row" id="rst-p1-bans"></div>
-      <div style="font-size:9px;color:var(--text-muted);margin-top:2px;">选择:</div>
+      <div style="font-size:11px;color:var(--text-muted);margin-top:2px;">选择:</div>
       <div class="roster-mini-row" id="rst-p1-picks"></div>
     </div>
     <div class="roster-side-card">
       <div class="roster-side-title" style="color:var(--red-team);text-align:right;" id="rst-p2-name">红方 P2 阵容</div>
-      <div style="font-size:9px;color:var(--text-muted);text-align:right;margin-top:2px;">禁用:</div>
+      <div style="font-size:11px;font-weight:700;color:#ff8ea1;text-align:right;margin-top:2px;">禁用:</div>
       <div class="roster-mini-row" style="justify-content:flex-end;" id="rst-p2-bans"></div>
-      <div style="font-size:9px;color:var(--text-muted);text-align:right;margin-top:2px;">选择:</div>
+      <div style="font-size:11px;color:var(--text-muted);text-align:right;margin-top:2px;">选择:</div>
       <div class="roster-mini-row" style="justify-content:flex-end;" id="rst-p2-picks"></div>
     </div>
   </div>
@@ -297,6 +320,14 @@ body::before {
     </div>
     <div class="cs-cards-grid" id="char-grid"></div>
   </div>
+
+  <footer class="player-sponsor-foot" aria-label="赛事赞助方">
+    <span class="psf-item is-crab"><img src="./images/crab-icon.webp" alt="螃蟹账号" onerror="this.style.display='none'">螃蟹账号<small>官方赞助支持</small></span>
+    <span class="psf-sep" aria-hidden="true"></span>
+    <span class="psf-item"><img src="./guide.png" alt="蓝桉互娱" onerror="this.style.display='none'"><span style="color:#62c8ff;">蓝桉互娱</span><small>主办支持</small></span>
+    <span class="psf-sep" aria-hidden="true"></span>
+    <span class="psf-item"><span style="color:#f3cf7a;">旧雨杯 S2</span><small>鸣潮竞速赛</small></span>
+  </footer>
 
 </div>
 
@@ -738,11 +769,14 @@ function renderGrid(){
     return true;
   });
 
+  const VS = effectiveViewState();
+  const bannedSet = new Set([...(VS.p1bans || []), ...(VS.p2bans || [])].map(x => typeof x === 'string' ? x : (x?.name || '')).filter(Boolean));
   let h = '';
   list.forEach(c => {
     const disabled = isCharUsed(c.name);
+    const banned = bannedSet.has(c.name);
     const selected = selectedHero && selectedHero.name === c.name;
-    h += `<div class="cs-hero-card ${disabled ? 'disabled' : ''} ${selected ? 'selected' : ''}" onclick="selectHero('${c.name}')">
+    h += `<div class="cs-hero-card ${disabled ? 'disabled' : ''} ${banned ? 'is-banned' : ''} ${selected ? 'selected' : ''}" onclick="selectHero('${c.name}')">
       <img src="${window.getBPPortrait(c)}" alt="${c.name}">
       <div class="cs-hero-name">${c.name}</div>
     </div>`;

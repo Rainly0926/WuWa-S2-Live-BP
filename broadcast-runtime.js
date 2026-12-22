@@ -731,11 +731,9 @@
       try{
         let successMessage=kind==='webrtc'?'已切回选手投屏，等待信号。':'地址已应用，请查看画面接入状态。';
         if(config.kind==='douyin'){
-          successMessage=isNativeDesktop
-            ?'已保存并接入原生直播间：切到「比赛实况 / 双画面热身」即可直接在舞台内看原画。'
-            :'已保存直播间链接（未自动弹窗）；点「① 打开直播间 → ② 采集上台」即可上台。';
-          quickSteps(p,true,isNativeDesktop?'桌面原画版已自动就绪。':'已识别直播间：点击【① 打开直播间】播放，再用【② 采集上台】或 OBS 窗口采集即可。');
-          quickState(p,isNativeDesktop?'原生原画已就绪':'已保存 · 待采集','ok');
+          successMessage='已保存并直连直播流：切到「双画面热身 / 比赛实况」即可直接播放（无需采集弹窗）。';
+          quickSteps(p,false,'');
+          quickState(p,'已保存 · 直连直播流中','ok');
         }else if(kind==='room'){
           if(isNativeDesktop){
             successMessage='已保存 B 站原生直播间：切到「比赛实况 / 双画面热身」即可直出原画。';
@@ -1262,15 +1260,15 @@
     const inputEl=document.getElementById('plat-url-'+p+'-'+plat);if(inputEl)inputEl.value=val;
     const cur=window.BroadcastSession.get();
     const srcKind=cls==='bilibili'?'room':(cls==='media'?'media':'douyin');
-    const patch={['platformUrls'+p]:{...(cur['platformUrls'+p]||{}),[plat]:val},['roomUrl'+p]:val};
-    if(isNativeDesktop||cur.activePlatform===key||cur['source'+p]?.kind!=='webrtc'){
-      patch['source'+p]=window.BroadcastModel.sourceConfig({kind:srcKind,url:val,revision:Date.now()});
-    }
+    // 无论当前处于哪一侧或何种模式，点「保存」都立刻把直播源写入 source1/source2，保证双画面热身与比赛实况立即直连出画
+    const patch={
+      ['platformUrls'+p]:{...(cur['platformUrls'+p]||{}),[plat]:val},
+      ['roomUrl'+p]:val,
+      ['source'+p]:window.BroadcastModel.sourceConfig({kind:srcKind,url:val,revision:Date.now()})
+    };
     quickUrl[p]=val;
     window.BroadcastSession.set(patch);
-    msg(isNativeDesktop
-      ?('已保存 '+(p===1?'A':'B')+'方 '+(platLabels[plat]||plat)+' 直播地址（原生原画已就绪，切到实况/热身即出画）')
-      :('已保存 '+(p===1?'A':'B')+'方 '+(platLabels[plat]||plat)+' 直播地址（未自动弹窗；点 ↗ 打开或点下方 ② 采集上台）'));
+    msg('已保存 '+(p===1?'A':'B')+'方 '+(platLabels[plat]||plat)+' 直播地址（已自动直连原画直播流，无需再弹窗采集）');
   });
   (host.querySelectorAll?.('[data-plat-open]')||[]).forEach(b=>b.onclick=()=>{
     const [pStr,plat]=String(b.dataset.platOpen||'').split(':'),p=Number(pStr);
@@ -1881,8 +1879,8 @@
         const stEl=document.getElementById('quick-state-'+p),cur=stEl?stEl.textContent:'';
         const isStatic=cur==='未接入'||/^已预填/.test(cur);   // 只改静态提示，不冲掉“窗口已打开/错误”等动态提示
         if(saved&&classify(saved)==='douyin'){
-          quickSteps(p,!isNativeDesktop,isNativeDesktop?'桌面原画版已直接加载。':'已保存直播间链接：点【① 打开直播间】播放，再点【② 采集上台】即可高清上台。');
-          if(isStatic)quickState(p,isNativeDesktop?'原生原画已就绪':(config.kind==='webrtc'?'已预填 · 可点采集':'已保存 · 待采集'),'ok');
+          quickSteps(p,false,'');
+          if(isStatic)quickState(p,config.kind==='webrtc'?'已预填 · 投屏中':'已直连抖音直播流','ok');
         }else if(saved&&isStatic){quickState(p,'已预填','ok');}
         else if(!saved){quickSteps(p,false,'');if(isStatic)quickState(p,'未接入','');}
       }
@@ -1890,12 +1888,14 @@
       if(capPill){
         const hasDy=Boolean((s['platformUrls'+p]?.douyin)||(s['platformUrls'+p]?.kuaishou)||(s['roomUrl'+p]&&classify(s['roomUrl'+p])==='douyin'));
         const hasBili=Boolean(config.kind==='room'||(s['roomUrl'+p]&&classify(s['roomUrl'+p])==='bilibili'));
-        if(isNativeDesktop&&(hasDy||hasBili)){
+        if(hasDy&&config.kind==='douyin'){
+          capPill.textContent='抖音直连';capPill.className='stu-cap-pill live';
+        }else if(isNativeDesktop&&(hasDy||hasBili)){
           capPill.textContent='原生原画';capPill.className='stu-cap-pill live';
         }else if(hasDy&&config.kind==='webrtc'&&s['roomUrl'+p]&&document.getElementById('quick-state-'+p)?.textContent?.includes('采集页')){
           capPill.textContent='采集中';capPill.className='stu-cap-pill live';
         }else if(hasDy){
-          capPill.textContent='待采集';capPill.className='stu-cap-pill wait';
+          capPill.textContent='待连接';capPill.className='stu-cap-pill wait';
         }else if(hasBili){
           capPill.textContent='B站直连';capPill.className='stu-cap-pill bili';
         }else{
@@ -2961,39 +2961,50 @@
       status(p,'等待选手投屏');return;
     }
     {const iframe=document.getElementById('feed-iframe-'+p);if(iframe){iframe.style.display='none';iframe.src='about:blank';}}
-    if(nativeLive&&(config.kind==='douyin'||config.kind==='room')&&config.url){
-      nativeSlotUrls[p]=config.url;
-      placeholder(p,true);
-      status(p,'原生原画已接入（窗内可调原画/全屏）');
-      scheduleNativeSync(true);
-      return;
-    }
     nativeSlotUrls[p]='';scheduleNativeSync(true);
-    if(config.kind==='douyin'){
-      // 浏览器模式：抖音等平台禁止 iframe，由导播点“② 采集画面上台”或使用桌面原画客户端直出。
-      status(p,'已预填直播间 · 桌面客户端直出原画 / 网页版点“② 采集上台”');
-      return;
-    }
-    const signal=controllers[p].signal;status(p,config.kind==='room'?'正在解析直播间':'正在连接视频来源');
+    const signal=controllers[p].signal;
+    const isLiveRoom=(config.kind==='room'||config.kind==='douyin');
+    status(p,isLiveRoom?'正在直连直播流…':'正在连接视频来源');
     async function play(){
       try{await video.play();}
       catch(error){
         if(version!==versions[p]||error.name==='AbortError')return;
-        if(error.name==='NotAllowedError'){if(!video.muted&&window.JiuyuSoundLock){window.JiuyuSoundLock.blocked(video);status(p,'画面已接入 · 点一下页面开启声音');}else status(p,'点击页面启用视频播放');}
+        if(error.name==='NotAllowedError'){
+          if(!video.muted&&window.JiuyuSoundLock){
+            video.muted=true;
+            window.JiuyuSoundLock.blocked(video);
+            status(p,'画面已接入（静音）· 点一下页面开启声音');
+            try{await video.play();}catch(_){}
+          }else status(p,'点击页面启用视频播放');
+        }
         else{placeholder(p,false);status(p,'视频播放失败，请检查来源后重新应用',true);}
       }
     }
     try{
       let url=config.url;
       const absolute=new URL(url,location.href),isLocal=absolute.origin===location.origin||['localhost','127.0.0.1','[::1]'].includes(absolute.hostname);
-      if(config.kind==='room'||!isLocal){
-        const response=await fetch(config.kind==='room'?'/api/resolve':'/api/media',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({url}),signal});
-        if([404,501].includes(response.status))throw Error('链接播放需要先双击运行角色文件夹中的“启动-Mac.command”或“启动-Windows.bat”');
-        const data=await response.json();if(!response.ok)throw Error(data.error||'直播解析失败');url=data.playback;
+      if(isLiveRoom||!isLocal){
+        const response=await fetch(isLiveRoom?'/api/resolve':'/api/media',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({url}),signal});
+        if([404,501].includes(response.status)){
+          if(nativeLive&&isLiveRoom&&config.url){
+            nativeSlotUrls[p]=config.url;placeholder(p,true);status(p,'原生原画已接入（窗内可调原画/全屏）');scheduleNativeSync(true);return;
+          }
+          throw Error('链接播放需要先启动本机赛事服务（旧雨杯S2.exe 或四端启动器）');
+        }
+        const data=await response.json();
+        if(!response.ok){
+          const errMsg=data.error||'直播解析失败';
+          // 桌面客户端遇到快手/虎牙/需登录抖音房等无法直连 HLS 的情况，自动无感切到原生内嵌窗口直出
+          if(nativeLive&&isLiveRoom&&config.url&&!/未开播|不存在/.test(errMsg)){
+            nativeSlotUrls[p]=config.url;placeholder(p,true);status(p,'原生原画已接入（窗内可调原画/全屏）');scheduleNativeSync(true);return;
+          }
+          throw Error(errMsg);
+        }
+        url=data.playback;
       }
       if(version!==versions[p])return;
-      const isHLS=config.kind==='room'||/\.m3u8(?:\?|$)/i.test(config.url);
-      video.onplaying=()=>{if(version!==versions[p])return;video.style.display='block';placeholder(p,true);status(p,'画面已接入');clearTimeout(stableTimers[p]);stableTimers[p]=setTimeout(()=>{if(version===versions[p])budget.retryCount=0;},30000);};
+      const isHLS=isLiveRoom||/\.m3u8(?:\?|$)/i.test(url)||/\.m3u8(?:\?|$)/i.test(config.url);
+      video.onplaying=()=>{if(version!==versions[p])return;video.style.display='block';placeholder(p,true);status(p,config.kind==='douyin'?'抖音直播流已直连（原画/高清）':'画面已接入');clearTimeout(stableTimers[p]);stableTimers[p]=setTimeout(()=>{if(version===versions[p])budget.retryCount=0;},30000);};
       video.onwaiting=()=>{if(version===versions[p]){clearTimeout(stableTimers[p]);status(p,'视频缓冲中');}};
       video.onended=()=>{if(version===versions[p])status(p,'视频已结束');};
       function renewSource(){
@@ -3007,7 +3018,10 @@
         clearTimeout(stableTimers[p]);
         // Native HLS does not expose HTTP status; retry source resolution with
         // the same bounded budget when its proxied playlist becomes unusable.
-        if(isHLS&&(config.kind==='room'||!isLocal)&&renewSource())return;
+        if(isHLS&&(isLiveRoom||!isLocal)&&renewSource())return;
+        if(nativeLive&&isLiveRoom&&config.url){
+          nativeSlotUrls[p]=config.url;placeholder(p,true);status(p,'原生原画已接入（窗内可调原画/全屏）');scheduleNativeSync(true);return;
+        }
         video.style.display='none';placeholder(p,false);status(p,'视频播放失败，请检查来源后重新应用',true);
       };
       if(isHLS&&window.Hls?.isSupported()){
@@ -3035,13 +3049,24 @@
                 return;
               }
             }
+            if(nativeLive&&isLiveRoom&&config.url){
+              hls.destroy();delete players[p];
+              nativeSlotUrls[p]=config.url;placeholder(p,true);status(p,'原生原画已接入（窗内可调原画/全屏）');scheduleNativeSync(true);return;
+            }
             video.style.display='none';status(p,'直播流已断开，请重新应用来源',true);placeholder(p,false);hls.destroy();delete players[p];
           }
         });
         hls.loadSource(url);hls.attachMedia(video);hls.on(Hls.Events.MANIFEST_PARSED,()=>{if(version===versions[p])play();});
       }else if(isHLS&&!video.canPlayType('application/vnd.apple.mpegurl'))throw Error('此浏览器不支持当前 HLS 视频，请使用新版浏览器');
       else{video.src=url;await play();}
-    }catch(error){if(error.name!=='AbortError'&&version===versions[p])status(p,error.message,true);}
+    }catch(error){
+      if(error.name!=='AbortError'&&version===versions[p]){
+        if(nativeLive&&isLiveRoom&&config.url&&!/未开播|不存在/.test(error.message||'')){
+          nativeSlotUrls[p]=config.url;placeholder(p,true);status(p,'原生原画已接入（窗内可调原画/全屏）');scheduleNativeSync(true);return;
+        }
+        status(p,error.message,true);
+      }
+    }
   }
   window.BroadcastSession.subscribe(s=>{for(const p of [1,2]){const config=s['source'+p],serialized=JSON.stringify(config);if(configs[p]!==serialized){configs[p]=serialized;start(p,config);}}scheduleNativeSync();});
   addEventListener('click',()=>{for(const p of [1,2]){const v=document.getElementById('feed-video-'+p);if(v.src||v.srcObject)v.play().catch(()=>{});}});

@@ -181,4 +181,34 @@ test('Electron live-view-manager: allowlist, UA sanitization, zero-reload sync, 
   for (const rel of files) {
     assert.ok(fs.existsSync(path.join(REPO, rel)), `WEB_FILES entry missing on disk: ${rel}`);
   }
+  assert.match(buildPy, /'live-resolver\.js'/, 'ELECTRON_APP_FILES must include live-resolver.js');
+});
+
+test('Electron live-resolver: validates Douyin & Bilibili URLs, skips HEVC, blocks private IPs', () => {
+  const { validateRoomUrl, pickDouyinHls, rewriteManifest, isPrivateIp } = require(path.join(REPO, 'packaging', 'electron', 'live-resolver.js'));
+  assert.equal(validateRoomUrl('https://live.douyin.com/694562812381?x=1').url, 'https://live.douyin.com/694562812381');
+  assert.equal(validateRoomUrl('https://www.douyin.com/jingxuan/search/abc?live_web_rid=615189692639').roomId, '615189692639');
+  assert.equal(validateRoomUrl('https://live.bilibili.com/12345').platform, 'bilibili');
+  assert.throws(() => validateRoomUrl('https://evil.com/123'));
+  assert.throws(() => validateRoomUrl('http://127.0.0.1/123'));
+  assert.equal(isPrivateIp('127.0.0.1'), true);
+  assert.equal(isPrivateIp('192.168.1.1'), true);
+  assert.equal(isPrivateIp('110.242.68.66'), false);
+
+  const hls = pickDouyinHls({
+    live_core_sdk_data: {
+      pull_data: {
+        stream_data: JSON.stringify({
+          data: {
+            origin: { main: { hls: 'http://pull-q5.douyincdn.com/or.m3u8', sdk_params: '{"VCodec":"hevc"}' } },
+            uhd: { main: { hls: 'http://pull-q5.douyincdn.com/uhd.m3u8', sdk_params: '{"VCodec":"h264"}' } },
+          },
+        }),
+      },
+    },
+  });
+  assert.equal(hls, 'http://pull-q5.douyincdn.com/uhd.m3u8');
+
+  const out = rewriteManifest('#EXTM3U\nseg1.ts\n', 'http://pull-q5.douyincdn.com/live/index.m3u8', u => '/proxy?u=' + encodeURIComponent(u));
+  assert.match(out, /\/proxy\?u=http%3A%2F%2Fpull-q5\.douyincdn\.com%2Flive%2Fseg1\.ts/);
 });

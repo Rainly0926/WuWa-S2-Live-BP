@@ -13,8 +13,23 @@ class LiveServerTests(unittest.TestCase):
 
     def test_room_input_is_exact_bilibili_live_url(self):
         self.assertEqual(self.server.validate_room('https://live.bilibili.com/123?x=1'),'https://live.bilibili.com/123')
-        for value in ['file:///etc/passwd','https://evil.com/room','https://live.bilibili.com.evil.com/123','http://127.0.0.1/123']:
+        self.assertEqual(self.server.validate_room('https://live.douyin.com/694562812381?enter_from=web'),'https://live.douyin.com/694562812381')
+        self.assertEqual(self.server.validate_room('https://www.douyin.com/jingxuan/search/abc?live_web_rid=615189692639'),'https://live.douyin.com/615189692639')
+        for value in ['file:///etc/passwd','https://evil.com/room','https://live.bilibili.com.evil.com/123','https://live.douyin.com.evil.com/123','http://127.0.0.1/123']:
             with self.assertRaises(ValueError):self.server.validate_room(value)
+
+    def test_pick_douyin_hls_prefers_h264_origin_and_skips_hevc(self):
+        sdk = {
+            'data': {
+                'origin': {'main': {'hls': 'http://pull-q5.douyincdn.com/a_or4/index.m3u8', 'sdk_params': '{"VCodec":"h265"}'}},
+                'uhd': {'main': {'hls': 'http://pull-q5.douyincdn.com/a_uhd/index.m3u8', 'sdk_params': '{"VCodec":"h264"}'}},
+            }
+        }
+        stream_url = {
+            'live_core_sdk_data': {'pull_data': {'stream_data': __import__('json').dumps(sdk)}},
+            'hls_pull_url_map': {'FULL_HD1': 'http://pull-q5.douyincdn.com/fallback.m3u8'},
+        }
+        self.assertEqual(self.server._pick_douyin_hls(stream_url), 'http://pull-q5.douyincdn.com/a_uhd/index.m3u8')
 
     def test_select_browser_h264_hls_not_flv_or_hevc(self):
         formats=[{'url':'https://cdn.example/x.flv','protocol':'http','vcodec':'h264','height':1080}, {'url':'https://cdn.example/hevc.m3u8','protocol':'m3u8_native','vcodec':'hevc','height':2160}, {'url':'https://cdn.example/avc.m3u8','protocol':'m3u8_native','vcodec':'avc1','height':720}]

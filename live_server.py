@@ -99,13 +99,55 @@ def media_record(token):
 
 
 
+DOUYIN_UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36'
+DOUYIN_TTWID_CACHE = {'value': '', 'expires': 0.0}
+DOUYIN_LIVE_HOSTS = ('live.douyin.com', 'www.douyin.com', 'douyin.com', 'v.douyin.com', 'webcast.amemv.com', 'm.douyin.com')
+DOUYIN_TRUSTED_CDNS = (
+    '.bilivideo.com', '.bilivideo.cn',
+    '.douyincdn.com', '.douyinliving.com', '.bytecdn.cn', '.bytedance.com',
+    '.bytefcdn.com', '.bytefcdnrd.com', '.bytetos.com', '.volcvideo.com', '.volccdn.com',
+    '.zjcdn.com', '.snssdk.com',
+    '.livehwc1.com', '.livehwc2.com', '.livehwc3.com', '.livehwc4.com',
+    '.cdnhwc1.com', '.cdnhwc2.com', '.cdnhwc3.com', '.cdnhwc4.com',
+    '.alicdn.com', '.alikunlun.com', '.myqcloud.com', '.tlivecdn.com', '.wscdns.com', '.wswebpic.com',
+    '.kwimgs.com', '.yximgs.com',
+)
+
+
+def _extract_douyin_rid_from_url(url):
+    u = urlsplit(url)
+    host = (u.hostname or '').lower()
+    if host == 'live.douyin.com':
+        m = re.match(r'^/(\d{4,18})(?:/|$)', u.path or '')
+        if m:
+            return m.group(1)
+    if host in ('www.douyin.com', 'douyin.com', 'm.douyin.com', 'webcast.amemv.com', 'live.douyin.com'):
+        for key in ('live_web_rid', 'web_rid', 'room_id'):
+            qm = re.search(r'(?:^|&)' + key + r'=(\d{4,18})(?:&|$)', u.query or '')
+            if qm:
+                return qm.group(1)
+        pm = re.search(r'/(?:live|reflow)/(\d{4,18})(?:/|$)', u.path or '')
+        if pm:
+            return pm.group(1)
+    return ''
+
+
 def validate_room(url):
     if not isinstance(url, str) or len(url)>4000:
         raise ValueError('直播间链接无效')
-    u=urlsplit(url)
-    if u.scheme.lower() not in ('http','https') or u.netloc.lower()!='live.bilibili.com' or not re.fullmatch(r'/(?:blanc/|h5/)?\d+/?',u.path,re.I):
-        raise ValueError('目前支持 https://live.bilibili.com/房间号；其他平台请使用视频直链或投屏')
-    return 'https://live.bilibili.com/'+u.path.rstrip('/').split('/')[-1]
+    u=urlsplit(url.strip())
+    host=(u.hostname or '').lower()
+    if u.scheme.lower() not in ('http','https') or u.username or u.password:
+        raise ValueError('目前支持 B 站与抖音直播间链接；其他平台请使用桌面客户端或投屏')
+    if host=='live.bilibili.com' and re.fullmatch(r'/(?:blanc/|h5/)?\d+/?',u.path,re.I):
+        return 'https://live.bilibili.com/'+u.path.rstrip('/').split('/')[-1]
+    if host in DOUYIN_LIVE_HOSTS:
+        rid = _extract_douyin_rid_from_url(url.strip())
+        if rid:
+            return 'https://live.douyin.com/' + rid
+        if host == 'v.douyin.com' and re.fullmatch(r'/[A-Za-z0-9_-]{4,32}/?', u.path or ''):
+            return 'https://v.douyin.com/' + u.path.strip('/') + '/'
+    raise ValueError('目前支持 B 站（live.bilibili.com）与抖音（live.douyin.com）直播间链接；其他平台请使用桌面客户端或投屏')
 
 
 def public_url(url):
@@ -116,7 +158,7 @@ def public_url(url):
         addresses=socket.getaddrinfo(u.hostname,u.port or (443 if u.scheme=='https' else 80),type=socket.SOCK_STREAM)
     except OSError as exc:
         raise ValueError('无法解析视频来源域名') from exc
-    trusted = u.hostname in ('interactive-examples.mdn.mozilla.net','test-streams.mux.dev') or u.hostname.endswith(('.bilivideo.com','.bilivideo.cn'))
+    trusted = u.hostname in ('interactive-examples.mdn.mozilla.net','test-streams.mux.dev','live.douyin.com','v.douyin.com','api.live.bilibili.com') or u.hostname.endswith(DOUYIN_TRUSTED_CDNS)
     def allowed(address):
         ip=ipaddress.ip_address(address)
         if ip.version==6 and ip in ipaddress.ip_network('::ffff:0:0:0/96'):
@@ -307,16 +349,178 @@ def register_media(url,headers=None):
     return '/api/video/'+token+ext
 
 
+def _get_douyin_ttwid(opener):
+    now = time.monotonic()
+    with LOCK:
+        if DOUYIN_TTWID_CACHE['value'] and DOUYIN_TTWID_CACHE['expires'] > now:
+            return DOUYIN_TTWID_CACHE['value']
+    req = Request('https://live.douyin.com/', headers={'User-Agent': DOUYIN_UA, 'Accept-Language': 'zh-CN,zh;q=0.9'})
+    with opener.open(req, timeout=10) as resp:
+        ttwid = ''
+        for cookie in resp.headers.get_all('Set-Cookie') or []:
+            m = re.search(r'(?:^|;\s*)ttwid=([^;]+)', cookie)
+            if m:
+                ttwid = m.group(1)
+                break
+        resp.read(1024)
+    if ttwid:
+        with LOCK:
+            DOUYIN_TTWID_CACHE['value'] = ttwid
+            DOUYIN_TTWID_CACHE['expires'] = time.monotonic() + 1800
+    return ttwid
+
+
+def _pick_douyin_hls(stream_url):
+    if not isinstance(stream_url, dict):
+        return ''
+    sd_raw = ((stream_url.get('live_core_sdk_data') or {}).get('pull_data') or {}).get('stream_data') or ''
+    if isinstance(sd_raw, str) and sd_raw.strip():
+        try:
+            sd = (json.loads(sd_raw) or {}).get('data') or {}
+            for key in ('origin', 'uhd', 'hd', 'sd', 'ld'):
+                main = (sd.get(key) or {}).get('main') or {}
+                hls = str(main.get('hls') or '').strip()
+                if not hls:
+                    continue
+                vcodec = ''
+                try:
+                    vcodec = str((json.loads(main.get('sdk_params') or '{}') or {}).get('VCodec') or '').lower()
+                except Exception:
+                    vcodec = ''
+                if any(bad in vcodec for bad in ('hevc', 'h265', 'hvc', 'av01', 'av1')):
+                    continue
+                return hls
+        except Exception:
+            pass
+    hls_map = stream_url.get('hls_pull_url_map') or {}
+    if isinstance(hls_map, dict):
+        for key in ('ORIGIN', 'FULL_HD1', 'HD1', 'SD1', 'SD2'):
+            u = str(hls_map.get(key) or '').strip()
+            if u:
+                return u
+    return str(stream_url.get('hls_pull_url') or '').strip()
+
+
+def _api_opener():
+    return build_opener(PublicRedirect())
+
+
+def _extract_douyin_room(url):
+    opener = _api_opener()
+    rid = _extract_douyin_rid_from_url(url)
+    if not rid and urlsplit(url).hostname == 'v.douyin.com':
+        req = Request(url, headers={'User-Agent': DOUYIN_UA, 'Accept-Language': 'zh-CN,zh;q=0.9'})
+        with opener.open(req, timeout=10) as resp:
+            final_url = resp.geturl()
+            rid = _extract_douyin_rid_from_url(final_url)
+            if not rid:
+                snippet = resp.read(200000).decode('utf-8', errors='replace')
+                m = re.search(r'"web_rid\\?":\\?"(\d{4,18})\\?"', snippet)
+                if m:
+                    rid = m.group(1)
+    if not rid:
+        raise ValueError('未能从该抖音链接提取直播间号，请复制 https://live.douyin.com/房间号 格式链接')
+    ttwid = _get_douyin_ttwid(opener)
+    cookie_parts = ['__ac_nonce=067000000000000000000']
+    if ttwid:
+        cookie_parts.append('ttwid=' + ttwid)
+    api_url = (
+        'https://live.douyin.com/webcast/room/web/enter/?aid=6383&app_name=douyin_web&live_id=1'
+        '&device_platform=web&language=zh-CN&enter_from=web_live&cookie_enabled=true'
+        '&screen_width=1920&screen_height=1080&browser_language=zh-CN&browser_platform=Win32'
+        '&browser_name=Chrome&browser_version=131.0.0.0&web_rid=' + rid
+    )
+    req = Request(api_url, headers={
+        'User-Agent': DOUYIN_UA,
+        'Referer': 'https://live.douyin.com/',
+        'Accept-Language': 'zh-CN,zh;q=0.9',
+        'Cookie': '; '.join(cookie_parts),
+    })
+    with opener.open(req, timeout=12) as resp:
+        raw = resp.read(4 * 1024 * 1024).decode('utf-8', errors='replace')
+    if not raw.strip():
+        raise ValueError('抖音直播间接口返回空数据，请使用桌面原画客户端或点②采集上台')
+    payload = json.loads(raw)
+    rooms = ((payload.get('data') or {}).get('data')) or []
+    if not rooms or not isinstance(rooms[0], dict):
+        raise ValueError('未找到该抖音直播间，请核对链接或房间号是否正确')
+    room = rooms[0]
+    if room.get('status') != 2:
+        raise ValueError('该抖音直播间当前未开播，开播后点「保存」即可自动接入')
+    hls_url = _pick_douyin_hls(room.get('stream_url'))
+    if not hls_url:
+        raise ValueError('该抖音直播间暂未返回可供浏览器直播的 H.264 HLS 流，请使用桌面客户端或点②采集上台')
+    public_url(hls_url)
+    title = str(room.get('title') or (room.get('owner') or {}).get('nickname') or ('抖音直播间 ' + rid))
+    return {
+        'title': title,
+        'playback': register_media(hls_url, {'User-Agent': DOUYIN_UA, 'Referer': 'https://live.douyin.com/'}),
+        'source': 'douyin',
+    }
+
+
+def _extract_bilibili_api(url):
+    rid = urlsplit(url).path.rstrip('/').split('/')[-1]
+    opener = _api_opener()
+    api_url = (
+        'https://api.live.bilibili.com/xlive/web-room/v2/index/getRoomPlayInfo'
+        f'?room_id={rid}&no_playurl=0&mask=1&qn=10000&platform=web&protocol=0,1&format=0,1,2&codec=0,1'
+    )
+    req = Request(api_url, headers={'User-Agent': DOUYIN_UA, 'Referer': 'https://live.bilibili.com/'})
+    with opener.open(req, timeout=10) as resp:
+        data = (json.loads(resp.read(2 * 1024 * 1024).decode('utf-8', errors='replace')) or {}).get('data') or {}
+    if data.get('live_status') != 1:
+        raise ValueError('该B站直播间尚未开播（未检测到视频流），请开播后重新应用来源')
+    streams = ((data.get('playurl_info') or {}).get('playurl') or {}).get('stream') or []
+    hls_url = ''
+    for st in streams:
+        if st.get('protocol_name') != 'http_hls':
+            continue
+        for fmt in st.get('format') or []:
+            for cod in fmt.get('codec') or []:
+                if cod.get('codec_name') == 'avc':
+                    base = cod.get('base_url') or ''
+                    for ui in cod.get('url_info') or []:
+                        cand = str(ui.get('host') or '') + base + str(ui.get('extra') or '')
+                        if cand.startswith(('http://', 'https://')):
+                            hls_url = cand
+                            break
+                if hls_url:
+                    break
+            if hls_url:
+                break
+        if hls_url:
+            break
+    if not hls_url:
+        raise ValueError('此B站直播间未提供可供浏览器播放的 H.264 HLS 视频')
+    public_url(hls_url)
+    return {
+        'title': 'B站直播间 ' + rid,
+        'playback': register_media(hls_url, {'User-Agent': DOUYIN_UA, 'Referer': 'https://live.bilibili.com/'}),
+        'source': 'bilibili',
+    }
+
+
 def _extract_room(url):
+    host = (urlsplit(url).hostname or '').lower()
+    if host in DOUYIN_LIVE_HOSTS:
+        return _extract_douyin_room(url)
     try:
         run_kwargs = {'capture_output': True, 'text': True, 'encoding': 'utf-8', 'errors': 'replace', 'timeout': 55}
         if os.name == 'nt' and hasattr(subprocess, 'CREATE_NO_WINDOW'):
             run_kwargs['creationflags'] = subprocess.CREATE_NO_WINDOW
         process=subprocess.run([sys.executable,'-m','yt_dlp','--dump-single-json','--skip-download','--no-playlist','--no-warnings','--socket-timeout','8','--retries','0',url],**run_kwargs)
     except subprocess.TimeoutExpired as exc:
-        raise ValueError('直播间解析超时，请稍后重试或切换到选手投屏') from exc
+        try:
+            return _extract_bilibili_api(url)
+        except Exception:
+            raise ValueError('直播间解析超时，请稍后重试或切换到选手投屏') from exc
     if process.returncode:
         error=process.stderr
+        try:
+            return _extract_bilibili_api(url)
+        except Exception:
+            pass
         if 'No module named yt_dlp' in error:raise ValueError('缺少直播解析组件，请关闭服务并双击本角色文件夹中的启动-Mac.command或启动-Windows.bat')
         lowered=error.lower()
         if 'not live' in lowered or 'no video formats' in lowered or 'offline' in lowered:raise ValueError('该直播间尚未开播（未检测到视频流），请开播后重新应用来源')

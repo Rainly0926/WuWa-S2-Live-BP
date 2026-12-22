@@ -291,11 +291,9 @@
       try{
         let successMessage=kind==='webrtc'?'已切回选手投屏，等待信号。':'地址已应用，请查看画面接入状态。';
         if(config.kind==='douyin'){
-          successMessage=isNativeDesktop
-            ?'已保存并接入原生直播间：切到「比赛实况 / 双画面热身」即可直接在舞台内看原画。'
-            :'已保存直播间链接（未自动弹窗）；点「① 打开直播间 → ② 采集上台」即可上台。';
-          quickSteps(p,true,isNativeDesktop?'桌面原画版已自动就绪。':'已识别直播间：点击【① 打开直播间】播放，再用【② 采集上台】或 OBS 窗口采集即可。');
-          quickState(p,isNativeDesktop?'原生原画已就绪':'已保存 · 待采集','ok');
+          successMessage='已保存并直连直播流：切到「双画面热身 / 比赛实况」即可直接播放（无需采集弹窗）。';
+          quickSteps(p,false,'');
+          quickState(p,'已保存 · 直连直播流中','ok');
         }else if(kind==='room'){
           if(isNativeDesktop){
             successMessage='已保存 B 站原生直播间：切到「比赛实况 / 双画面热身」即可直出原画。';
@@ -822,15 +820,15 @@
     const inputEl=document.getElementById('plat-url-'+p+'-'+plat);if(inputEl)inputEl.value=val;
     const cur=window.BroadcastSession.get();
     const srcKind=cls==='bilibili'?'room':(cls==='media'?'media':'douyin');
-    const patch={['platformUrls'+p]:{...(cur['platformUrls'+p]||{}),[plat]:val},['roomUrl'+p]:val};
-    if(isNativeDesktop||cur.activePlatform===key||cur['source'+p]?.kind!=='webrtc'){
-      patch['source'+p]=window.BroadcastModel.sourceConfig({kind:srcKind,url:val,revision:Date.now()});
-    }
+    // 无论当前处于哪一侧或何种模式，点「保存」都立刻把直播源写入 source1/source2，保证双画面热身与比赛实况立即直连出画
+    const patch={
+      ['platformUrls'+p]:{...(cur['platformUrls'+p]||{}),[plat]:val},
+      ['roomUrl'+p]:val,
+      ['source'+p]:window.BroadcastModel.sourceConfig({kind:srcKind,url:val,revision:Date.now()})
+    };
     quickUrl[p]=val;
     window.BroadcastSession.set(patch);
-    msg(isNativeDesktop
-      ?('已保存 '+(p===1?'A':'B')+'方 '+(platLabels[plat]||plat)+' 直播地址（原生原画已就绪，切到实况/热身即出画）')
-      :('已保存 '+(p===1?'A':'B')+'方 '+(platLabels[plat]||plat)+' 直播地址（未自动弹窗；点 ↗ 打开或点下方 ② 采集上台）'));
+    msg('已保存 '+(p===1?'A':'B')+'方 '+(platLabels[plat]||plat)+' 直播地址（已自动直连原画直播流，无需再弹窗采集）');
   });
   (host.querySelectorAll?.('[data-plat-open]')||[]).forEach(b=>b.onclick=()=>{
     const [pStr,plat]=String(b.dataset.platOpen||'').split(':'),p=Number(pStr);
@@ -1441,8 +1439,8 @@
         const stEl=document.getElementById('quick-state-'+p),cur=stEl?stEl.textContent:'';
         const isStatic=cur==='未接入'||/^已预填/.test(cur);   // 只改静态提示，不冲掉“窗口已打开/错误”等动态提示
         if(saved&&classify(saved)==='douyin'){
-          quickSteps(p,!isNativeDesktop,isNativeDesktop?'桌面原画版已直接加载。':'已保存直播间链接：点【① 打开直播间】播放，再点【② 采集上台】即可高清上台。');
-          if(isStatic)quickState(p,isNativeDesktop?'原生原画已就绪':(config.kind==='webrtc'?'已预填 · 可点采集':'已保存 · 待采集'),'ok');
+          quickSteps(p,false,'');
+          if(isStatic)quickState(p,config.kind==='webrtc'?'已预填 · 投屏中':'已直连抖音直播流','ok');
         }else if(saved&&isStatic){quickState(p,'已预填','ok');}
         else if(!saved){quickSteps(p,false,'');if(isStatic)quickState(p,'未接入','');}
       }
@@ -1450,12 +1448,14 @@
       if(capPill){
         const hasDy=Boolean((s['platformUrls'+p]?.douyin)||(s['platformUrls'+p]?.kuaishou)||(s['roomUrl'+p]&&classify(s['roomUrl'+p])==='douyin'));
         const hasBili=Boolean(config.kind==='room'||(s['roomUrl'+p]&&classify(s['roomUrl'+p])==='bilibili'));
-        if(isNativeDesktop&&(hasDy||hasBili)){
+        if(hasDy&&config.kind==='douyin'){
+          capPill.textContent='抖音直连';capPill.className='stu-cap-pill live';
+        }else if(isNativeDesktop&&(hasDy||hasBili)){
           capPill.textContent='原生原画';capPill.className='stu-cap-pill live';
         }else if(hasDy&&config.kind==='webrtc'&&s['roomUrl'+p]&&document.getElementById('quick-state-'+p)?.textContent?.includes('采集页')){
           capPill.textContent='采集中';capPill.className='stu-cap-pill live';
         }else if(hasDy){
-          capPill.textContent='待采集';capPill.className='stu-cap-pill wait';
+          capPill.textContent='待连接';capPill.className='stu-cap-pill wait';
         }else if(hasBili){
           capPill.textContent='B站直连';capPill.className='stu-cap-pill bili';
         }else{

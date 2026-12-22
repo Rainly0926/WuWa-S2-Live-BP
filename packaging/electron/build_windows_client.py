@@ -89,6 +89,7 @@ ELECTRON_APP_FILES = [
     'main.js',
     'preload.js',
     'live-view-manager.js',
+    'live-resolver.js',
     'server.js',
     'desktop-home.html',
 ]

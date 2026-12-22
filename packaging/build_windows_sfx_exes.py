@@ -62,8 +62,8 @@ README_TEMPLATE = """旧雨杯 S2 Windows 四端单文件 EXE 版使用说明（
 2. 选手头像素材库：支持 EXE 同级「选手头像/」文件夹自动扫描与「批量导入素材」，一键设 A/B 并同步全场景与远端 OBS。
 3. 赛制精简与改正：仅保留「常规 BP（4禁9选）」与「决胜局（无禁9选·左先允许镜像）」两种模式：
    - 常规 BP（4禁9选，共 26 步）：
-     第 1 轮禁 A1→B1→A1→B1，选 B1→A2→B2→A2→B1；
-     第 2 轮禁 B1→A1→B1→A1，选 A1→B2→A2→B2→A2→B1。
+     第 1 轮禁 A1→B1→A1→B1，选 A1→B2→A2→B2→A2→B1；
+     第 2 轮禁 B1→A2→B1，选 A1→B2→A2→B2→A1。
    - 决胜局：无禁用，左方先选，3-3-3 交替各选 9 人（允许重复选角）。
 4. 独立 16 强抽签应用：已同步内置于导播端与 OBS 端，并额外提供单独的「旧雨杯S2-独立抽签应用.exe」（零联网也能与 OBS 浏览器源实时同步，支持拖拽/点选互换/上下顺延，无程序回避锁）。
 5. 导播工作台优化：清爽双栏 + 手动晋级名单可视化编辑 + 0.85s/1.0s 快节奏品牌转场 +「0 · 赛前候场」16 强双败淘汰赛对阵大屏。
@@ -142,7 +142,7 @@ def patch_stub_icon(stub_path: Path, ico_path: Path, resedit_path: Path, product
     return True
 
 
-def build_native_broadcast_window(obs_role_dir: Path, out_dir: Path, electron_zip: Path, resedit_path: Path = None):
+def build_native_broadcast_window(obs_role_dir: Path, out_dir: Path, electron_zip: Path = None, resedit_path: Path = None, electron_dir: Path = None):
     """Build standalone 05-导播原画网页播出窗/ bound to the exact same channel & OBS keys."""
     electron_src = REPO / 'packaging' / 'electron'
     ico_path = electron_src / 'assets' / 'icon.ico'
@@ -151,8 +151,11 @@ def build_native_broadcast_window(obs_role_dir: Path, out_dir: Path, electron_zi
         shutil.rmtree(out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
 
-    with zipfile.ZipFile(electron_zip, 'r') as zf:
-        zf.extractall(out_dir)
+    if electron_dir is not None and electron_dir.is_dir():
+        shutil.copytree(electron_dir, out_dir, ignore=shutil.ignore_patterns('app', '.DS_Store', '__MACOSX', '._*'), dirs_exist_ok=True)
+    else:
+        with zipfile.ZipFile(electron_zip, 'r') as zf:
+            zf.extractall(out_dir)
 
     default_asar = out_dir / 'resources' / 'default_app.asar'
     if default_asar.exists():
@@ -166,10 +169,11 @@ def build_native_broadcast_window(obs_role_dir: Path, out_dir: Path, electron_zi
             if p.is_file() and p.name not in keep_locales:
                 p.unlink()
 
-    raw_exe = out_dir / 'electron.exe'
-    assert raw_exe.is_file(), f'electron.exe missing inside {electron_zip}'
     target_exe = out_dir / exe_name
-    raw_exe.rename(target_exe)
+    raw_exe = out_dir / 'electron.exe'
+    if raw_exe.is_file():
+        raw_exe.rename(target_exe)
+    assert target_exe.is_file(), f'electron exe missing inside {electron_dir or electron_zip}'
 
     if resedit_path is not None and resedit_path.exists():
         patch_stub_icon(
@@ -215,7 +219,7 @@ def build_native_broadcast_window(obs_role_dir: Path, out_dir: Path, electron_zi
     }
 
 
-def build_all(roles_root: Path, exe_root: Path, final_zip: Path, resedit_path: Path = None, electron_zip: Path = None):
+def build_all(roles_root: Path, exe_root: Path, final_zip: Path, resedit_path: Path = None, electron_zip: Path = None, electron_dir: Path = None):
     launcher_src = REPO / 'packaging' / 'jiuyu-launcher'
     ico_path = REPO / 'packaging' / 'electron' / 'assets' / 'icon.ico'
     exe_root.mkdir(parents=True, exist_ok=True)
@@ -290,10 +294,10 @@ def build_all(roles_root: Path, exe_root: Path, final_zip: Path, resedit_path: P
     # 5b. Optionally build 05-导播原画网页播出窗/ bound to exact same channel & OBS keys
     native_dir_name = '05-导播原画网页播出窗'
     native_dir = exe_root / native_dir_name
-    if electron_zip is not None and electron_zip.is_file():
+    if (electron_dir is not None and electron_dir.is_dir()) or (electron_zip is not None and electron_zip.is_file()):
         obs_role_dir = roles_root / ROLE_SPECS[3][0]
         stub_report[native_dir_name] = build_native_broadcast_window(
-            obs_role_dir, native_dir, electron_zip, resedit_path=resedit_path
+            obs_role_dir, native_dir, electron_zip=electron_zip, resedit_path=resedit_path, electron_dir=electron_dir
         )
     elif native_dir.exists():
         shutil.rmtree(native_dir)
@@ -386,5 +390,6 @@ if __name__ == '__main__':
     parser.add_argument('--output-zip', type=Path, default=Path('/Users/macbook/Desktop/旧雨杯S2-Windows四端EXE-正式版.zip'))
     parser.add_argument('--resedit-path', type=Path, default=None, help='可选：resedit 模块目录，用于写入自定义图标与版本信息')
     parser.add_argument('--electron-zip', type=Path, default=None, help='可选：electron-v*-win32-x64.zip 路径，构建 05-导播原画网页播出窗')
+    parser.add_argument('--electron-dir', type=Path, default=None, help='可选：已解压的 Electron Win64 运行目录，快速复用构建 05-导播原画网页播出窗')
     args = parser.parse_args()
-    build_all(args.roles_root, args.exe_root, args.output_zip, resedit_path=args.resedit_path, electron_zip=args.electron_zip)
+    build_all(args.roles_root, args.exe_root, args.output_zip, resedit_path=args.resedit_path, electron_zip=args.electron_zip, electron_dir=args.electron_dir)

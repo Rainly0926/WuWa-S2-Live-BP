@@ -2964,6 +2964,12 @@
     nativeSlotUrls[p]='';scheduleNativeSync(true);
     const signal=controllers[p].signal;
     const isLiveRoom=(config.kind==='room'||config.kind==='douyin');
+    // 重试额度用尽后不再永久放弃：每 15 秒后台重新解析并接入（覆盖主播断流重连、未开播后开播、网络恢复）
+    function giveUp(){
+      if(!isLiveRoom&&/^(?:\/|\.\/)/.test(config.url||''))return;
+      clearTimeout(retryTimers[p]);
+      retryTimers[p]=setTimeout(()=>{delete retryTimers[p];if(version!==versions[p])return;budget.retryCount=0;start(p,config,budget);},15000);
+    }
     status(p,isLiveRoom?'正在直连直播流…':'正在连接视频来源');
     async function play(){
       try{await video.play();}
@@ -3022,7 +3028,7 @@
         if(nativeLive&&isLiveRoom&&config.url){
           nativeSlotUrls[p]=config.url;placeholder(p,true);status(p,'原生原画已接入（窗内可调原画/全屏）');scheduleNativeSync(true);return;
         }
-        video.style.display='none';placeholder(p,false);status(p,'视频播放失败，请检查来源后重新应用',true);
+        video.style.display='none';placeholder(p,false);status(p,'视频播放失败，请检查来源后重新应用',true);giveUp();
       };
       if(isHLS&&window.Hls?.isSupported()){
         const hls=new Hls({lowLatencyMode:true,backBufferLength:20,maxBufferLength:15,abrEwmaDefaultEstimate:8000000,startLevel:-1});players[p]=hls;
@@ -3032,7 +3038,7 @@
           if(expired){
             clearTimeout(stableTimers[p]);
             if(renewSource())return;
-            video.style.display='none';status(p,'直播流已断开，请重新应用来源',true);placeholder(p,false);hls.destroy();delete players[p];return;
+            video.style.display='none';status(p,'直播流已断开，请重新应用来源',true);placeholder(p,false);hls.destroy();delete players[p];giveUp();return;
           }
           if(data.fatal){
             clearTimeout(stableTimers[p]);
@@ -3053,7 +3059,7 @@
               hls.destroy();delete players[p];
               nativeSlotUrls[p]=config.url;placeholder(p,true);status(p,'原生原画已接入（窗内可调原画/全屏）');scheduleNativeSync(true);return;
             }
-            video.style.display='none';status(p,'直播流已断开，请重新应用来源',true);placeholder(p,false);hls.destroy();delete players[p];
+            video.style.display='none';status(p,'直播流已断开，请重新应用来源',true);placeholder(p,false);hls.destroy();delete players[p];giveUp();
           }
         });
         hls.loadSource(url);hls.attachMedia(video);hls.on(Hls.Events.MANIFEST_PARSED,()=>{if(version===versions[p])play();});
@@ -3064,7 +3070,7 @@
         if(nativeLive&&isLiveRoom&&config.url&&!/未开播|不存在/.test(error.message||'')){
           nativeSlotUrls[p]=config.url;placeholder(p,true);status(p,'原生原画已接入（窗内可调原画/全屏）');scheduleNativeSync(true);return;
         }
-        status(p,error.message,true);
+        status(p,error.message,true);giveUp();
       }
     }
   }

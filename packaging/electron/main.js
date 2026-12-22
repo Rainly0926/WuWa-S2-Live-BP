@@ -25,6 +25,9 @@ try {
   }
 } catch (_) {}
 app.commandLine.appendSwitch('autoplay-policy', 'no-user-gesture-required');
+// 比赛进行中主进程出现未捕获异常/未处理 Promise 拒绝时只记录，不弹错误框、不中断本机服务
+process.on('uncaughtException', err => { try { console.error('[uncaughtException]', err && err.stack || err); } catch (_) {} });
+process.on('unhandledRejection', err => { try { console.error('[unhandledRejection]', err && err.stack || err); } catch (_) {} });
 
 let mainWindow = null;
 let serverHandle = null;

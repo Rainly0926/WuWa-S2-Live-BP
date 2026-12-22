@@ -82,6 +82,7 @@ WEB_DIRS = [
     'images',
     'media',
     'vendor',
+    'docs/比赛使用指南',
 ]
 
 ELECTRON_APP_FILES = [

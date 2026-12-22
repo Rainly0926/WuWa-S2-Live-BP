@@ -260,6 +260,9 @@ function createLiveResolver() {
     if (!rec) return null;
     if (rec.expires <= Date.now()) { records.delete(token); return null; }
     rec.expires = Date.now() + IDLE_TTL_MS;
+    // LRU：被访问的记录移到队尾，避免长时间比赛后正在使用的主播放列表被先淘汰
+    records.delete(token);
+    records.set(token, rec);
     return rec;
   }
 
@@ -366,7 +369,7 @@ function createLiveResolver() {
     return { playback: registerMedia(u.href, { 'User-Agent': DESKTOP_UA }) };
   }
 
-  async function serveProxy(req, res, token) {
+  async function serveProxy(req, res, token, depth = 0) {
     const rec = getRecord(token);
     if (!rec) {
       res.writeHead(410, { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store' });
@@ -415,9 +418,15 @@ function createLiveResolver() {
     const upstreamReq = mod.get(u.href, { headers, timeout: 15000 }, upRes => {
       if (upRes.statusCode >= 300 && upRes.statusCode < 400 && upRes.headers.location) {
         upRes.resume();
+        if (depth >= 5) {
+          if (!res.headersSent) { res.writeHead(502, { 'Content-Type': 'text/plain; charset=utf-8' }); res.end('Too many redirects'); }
+          return;
+        }
         const nextUrl = new URL(upRes.headers.location, u.href).href;
         const nextToken = registerMedia(nextUrl, rec.headers, rec.trustedStream).replace('/api/video/', '').split('.')[0];
-        serveProxy(req, res, nextToken);
+        serveProxy(req, res, nextToken, depth + 1).catch(() => {
+          if (!res.headersSent) { try { res.writeHead(502); res.end(); } catch (_) {} } else res.destroy();
+        });
         return;
       }
       const outHeaders = {

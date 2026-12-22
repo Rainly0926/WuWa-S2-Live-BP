@@ -5,7 +5,7 @@ const path = require('node:path');
 const electron = require('electron');
 const { app, BrowserWindow, Menu, clipboard, desktopCapturer, dialog, ipcMain, session, shell } = electron;
 const { createDesktopServer } = require('./server');
-const { createLiveViewManager, isAllowedLiveEmbedUrl } = require('./live-view-manager');
+const { createLiveViewManager, isAllowedLiveEmbedUrl, sanitizeDesktopChromeUA } = require('./live-view-manager');
 
 const APP_TITLE = '旧雨杯 S2 · 赛事客户端';
 const BG_COLOR = '#06101c';
@@ -25,6 +25,10 @@ try {
   }
 } catch (_) {}
 app.commandLine.appendSwitch('autoplay-policy', 'no-user-gesture-required');
+app.commandLine.appendSwitch('disable-blink-features', 'AutomationControlled');
+try {
+  app.userAgentFallback = sanitizeDesktopChromeUA(app.userAgentFallback);
+} catch (_) {}
 // 比赛进行中主进程出现未捕获异常/未处理 Promise 拒绝时只记录，不弹错误框、不中断本机服务
 process.on('uncaughtException', err => { try { console.error('[uncaughtException]', err && err.stack || err); } catch (_) {} });
 process.on('unhandledRejection', err => { try { console.error('[unhandledRejection]', err && err.stack || err); } catch (_) {} });

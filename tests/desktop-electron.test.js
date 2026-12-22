@@ -389,3 +389,150 @@ test('Broadcast-only packaged layout (05): resolveWebRoot & server serve broadca
     fs.rmSync(tmpRoot, { recursive: true, force: true });
   }
 });
+
+test('Douyin/platform login hygiene: ASCII Chrome UA, Sec-CH-UA, storage-access permission, auth popups & auto-reload after login', async () => {
+  const {
+    createLiveViewManager,
+    sanitizeDesktopChromeUA,
+    isAllowedAuthPopupUrl,
+  } = require(path.join(REPO, 'packaging', 'electron', 'live-view-manager.js'));
+
+  // 1. Must strip Chinese productName (e.g. 旧雨杯S2赛事客户端/2.0.0), Electron token, and minor build number
+  const dirtyWinUA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) 旧雨杯S2赛事客户端/2.0.0 Chrome/130.0.6723.191 Electron/33.4.11 Safari/537.36';
+  const cleanWinUA = sanitizeDesktopChromeUA(dirtyWinUA);
+  assert.equal(cleanWinUA, 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36');
+  assert.equal(/[^\x20-\x7E]/.test(cleanWinUA), false, 'UA must be strictly printable ASCII');
+
+  const dirtyMacUA = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) 旧雨杯S2赛事客户端/2.0.0 Chrome/130.0.6723.191 Electron/33.4.11 Safari/537.36';
+  assert.equal(
+    sanitizeDesktopChromeUA(dirtyMacUA),
+    'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36'
+  );
+
+  // 2. Auth popup URL allowlist must permit ByteDance/WeChat/QQ verification & SSO popups, while rejecting unrelated origins
+  assert.equal(typeof isAllowedAuthPopupUrl, 'function');
+  assert.equal(isAllowedAuthPopupUrl('https://sso.douyin.com/login/'), true);
+  assert.equal(isAllowedAuthPopupUrl('https://open.weixin.qq.com/connect/qrconnect?appid=123'), true);
+  assert.equal(isAllowedAuthPopupUrl('https://verify.snssdk.com/captcha'), true);
+  assert.equal(isAllowedAuthPopupUrl('https://evil.example.com/phish'), false);
+
+  // 3. Session setup must configure Sec-CH-UA + zh-CN Accept-Language + storage-access permission + auto-reload on login cookie/close
+  let uaArgs = null;
+  let beforeSendHandler = null;
+  let permHandler = null;
+  let cookieChangedHandler = null;
+  let flushCount = 0;
+  const loadCalls = [];
+  let closedLoginHandler = null;
+
+  class FakeLoginWin {
+    constructor() {
+      this._destroyed = false;
+      this.webContents = {
+        setUserAgent() {},
+        setWindowOpenHandler() {},
+        on() {},
+        toggleDevTools() {},
+        reload() {},
+      };
+    }
+    isDestroyed() { return this._destroyed; }
+    isMinimized() { return false; }
+    restore() {}
+    focus() {}
+    setMenuBarVisibility() {}
+    on(ev, fn) { if (ev === 'closed') closedLoginHandler = fn; }
+    loadURL() { return Promise.resolve(); }
+  }
+
+  class FakeSlotView {
+    constructor() {
+      this.webContents = {
+        _url: '',
+        isDestroyed: () => false,
+        setUserAgent() {},
+        setAudioMuted() {},
+        setZoomFactor() {},
+        setWindowOpenHandler() {},
+        on() {},
+        getURL: () => this.webContents._url,
+        loadURL: u => { this.webContents._url = u; loadCalls.push(u); return Promise.resolve(); },
+        destroy() {},
+      };
+    }
+    setBounds() {}
+    setVisible() {}
+  }
+
+  const fakeSession = {
+    getUserAgent: () => dirtyWinUA,
+    setUserAgent: (ua, lang) => { uaArgs = { ua, lang }; },
+    setPermissionRequestHandler: fn => { permHandler = fn; },
+    webRequest: {
+      onBeforeSendHeaders: fn => { beforeSendHandler = fn; },
+    },
+    cookies: {
+      on: (ev, fn) => { if (ev === 'changed') cookieChangedHandler = fn; },
+      flushStore: () => { flushCount++; return Promise.resolve(); },
+    },
+  };
+
+  const mgr = createLiveViewManager({
+    WebContentsView: FakeSlotView,
+    BrowserWindow: FakeLoginWin,
+    session: { fromPartition: () => fakeSession },
+  });
+
+  const hostWin = {
+    isDestroyed: () => false,
+    once() {},
+    contentView: { addChildView() {}, removeChildView() {} },
+    webContents: { send() {} },
+  };
+
+  mgr.sync(hostWin, {
+    slots: {
+      1: { enabled: true, url: 'https://live.douyin.com/80017709309', visible: true, muted: false, bounds: { x: 0, y: 0, width: 800, height: 450 } },
+    },
+  });
+  assert.equal(loadCalls.length, 1);
+
+  // Verify session UA + Accept-Language + Sec-CH-UA header normalization
+  assert.equal(uaArgs.ua, cleanWinUA);
+  assert.match(String(uaArgs.lang || ''), /zh-CN/i);
+  assert.equal(typeof beforeSendHandler, 'function');
+  let modifiedHeaders = null;
+  beforeSendHandler({
+    url: 'https://live.douyin.com/passport/web/get_qrcode/',
+    requestHeaders: {
+      'User-Agent': 'Mozilla/5.0 ???S2?????/2.0.0 Chrome/130.0.6723.191',
+      'Sec-Ch-Ua': '"Not?A_Brand";v="99", "Chromium";v="130"',
+      'Accept-Language': 'en-US,en;q=0.9',
+    },
+  }, res => { modifiedHeaders = res.requestHeaders; });
+  assert.equal(modifiedHeaders['User-Agent'], cleanWinUA);
+  assert.match(modifiedHeaders['Sec-Ch-Ua'] || '', /Google Chrome/);
+  assert.match(modifiedHeaders['Accept-Language'] || '', /zh-CN/i);
+
+  // Verify storage-access permission is granted for Douyin storage-bridge iframe
+  let storageGranted = false;
+  permHandler(null, 'storage-access', ok => { storageGranted = ok; });
+  assert.equal(storageGranted, true);
+
+  // Verify opening login window + closing it flushes cookies and reloads active Douyin slot
+  mgr.openLoginWindow('douyin');
+  assert.equal(typeof cookieChangedHandler, 'function');
+  cookieChangedHandler({}, { name: 'sessionid', domain: '.douyin.com', value: 'tok123' }, 'explicit', false);
+  await new Promise(r => setTimeout(r, 950));
+  assert.ok(flushCount >= 1, 'Auth cookie arrival must flush cookie store');
+  assert.ok(loadCalls.length >= 2, 'Auth cookie arrival must auto-reload active Douyin slot');
+
+  const countBeforeClose = loadCalls.length;
+  closedLoginHandler();
+  assert.ok(flushCount >= 2, 'Closing login window must flush cookie store');
+  assert.ok(loadCalls.length >= countBeforeClose, 'Closing login window completes cleanly');
+
+  const mainSrc = fs.readFileSync(path.join(REPO, 'packaging', 'electron', 'main.js'), 'utf8');
+  assert.match(mainSrc, /disable-blink-features.*AutomationControlled/, 'main.js must disable AutomationControlled blink feature');
+  assert.match(mainSrc, /userAgentFallback/, 'main.js must sanitize app.userAgentFallback at startup');
+});

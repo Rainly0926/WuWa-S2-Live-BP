@@ -7,6 +7,26 @@ const LOGIN_URLS = {
   bilibili: 'https://live.bilibili.com/',
 };
 const ALLOWED_LIVE_HOST_RE = /(^|\.)(douyin\.com|iesdouyin\.com|kuaishou\.com|gifshow\.com|chenzhongtech\.com|kwai\.com|bilibili\.com|b23\.tv|huya\.com|douyu\.com|webcast\.amemv\.com)$/i;
+const ALLOWED_AUTH_POPUP_HOST_RE = /(^|\.)(douyin\.com|iesdouyin\.com|bytedance\.com|snssdk\.com|toutiao\.com|zijieapi\.com|kuaishou\.com|gifshow\.com|chenzhongtech\.com|kwai\.com|bilibili\.com|b23\.tv|huya\.com|douyu\.com|webcast\.amemv\.com|qq\.com|weixin\.qq\.com)$/i;
+const AUTH_COOKIE_PLATFORMS = {
+  sessionid: 'douyin',
+  sessionid_ss: 'douyin',
+  passport_auth_status: 'douyin',
+  SESSDATA: 'bilibili',
+  bili_jct: 'bilibili',
+  passToken: 'kuaishou',
+  'kuaishou.live.bfb1s': 'kuaishou',
+};
+const LIVE_ACCEPT_LANGUAGE = 'zh-CN,zh;q=0.9';
+const LIVE_ACCEPT_LANGUAGE_LIST = 'zh-CN,zh';
+const ALLOWED_LIVE_PERMISSIONS = new Set([
+  'fullscreen',
+  'mediaKeySystem',
+  'pointerLock',
+  'storage-access',
+  'top-level-storage-access',
+  'clipboard-sanitized-write',
+]);
 
 function isAllowedLiveEmbedUrl(rawUrl) {
   if (typeof rawUrl !== 'string') return false;
@@ -21,34 +41,159 @@ function isAllowedLiveEmbedUrl(rawUrl) {
   }
 }
 
+function isAllowedAuthPopupUrl(rawUrl) {
+  if (typeof rawUrl !== 'string') return false;
+  const s = rawUrl.trim();
+  if (!s || s.length > 4000) return false;
+  try {
+    const u = new URL(s);
+    if (u.protocol !== 'http:' && u.protocol !== 'https:') return false;
+    return ALLOWED_AUTH_POPUP_HOST_RE.test((u.hostname || '').toLowerCase());
+  } catch (_) {
+    return false;
+  }
+}
+
+function detectPlatformFromUrl(rawUrl) {
+  const s = String(rawUrl || '').toLowerCase();
+  if (/bilibili\.com|b23\.tv/.test(s)) return 'bilibili';
+  if (/kuaishou\.com|gifshow\.com|chenzhongtech\.com|kwai\.com/.test(s)) return 'kuaishou';
+  if (/douyin\.com|iesdouyin\.com|amemv\.com/.test(s)) return 'douyin';
+  return '';
+}
+
+function extractChromeMajor(ua) {
+  const m = String(ua || '').match(/Chrome\/(\d{2,3})\b/i);
+  return m ? m[1] : '130';
+}
+
 function sanitizeDesktopChromeUA(ua) {
   const raw = String(ua || '');
-  const cleaned = raw
-    .replace(/\s*Electron\/[^\s]+/gi, '')
-    .replace(/\s*jiuyu[^\s]*/gi, '')
-    .replace(/\s{2,}/g, ' ')
-    .trim();
-  return cleaned || 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36';
+  const major = extractChromeMajor(raw);
+  let osToken = 'Windows NT 10.0; Win64; x64';
+  if (/Macintosh/i.test(raw)) {
+    osToken = 'Macintosh; Intel Mac OS X 10_15_7';
+  } else if (/Linux/i.test(raw) && !/Android/i.test(raw)) {
+    osToken = 'X11; Linux x86_64';
+  }
+  return `Mozilla/5.0 (${osToken}) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/${major}.0.0.0 Safari/537.36`;
 }
 
 function createLiveViewManager(electronMod, opts = {}) {
   const { BrowserWindow, WebContentsView, BrowserView, session, Menu } = electronMod;
   const resolveIconPath = typeof opts.resolveIconPath === 'function' ? opts.resolveIconPath : () => undefined;
   const hostMap = new WeakMap();
+  const hostWindows = new Set();
   let loginWindow = null;
+  let loginOpenedAt = 0;
+  let loginPlatform = 'douyin';
+  let authSyncedDuringLogin = false;
+  let authReloadTimer = null;
+  let pendingReloadPlatforms = new Set();
   let sessionConfigured = false;
   let cleanUA = '';
+  let chromeMajor = '130';
+
+  function flushLiveCookies(sess) {
+    try {
+      if (sess && sess.cookies && typeof sess.cookies.flushStore === 'function') {
+        sess.cookies.flushStore().catch(() => {});
+      }
+    } catch (_) {}
+  }
+
+  function reloadActiveSlots(platformFilter) {
+    for (const hostWin of Array.from(hostWindows)) {
+      if (!hostWin || hostWin.isDestroyed()) {
+        hostWindows.delete(hostWin);
+        continue;
+      }
+      const slots = hostMap.get(hostWin);
+      if (!slots) continue;
+      for (const [slotNum, entry] of slots.entries()) {
+        if (!entry || !entry.url || !entry.webContents || entry.webContents.isDestroyed()) continue;
+        if (platformFilter) {
+          const p = detectPlatformFromUrl(entry.url);
+          if (p && p !== platformFilter) continue;
+        }
+        emitStatus(hostWin, slotNum, 'loading', '');
+        entry.webContents.loadURL(entry.url, cleanUA ? { userAgent: cleanUA } : undefined).catch(() => {});
+      }
+    }
+  }
+
+  function scheduleAuthSyncReload(platform) {
+    if (platform) pendingReloadPlatforms.add(platform);
+    if (authReloadTimer) clearTimeout(authReloadTimer);
+    authReloadTimer = setTimeout(() => {
+      authReloadTimer = null;
+      const sess = getLiveSession();
+      flushLiveCookies(sess);
+      const platforms = Array.from(pendingReloadPlatforms);
+      pendingReloadPlatforms.clear();
+      if (loginWindow && !loginWindow.isDestroyed()) authSyncedDuringLogin = true;
+      if (platforms.length === 0) {
+        reloadActiveSlots('');
+      } else {
+        for (const p of platforms) reloadActiveSlots(p);
+      }
+    }, 800);
+  }
 
   function getLiveSession() {
     const sess = session.fromPartition(LIVE_PARTITION);
     if (!sessionConfigured) {
       sessionConfigured = true;
-      cleanUA = sanitizeDesktopChromeUA(sess.getUserAgent());
-      try { sess.setUserAgent(cleanUA); } catch (_) {}
+      const rawUA = typeof sess.getUserAgent === 'function' ? sess.getUserAgent() : '';
+      chromeMajor = extractChromeMajor(rawUA);
+      cleanUA = sanitizeDesktopChromeUA(rawUA);
+      try { sess.setUserAgent(cleanUA, LIVE_ACCEPT_LANGUAGE_LIST); } catch (_) {}
       try {
-        sess.setPermissionRequestHandler((_wc, permission, callback) => {
-          callback(permission === 'fullscreen' || permission === 'mediaKeySystem' || permission === 'pointerLock');
-        });
+        if (sess.webRequest && typeof sess.webRequest.onBeforeSendHeaders === 'function') {
+          const secChUaVal = `"Chromium";v="${chromeMajor}", "Google Chrome";v="${chromeMajor}", "Not?A_Brand";v="99"`;
+          const secChFullVal = `"Chromium";v="${chromeMajor}.0.0.0", "Google Chrome";v="${chromeMajor}.0.0.0", "Not?A_Brand";v="99.0.0.0"`;
+          sess.webRequest.onBeforeSendHeaders((details, callback) => {
+            const headers = { ...(details.requestHeaders || {}) };
+            let sawAcceptLang = false;
+            for (const k of Object.keys(headers)) {
+              const low = k.toLowerCase();
+              if (low === 'user-agent') {
+                delete headers[k];
+              } else if (low === 'sec-ch-ua') {
+                headers[k] = secChUaVal;
+              } else if (low === 'sec-ch-ua-full-version-list') {
+                headers[k] = secChFullVal;
+              } else if (low === 'accept-language') {
+                sawAcceptLang = true;
+                if (!/zh-cn/i.test(String(headers[k] || ''))) headers[k] = LIVE_ACCEPT_LANGUAGE;
+              }
+            }
+            headers['User-Agent'] = cleanUA;
+            if (!sawAcceptLang) headers['Accept-Language'] = LIVE_ACCEPT_LANGUAGE;
+            callback({ requestHeaders: headers });
+          });
+        }
+      } catch (_) {}
+      try {
+        if (typeof sess.setPermissionRequestHandler === 'function') {
+          sess.setPermissionRequestHandler((_wc, permission, callback) => {
+            callback(ALLOWED_LIVE_PERMISSIONS.has(permission));
+          });
+        }
+      } catch (_) {}
+      try {
+        if (sess.cookies && typeof sess.cookies.on === 'function') {
+          sess.cookies.on('changed', (_event, cookie, _cause, removed) => {
+            if (removed || !cookie || !cookie.name || !cookie.value) return;
+            const plat = AUTH_COOKIE_PLATFORMS[cookie.name];
+            if (!plat) return;
+            const dom = String(cookie.domain || '').toLowerCase();
+            if (plat === 'douyin' && !/douyin\.com|iesdouyin\.com/.test(dom)) return;
+            if (plat === 'bilibili' && !/bilibili\.com/.test(dom)) return;
+            if (plat === 'kuaishou' && !/kuaishou\.com|gifshow\.com/.test(dom)) return;
+            scheduleAuthSyncReload(plat);
+          });
+        }
       } catch (_) {}
     }
     return sess;
@@ -115,9 +260,28 @@ function createLiveViewManager(electronMod, opts = {}) {
     if (!slots) {
       slots = new Map();
       hostMap.set(hostWin, slots);
+      hostWindows.add(hostWin);
       hostWin.once('closed', () => destroyForWindow(hostWin));
     }
     return slots;
+  }
+
+  function makeAuthPopupOptions() {
+    return {
+      action: 'allow',
+      overrideBrowserWindowOptions: {
+        width: 560,
+        height: 700,
+        icon: resolveIconPath(),
+        autoHideMenuBar: true,
+        webPreferences: {
+          partition: LIVE_PARTITION,
+          contextIsolation: true,
+          nodeIntegration: false,
+          sandbox: true,
+        },
+      },
+    };
   }
 
   function ensureSlot(hostWin, slotNum) {
@@ -132,29 +296,22 @@ function createLiveViewManager(electronMod, opts = {}) {
     }
     wc.setAudioMuted(true);
 
-    // 拦截外部客户端协议弹窗（douyin:// / kwai:// / bilibili://），允许同平台扫码登录弹窗共享 persist:live-embed
+    // 拦截外部客户端协议弹窗（douyin:// / kwai:// / bilibili://），允许受信任登录/验证弹窗共享 persist:live-embed
     wc.setWindowOpenHandler(({ url }) => {
       if (!/^https?:\/\//i.test(url)) return { action: 'deny' };
+      if (isAllowedAuthPopupUrl(url) && /login|passport|sso|auth|qrcode|oauth|verify|captcha|connect/i.test(url)) {
+        return makeAuthPopupOptions();
+      }
       if (isAllowedLiveEmbedUrl(url)) {
-        if (/login|passport|auth|qrcode|oauth/i.test(url)) {
-          return {
-            action: 'allow',
-            overrideBrowserWindowOptions: {
-              width: 520,
-              height: 680,
-              autoHideMenuBar: true,
-              webPreferences: {
-                partition: LIVE_PARTITION,
-                contextIsolation: true,
-                nodeIntegration: false,
-                sandbox: true,
-              },
-            },
-          };
-        }
-        wc.loadURL(url).catch(() => {});
+        wc.loadURL(url, cleanUA ? { userAgent: cleanUA } : undefined).catch(() => {});
       }
       return { action: 'deny' };
+    });
+    wc.on('did-create-window', childWin => {
+      try {
+        childWin.setMenuBarVisibility(false);
+        if (cleanUA) childWin.webContents.setUserAgent(cleanUA);
+      } catch (_) {}
     });
 
     wc.on('will-prevent-unload', event => event.preventDefault());
@@ -233,6 +390,7 @@ function createLiveViewManager(electronMod, opts = {}) {
   }
 
   function destroyForWindow(hostWin) {
+    hostWindows.delete(hostWin);
     const slots = hostMap.get(hostWin);
     if (!slots) return;
     for (const entry of slots.values()) destroyEntry(hostWin, entry);
@@ -329,8 +487,13 @@ function createLiveViewManager(electronMod, opts = {}) {
   }
 
   function openLoginWindow(platform) {
-    getLiveSession();
-    const targetUrl = LOGIN_URLS[String(platform || 'douyin').toLowerCase()] || LOGIN_URLS.douyin;
+    const sess = getLiveSession();
+    const normalizedPlat = String(platform || 'douyin').toLowerCase();
+    const targetUrl = LOGIN_URLS[normalizedPlat] || LOGIN_URLS.douyin;
+    loginPlatform = LOGIN_URLS[normalizedPlat] ? normalizedPlat : 'douyin';
+    loginOpenedAt = Date.now();
+    authSyncedDuringLogin = false;
+
     if (loginWindow && !loginWindow.isDestroyed()) {
       if (loginWindow.isMinimized()) loginWindow.restore();
       loginWindow.focus();
@@ -340,7 +503,7 @@ function createLiveViewManager(electronMod, opts = {}) {
     loginWindow = new BrowserWindow({
       width: 1180,
       height: 820,
-      title: '旧雨杯 S2 · 直播平台登录（仅保存本机，扫码后可关闭窗口）',
+      title: '旧雨杯 S2 · 直播平台登录（点右上角「登录」扫码/验证码登录，完成后关闭本窗自动同步）',
       icon: resolveIconPath(),
       backgroundColor: '#06101c',
       autoHideMenuBar: true,
@@ -356,12 +519,38 @@ function createLiveViewManager(electronMod, opts = {}) {
       try { loginWindow.webContents.setUserAgent(cleanUA); } catch (_) {}
     }
     loginWindow.webContents.setWindowOpenHandler(({ url }) => {
-      if (/^https?:\/\//i.test(url) && isAllowedLiveEmbedUrl(url)) {
-        loginWindow.loadURL(url, cleanUA ? { userAgent: cleanUA } : undefined).catch(() => {});
+      if (!/^https?:\/\//i.test(url)) return { action: 'deny' };
+      if (isAllowedAuthPopupUrl(url)) {
+        return makeAuthPopupOptions();
       }
       return { action: 'deny' };
     });
-    loginWindow.on('closed', () => { loginWindow = null; });
+    loginWindow.webContents.on('did-create-window', childWin => {
+      try {
+        childWin.setMenuBarVisibility(false);
+        if (cleanUA) childWin.webContents.setUserAgent(cleanUA);
+      } catch (_) {}
+    });
+    loginWindow.webContents.on('before-input-event', (event, input) => {
+      if (input.type !== 'keyDown') return;
+      if (input.key === 'F5' || ((input.control || input.meta) && input.key.toLowerCase() === 'r')) {
+        loginWindow.webContents.reload();
+        event.preventDefault();
+      } else if (input.key === 'F12') {
+        loginWindow.webContents.toggleDevTools();
+        event.preventDefault();
+      }
+    });
+    loginWindow.on('closed', () => {
+      const plat = loginPlatform;
+      const elapsed = Date.now() - loginOpenedAt;
+      const alreadySynced = authSyncedDuringLogin;
+      loginWindow = null;
+      flushLiveCookies(sess);
+      if (!alreadySynced && elapsed >= 2500) {
+        reloadActiveSlots(plat);
+      }
+    });
     loginWindow.loadURL(targetUrl, cleanUA ? { userAgent: cleanUA } : undefined).catch(() => {});
     return { ok: true, reused: false };
   }
@@ -370,12 +559,15 @@ function createLiveViewManager(electronMod, opts = {}) {
     const sess = getLiveSession();
     await sess.clearStorageData();
     await sess.clearCache().catch(() => {});
+    flushLiveCookies(sess);
+    reloadActiveSlots('');
     return { ok: true };
   }
 
   return {
     LIVE_PARTITION,
     isAllowedLiveEmbedUrl,
+    isAllowedAuthPopupUrl,
     sanitizeDesktopChromeUA,
     sync,
     reload,
@@ -389,6 +581,7 @@ function createLiveViewManager(electronMod, opts = {}) {
 module.exports = {
   LIVE_PARTITION,
   isAllowedLiveEmbedUrl,
+  isAllowedAuthPopupUrl,
   sanitizeDesktopChromeUA,
   createLiveViewManager,
 };

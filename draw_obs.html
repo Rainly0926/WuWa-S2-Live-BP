@@ -288,6 +288,7 @@
   };
   let rollingTimer = null;
   let highlightSlots = new Set();
+  let lastStateUpdatedAt = 0;
 
   function stopRolling() {
     if (rollingTimer) { clearInterval(rollingTimer); rollingTimer = null; }
@@ -320,8 +321,11 @@
     }
   }
 
-  function render(st) {
+  function render(st, force) {
     if (!st || !Array.isArray(st.slots)) return;
+    const incomingTs = Number(st.updatedAt) || 0;
+    if (!force && incomingTs > 0 && lastStateUpdatedAt > 0 && incomingTs < lastStateUpdatedAt) return;
+    if (incomingTs > lastStateUpdatedAt) lastStateUpdatedAt = incomingTs;
     currentState = st;
     const gc = Math.max(2, Math.min(16, Number(st.groupCount) || 8));
     const total = gc * 2;
@@ -342,7 +346,7 @@
         nm.innerHTML = `${esc(p.name)}${p.tag ? `<span class="obs-tag ${isSeedTag(p.tag)?'is-seed':''}">${esc(p.tag)}</span>` : ''}`;
       } else {
         lbl.textContent = '等待抽签';
-        nm.textContent = '请由抽签台开启本轮抽签';
+        nm.textContent = (Array.isArray(st.pool) && st.pool.length) ? '请由抽签台开启本轮抽签' : '等待抽签台录入选手名单';
       }
     }
 
@@ -373,7 +377,7 @@
       ? pool.map(p => `<span class="footer-chip">${esc(p.name)}${p.tag ? ` · ${esc(p.tag)}` : ''}</span>`).join('')
       : (filled > 0
           ? '<span style="color:#64748b;font-size:15px;">抽签池已全部抽完</span>'
-          : '<span style="color:#64748b;font-size:15px;">等待抽签台同步选手名单…</span>');
+          : '<span style="color:#64748b;font-size:15px;">等待抽签台录入选手名单…</span>');
   }
 
   function loadLocal() {

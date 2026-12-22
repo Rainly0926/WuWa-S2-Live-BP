@@ -165,16 +165,58 @@
     background: rgba(245, 196, 81, 0.18); border-color: rgba(245, 196, 81, 0.58); color: #fde68a;
   }
 
-  /* 编辑名单折叠 */
+  /* 自由填写选手名单表单（默认展开，告别固定名单） */
+  .roster-form-card {
+    border: 1px solid rgba(56, 189, 248, 0.26); border-radius: 10px; padding: 10px 12px;
+    background: rgba(5, 13, 28, 0.82); display: flex; flex-direction: column; gap: 8px;
+  }
+  .roster-form-head {
+    display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap;
+  }
+  .roster-form-head strong { font-size: 13px; font-weight: 800; color: var(--ice-light); }
+  .roster-form-tools { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+  .roster-form-tools .btn { padding: 4px 9px; font-size: 11.5px; }
+  .roster-form-grid {
+    display: grid; grid-template-columns: 1fr; gap: 6px;
+    max-height: 310px; overflow-y: auto; padding-right: 3px;
+  }
+  .rf-row {
+    display: grid; grid-template-columns: 26px minmax(0, 1fr) 96px 26px; gap: 6px; align-items: center;
+    padding: 5px 8px; border-radius: 7px;
+    background: rgba(11, 24, 46, 0.85); border: 1px solid rgba(125, 211, 252, 0.16);
+  }
+  .rf-row.is-placed { border-color: rgba(52, 211, 153, 0.35); background: rgba(10, 32, 42, 0.72); }
+  .rf-idx { font-size: 10.5px; font-weight: 800; color: var(--dim); text-align: center; font-variant-numeric: tabular-nums; }
+  .rf-in {
+    min-width: 0; width: 100%; height: 27px; padding: 0 7px; border-radius: 5px;
+    background: rgba(3, 8, 18, 0.9); border: 1px solid rgba(125, 211, 252, 0.22);
+    color: #fff; font-size: 12px; font-weight: 700; outline: none;
+  }
+  .rf-in:focus { border-color: var(--ice); box-shadow: 0 0 0 2px rgba(56, 189, 248, 0.16); }
+  .rf-in.rf-tag { font-size: 11px; font-weight: 600; color: #bae6fd; padding: 0 5px; }
+  .rf-clr {
+    width: 22px; height: 24px; border-radius: 5px; border: 1px solid rgba(251, 113, 133, 0.26);
+    background: rgba(251, 113, 133, 0.08); color: #fda4af; font-size: 12px; font-weight: 800;
+    cursor: pointer; display: inline-flex; align-items: center; justify-content: center; padding: 0;
+  }
+  .rf-clr:hover { background: rgba(251, 113, 133, 0.24); color: #fff; }
+  .avoid-pill {
+    display: inline-flex; align-items: center; gap: 6px; padding: 5px 10px; border-radius: 8px;
+    background: rgba(56, 189, 248, 0.08); border: 1px solid rgba(56, 189, 248, 0.24);
+    font-size: 12px; font-weight: 700; color: var(--ice-light); cursor: pointer;
+  }
+  .group-warn { font-size: 11px; color: #fbbf24; font-weight: 800; margin-left: 6px; }
+
+  /* 批量粘贴名单折叠 */
   details.roster-editor {
     border: 1px solid rgba(125, 211, 252, 0.18); border-radius: 10px; padding: 10px 12px;
     background: rgba(5, 12, 26, 0.72);
   }
   details.roster-editor summary {
-    cursor: pointer; font-size: 13px; font-weight: 800; color: var(--ice-light); user-select: none;
+    cursor: pointer; font-size: 12.5px; font-weight: 800; color: var(--ice-light); user-select: none;
   }
   .roster-textarea {
-    width: 100%; min-height: 170px; margin-top: 10px; padding: 10px 12px; border-radius: 8px;
+    width: 100%; min-height: 150px; margin-top: 10px; padding: 10px 12px; border-radius: 8px;
     background: rgba(3, 8, 18, 0.92); border: 1px solid rgba(125, 211, 252, 0.24);
     color: #fff; font: 13px/1.6 ui-monospace, SFMono-Regular, "PingFang SC", monospace; outline: none; resize: vertical;
   }
@@ -292,6 +334,8 @@
         <option value="9">9 组对阵（18 人）</option>
       </select>
       <label class="btn" style="gap:6px;font-weight:700;"><input id="sfx-toggle" type="checkbox" checked> 抽签音效</label>
+      <label class="avoid-pill" title="开启后，相同标签（如两个 A组 或两个 直邀）首轮不会抽在同一组"><input id="avoid-same-group" type="checkbox" checked> 首轮同组回避</label>
+      <button type="button" class="btn" id="btn-sync-prematch" title="将当前抽签对阵写入赛前候场大屏 16 强对阵树">🖥 同步到候场大屏</button>
       <button type="button" class="btn" id="btn-copy-result">📋 复制对阵结果</button>
       <button type="button" class="btn" id="btn-copy-obs-url" hidden>🔗 复制 OBS 抽签地址</button>
       <a class="btn btn-gold" id="btn-open-obs" href="draw_obs.html" target="jiuyu-draw-obs">📺 打开 OBS 播出页 ↗</a>
@@ -319,20 +363,41 @@
       <div class="draw-sub-btns">
         <button type="button" class="btn" id="btn-undo" disabled>↺ 撤回上一签</button>
         <button type="button" class="btn" id="btn-return-all">↩ 全部退回池中</button>
-        <button type="button" class="btn btn-danger" id="btn-reset-default">重置示例名单</button>
+        <button type="button" class="btn btn-danger" id="btn-clear-all">🗑 清空全部名单</button>
       </div>
 
-      <p class="pool-hint">提示：点击池中选手再点右侧任意格即可放入（双击直接放入下一空位，或直接拖拽）；标签（如「直邀 / A组」）仅作视觉提醒，不做任何程序限制。</p>
-      <div class="pool-grid" id="pool-grid"></div>
+      <!-- 自由填写选手名单（默认展开，直接逐格输入或批量粘贴，不再固定写死） -->
+      <div class="roster-form-card" id="roster-form-card">
+        <div class="roster-form-head">
+          <strong>✏️ 自由填写参赛选手（输入即进池并实时同步）</strong>
+          <div class="roster-form-tools">
+            <button type="button" class="btn" id="btn-add-roster-row">+ 加一行</button>
+            <button type="button" class="btn" id="btn-reset-default" title="彩排时可一键填入 16 个演示占位名">填入示例</button>
+          </div>
+        </div>
+        <datalist id="draw-tag-presets">
+          <option value="直邀"></option>
+          <option value="A组"></option>
+          <option value="B组"></option>
+          <option value="C组"></option>
+          <option value="D组"></option>
+          <option value="E组"></option>
+          <option value="F组"></option>
+        </datalist>
+        <div class="roster-form-grid" id="roster-form-grid"></div>
+      </div>
 
       <details class="roster-editor" id="roster-editor">
-        <summary>✏️ 编辑抽签池名单（每行：选手名 或 选手名 | 标签）</summary>
-        <textarea class="roster-textarea" id="roster-textarea" spellcheck="false" placeholder="每行一位选手，可用 | 附加提醒标签，例如：&#10;旧雨 | 直邀&#10;千狐 | A组"></textarea>
+        <summary>📋 批量粘贴名单（微信 / QQ / Excel 多行一键导入）</summary>
+        <textarea class="roster-textarea" id="roster-textarea" spellcheck="false" placeholder="每行一位选手，支持纯姓名或用 | / 逗号 / Tab 附带组别标签，例如：&#10;旧雨 | 直邀&#10;千狐 | A组&#10;秋烁"></textarea>
         <div class="roster-actions">
-          <button type="button" class="btn btn-primary" id="btn-apply-roster">保存名单并清空重抽</button>
-          <button type="button" class="btn" id="btn-append-roster">仅补充新选手进池</button>
+          <button type="button" class="btn btn-primary" id="btn-apply-roster">覆盖名单并清空重抽</button>
+          <button type="button" class="btn" id="btn-append-roster">仅填充空白 / 追加进池</button>
         </div>
       </details>
+
+      <p class="pool-hint">提示：左侧填好选手即可直接抽签；点击池中选手再点右侧任意格可手动放入（双击直接放入下一空位，或直接拖拽）。</p>
+      <div class="pool-grid" id="pool-grid"></div>
     </section>
 
     <!-- 右侧：8 组对阵列表 -->
@@ -381,14 +446,34 @@
   ];
 
   function uid() { return 'p_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 7); }
-  function makeDefaultState(groupCount = 8, title = '旧雨杯 S2 · 16 强正赛抽签') {
+  function makeEmptyState(groupCount = 8, title = '旧雨杯 S2 · 16 强正赛抽签') {
     const count = Math.max(2, Math.min(16, Number(groupCount) || 8));
+    const total = count * 2;
     return {
       version: 1,
       group: '16',
       title,
       groupCount: count,
-      pool: DEFAULT_ROSTER.slice(0, count * 2).map(x => ({ id: uid(), name: x.name, tag: x.tag })),
+      avoidSameGroup: true,
+      roster: Array.from({ length: total }, () => ({ id: uid(), name: '', tag: '' })),
+      pool: [],
+      slots: Array(total).fill(null),
+      history: [],
+      lastRevealed: null,
+      updatedAt: Date.now(),
+    };
+  }
+  function makeDefaultState(groupCount = 8, title = '旧雨杯 S2 · 16 强正赛抽签') {
+    const count = Math.max(2, Math.min(16, Number(groupCount) || 8));
+    const roster = DEFAULT_ROSTER.slice(0, count * 2).map(x => ({ id: uid(), name: x.name, tag: x.tag }));
+    return {
+      version: 1,
+      group: '16',
+      title,
+      groupCount: count,
+      avoidSameGroup: true,
+      roster,
+      pool: roster.map(x => ({ ...x })),
       slots: Array(count * 2).fill(null),
       history: [],
       lastRevealed: null,
@@ -396,8 +481,28 @@
     };
   }
 
+  function ensureRosterArray(rawRoster, slots, pool, total) {
+    const byId = new Map();
+    const list = [];
+    const pushItem = item => {
+      if (!item || typeof item !== 'object') return;
+      const id = String(item.id || uid());
+      if (byId.has(id)) return;
+      const clean = { id, name: String(item.name || '').trim().slice(0, 32), tag: String(item.tag || '').trim().slice(0, 14) };
+      byId.set(id, clean);
+      list.push(clean);
+    };
+    if (Array.isArray(rawRoster) && rawRoster.length) {
+      rawRoster.forEach(pushItem);
+    }
+    slots.filter(Boolean).forEach(pushItem);
+    pool.forEach(pushItem);
+    while (list.length < total) list.push({ id: uid(), name: '', tag: '' });
+    return list;
+  }
+
   function normalizeState(raw) {
-    if (!raw || typeof raw !== 'object') return makeDefaultState();
+    if (!raw || typeof raw !== 'object') return makeEmptyState();
     const gc = Math.max(2, Math.min(16, Number(raw.groupCount) || 8));
     const total = gc * 2;
     const normPlayer = p => p && typeof p.name === 'string' && p.name.trim()
@@ -406,11 +511,14 @@
     const slots = Array.from({ length: total }, (_, i) => normPlayer(Array.isArray(raw.slots) ? raw.slots[i] : null));
     const pool = (Array.isArray(raw.pool) ? raw.pool : []).map(normPlayer).filter(Boolean);
     const history = (Array.isArray(raw.history) ? raw.history : []).filter(h => h && Number.isInteger(h.slotIdx) && h.player?.id);
+    const roster = ensureRosterArray(raw.roster, slots, pool, total);
     return {
       version: 1,
       group: '16',
       title: typeof raw.title === 'string' && raw.title.trim() ? raw.title.trim().slice(0, 40) : '旧雨杯 S2 · 16 强正赛抽签',
       groupCount: gc,
+      avoidSameGroup: raw.avoidSameGroup !== false,
+      roster,
       pool,
       slots,
       history,
@@ -424,7 +532,7 @@
       const saved = localStorage.getItem(STORAGE_KEY);
       if (saved) return normalizeState(JSON.parse(saved));
     } catch (_) {}
-    return makeDefaultState();
+    return makeEmptyState();
   })();
 
   let isRolling = false;
@@ -514,8 +622,94 @@
   function syncRosterTextarea() {
     const ta = document.getElementById('roster-textarea');
     if (!ta || document.activeElement === ta) return;
-    const all = [...state.slots.filter(Boolean), ...state.pool];
+    const all = (state.roster || []).filter(p => p && p.name.trim());
     ta.value = all.map(p => p.tag ? `${p.name} | ${p.tag}` : p.name).join('\n');
+  }
+
+  function normGroupTag(tag) {
+    return String(tag || '').trim().toUpperCase().replace(/\s+/g, '');
+  }
+  function isConflictPair(a, b) {
+    if (!a || !b) return false;
+    const ta = normGroupTag(a.tag), tb = normGroupTag(b.tag);
+    return Boolean(ta && tb && ta === tb);
+  }
+
+  let rosterInputTimer = null;
+  function commitRosterEntry(entryId, nextName, nextTag, immediate) {
+    const idx = (state.roster || []).findIndex(r => r.id === entryId);
+    if (idx < 0) return;
+    const cleanName = String(nextName || '').trim().slice(0, 32);
+    const cleanTag = String(nextTag || '').trim().slice(0, 14);
+    state.roster[idx].name = cleanName;
+    state.roster[idx].tag = cleanTag;
+
+    const slotIdx = state.slots.findIndex(s => s && s.id === entryId);
+    const poolIdx = state.pool.findIndex(p => p && p.id === entryId);
+
+    if (!cleanName) {
+      if (poolIdx >= 0) state.pool.splice(poolIdx, 1);
+      if (slotIdx >= 0) {
+        state.slots[slotIdx] = null;
+        state.history = state.history.filter(h => h.player?.id !== entryId);
+        if (state.lastRevealed?.player?.id === entryId) state.lastRevealed = null;
+      }
+    } else if (slotIdx >= 0) {
+      state.slots[slotIdx] = { id: entryId, name: cleanName, tag: cleanTag };
+      state.history.forEach(h => { if (h.player?.id === entryId) h.player = { id: entryId, name: cleanName, tag: cleanTag }; });
+      if (state.lastRevealed?.player?.id === entryId) state.lastRevealed.player = { id: entryId, name: cleanName, tag: cleanTag };
+    } else if (poolIdx >= 0) {
+      state.pool[poolIdx] = { id: entryId, name: cleanName, tag: cleanTag };
+    } else {
+      state.pool.push({ id: entryId, name: cleanName, tag: cleanTag });
+    }
+
+    if (immediate) {
+      clearTimeout(rosterInputTimer);
+      saveAndSync();
+    } else {
+      clearTimeout(rosterInputTimer);
+      rosterInputTimer = setTimeout(() => saveAndSync(), 140);
+    }
+  }
+
+  function renderRosterForm() {
+    const grid = document.getElementById('roster-form-grid');
+    if (!grid) return;
+    const activeEl = document.activeElement;
+    if (activeEl && grid.contains(activeEl)) {
+      // 用户正在某行输入时，仅更新已落位高亮类，避免打断中文输入法组合
+      const placedIds = new Set(state.slots.filter(Boolean).map(s => s.id));
+      grid.querySelectorAll('.rf-row').forEach(row => {
+        row.classList.toggle('is-placed', placedIds.has(row.dataset.rosterId));
+      });
+      return;
+    }
+    const placedIds = new Set(state.slots.filter(Boolean).map(s => s.id));
+    grid.innerHTML = (state.roster || []).map((r, i) => `
+      <div class="rf-row ${placedIds.has(r.id) ? 'is-placed' : ''}" data-roster-id="${esc(r.id)}">
+        <span class="rf-idx">${String(i + 1).padStart(2, '0')}</span>
+        <input type="text" class="rf-in rf-name" maxlength="32" value="${esc(r.name)}" placeholder="第 ${String(i + 1).padStart(2, '0')} 位选手名" aria-label="第 ${i + 1} 位选手名">
+        <input type="text" class="rf-in rf-tag" list="draw-tag-presets" maxlength="14" value="${esc(r.tag)}" placeholder="组别(选填)" aria-label="第 ${i + 1} 位组别">
+        <button type="button" class="rf-clr" title="清空这一行">×</button>
+      </div>
+    `).join('');
+
+    grid.querySelectorAll('.rf-row').forEach(row => {
+      const id = row.dataset.rosterId;
+      const nameIn = row.querySelector('.rf-name');
+      const tagIn = row.querySelector('.rf-tag');
+      const clrBtn = row.querySelector('.rf-clr');
+      nameIn.oninput = () => commitRosterEntry(id, nameIn.value, tagIn.value, false);
+      nameIn.onblur = () => commitRosterEntry(id, nameIn.value, tagIn.value, true);
+      tagIn.oninput = () => commitRosterEntry(id, nameIn.value, tagIn.value, false);
+      tagIn.onblur = () => commitRosterEntry(id, nameIn.value, tagIn.value, true);
+      clrBtn.onclick = () => {
+        nameIn.value = '';
+        tagIn.value = '';
+        commitRosterEntry(id, '', '', true);
+      };
+    });
   }
 
   function renderAll() {
@@ -523,10 +717,12 @@
     if (titleIn && document.activeElement !== titleIn) titleIn.value = state.title;
     const gcSel = document.getElementById('group-count-select');
     if (gcSel) gcSel.value = String(state.groupCount);
+    const avoidCk = document.getElementById('avoid-same-group');
+    if (avoidCk) avoidCk.checked = state.avoidSameGroup !== false;
 
     const total = state.slots.length;
     const filled = state.slots.filter(Boolean).length;
-    document.getElementById('pool-count-chip').textContent = `剩余 ${state.pool.length} 人`;
+    document.getElementById('pool-count-chip').textContent = `待抽 ${state.pool.length} 人`;
     document.getElementById('slots-count-chip').textContent = `已落位 ${filled} / ${total}`;
 
     const nextIdx = nextEmptySlot();
@@ -546,8 +742,10 @@
           : `全部 ${total} 个席位已落位（可继续自由拖拽调位）`;
         nameEl.innerHTML = `${esc(lr.player.name)}${lr.player.tag ? `<span class="tag-pill ${isSeedTag(lr.player.tag)?'is-seed':''}">${esc(lr.player.tag)}</span>` : ''}`;
       } else {
-        subEl.textContent = nextIdx >= 0 ? `下一签将落位至 ${slotLabel(nextIdx)}` : '对阵表已满';
-        nameEl.textContent = state.pool.length ? '准备抽签' : '抽签池为空';
+        subEl.textContent = state.pool.length
+          ? (nextIdx >= 0 ? `下一签将落位至 ${slotLabel(nextIdx)}` : '对阵表已满')
+          : '请在下方输入框填写参赛选手名单（或批量粘贴）后开始抽签';
+        nameEl.textContent = state.pool.length ? '准备抽签' : '等待填写名单';
       }
     }
 
@@ -576,7 +774,9 @@
     // 渲染左侧抽签池
     const poolGrid = document.getElementById('pool-grid');
     if (!state.pool.length) {
-      poolGrid.innerHTML = '<div class="pool-empty">抽签池已全部抽完（点右侧选手「×」可退回池中）</div>';
+      poolGrid.innerHTML = filled > 0
+        ? '<div class="pool-empty">抽签池已全部抽完（点右侧选手「×」可退回池中）</div>'
+        : '<div class="pool-empty">暂未填写选手 · 在上方表格输入名字即可自动加入抽签池</div>';
     } else {
       poolGrid.innerHTML = state.pool.map(p => `
         <div class="pool-chip ${selectedPoolId === p.id ? 'selected-pool' : ''}" draggable="true" data-pool-id="${esc(p.id)}">
@@ -591,8 +791,9 @@
     let gh = '';
     for (let g = 0; g < state.groupCount; g++) {
       const iA = g * 2, iB = g * 2 + 1;
+      const sameWarn = state.avoidSameGroup !== false && isConflictPair(state.slots[iA], state.slots[iB]);
       gh += `<article class="group-card">
-        <div class="group-head"><strong>第 ${g + 1} 组对阵</strong><span>MATCH ${String(g + 1).padStart(2, '0')}</span></div>
+        <div class="group-head"><strong>第 ${g + 1} 组对阵${sameWarn ? '<span class="group-warn">⚠ 同组相遇</span>' : ''}</strong><span>MATCH ${String(g + 1).padStart(2, '0')}</span></div>
         <div class="match-slots">
           ${renderSlotHtml(iA, 'a', nextIdx)}
           ${renderSlotHtml(iB, 'b', nextIdx)}
@@ -600,6 +801,7 @@
       </article>`;
     }
     groupsGrid.innerHTML = gh;
+    renderRosterForm();
     syncRosterTextarea();
     bindDynamicEvents();
   }
@@ -792,6 +994,80 @@
     if (e.target === poolGridEl && selectedSlotIdx !== null) returnSlotToPool(selectedSlotIdx);
   };
 
+  function shuffleCopy(arr) {
+    const a = arr.slice();
+    for (let i = a.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [a[i], a[j]] = [a[j], a[i]];
+    }
+    return a;
+  }
+
+  // 防死锁首轮同组回避回溯求解器（N <= 32，实测 <1ms）
+  function solveAvoidancePlacement(slotsArr, poolArr) {
+    const emptyIdxs = [];
+    for (let i = 0; i < slotsArr.length; i++) if (!slotsArr[i]) emptyIdxs.push(i);
+    const need = Math.min(emptyIdxs.length, poolArr.length);
+    if (!need) return [];
+    const targetSlots = emptyIdxs.slice(0, need);
+    // 先把已有对手的半空组排在前面，显著剪枝提速
+    targetSlots.sort((a, b) => (slotsArr[b ^ 1] ? 1 : 0) - (slotsArr[a ^ 1] ? 1 : 0));
+    const candidates = shuffleCopy(poolArr);
+    const work = slotsArr.slice();
+    const used = new Array(candidates.length).fill(false);
+    let steps = 0;
+    const MAX_STEPS = 12000;
+
+    function dfs(depth) {
+      if (depth === targetSlots.length) return true;
+      if (++steps > MAX_STEPS) return false;
+      const sIdx = targetSlots[depth];
+      const opp = work[sIdx ^ 1];
+      const triedTags = new Set();
+      for (let i = 0; i < candidates.length; i++) {
+        if (used[i]) continue;
+        const cand = candidates[i];
+        if (opp && isConflictPair(opp, cand)) continue;
+        const tagKey = normGroupTag(cand.tag);
+        if (triedTags.has(tagKey)) continue;
+        triedTags.add(tagKey);
+        used[i] = true;
+        work[sIdx] = cand;
+        if (dfs(depth + 1)) return true;
+        work[sIdx] = null;
+        used[i] = false;
+      }
+      return false;
+    }
+
+    if (!dfs(0)) return null;
+    return targetSlots.map(sIdx => ({ slotIdx: sIdx, player: work[sIdx] }));
+  }
+
+  function pickCandidateForSlot(slotIdx) {
+    const poolSnapshot = state.pool.slice();
+    if (!poolSnapshot.length) return { chosen: null, relaxed: false };
+    if (state.avoidSameGroup === false) {
+      return { chosen: poolSnapshot[Math.floor(Math.random() * poolSnapshot.length)], relaxed: false };
+    }
+    const opp = state.slots[slotIdx ^ 1];
+    const shuffled = shuffleCopy(poolSnapshot);
+    const strictValid = [];
+    for (const cand of shuffled) {
+      if (opp && isConflictPair(opp, cand)) continue;
+      const nextSlots = state.slots.slice();
+      nextSlots[slotIdx] = cand;
+      const remPool = poolSnapshot.filter(x => x.id !== cand.id);
+      if (solveAvoidancePlacement(nextSlots, remPool) !== null) {
+        strictValid.push(cand);
+      }
+    }
+    if (strictValid.length) return { chosen: strictValid[Math.floor(Math.random() * strictValid.length)], relaxed: false };
+    const localValid = shuffled.filter(cand => !(opp && isConflictPair(opp, cand)));
+    if (localValid.length) return { chosen: localValid[0], relaxed: true };
+    return { chosen: shuffled[0], relaxed: true };
+  }
+
   function drawOneAnimated() {
     const slotIdx = nextEmptySlot();
     if (isRolling || !state.pool.length || slotIdx < 0) return;
@@ -805,8 +1081,7 @@
     renderAll();
 
     const poolSnapshot = state.pool.slice();
-    const pickIndex = Math.floor(Math.random() * poolSnapshot.length);
-    const chosen = poolSnapshot[pickIndex];
+    const { chosen, relaxed } = pickCandidateForSlot(slotIdx);
     publishEvent({ type: 'rolling', slotIdx, candidates: poolSnapshot.map(p => p.name) });
 
     let step = 0;
@@ -831,6 +1106,7 @@
         playTone(660, 0.14, 0.09, 'triangle');
         setTimeout(() => playTone(880, 0.22, 0.08, 'triangle'), 95);
         saveAndSync({ type: 'reveal', player: chosen, slotIdx });
+        if (relaxed) showToast('当前同组人数无法完全回避，已按最小冲突自动落位');
         setTimeout(() => { justLandedIdx = null; }, 750);
       }
     }
@@ -839,32 +1115,52 @@
 
   function drawAllRemaining() {
     if (isRolling || !state.pool.length) return;
-    const shuffled = state.pool.slice();
-    for (let i = shuffled.length - 1; i > 0; i--) {
-      const j = Math.floor(Math.random() * (i + 1));
-      [shuffled[i], shuffled[j]] = [shuffled[j], shuffled[i]];
-    }
     let placed = 0;
-    for (let i = 0; i < state.slots.length && shuffled.length; i++) {
-      if (!state.slots[i]) {
-        const p = shuffled.shift();
-        state.slots[i] = p;
-        state.history.push({ player: p, slotIdx: i });
-        state.lastRevealed = { player: p, slotIdx: i, at: Date.now() };
-        placed++;
+    let relaxed = false;
+    if (state.avoidSameGroup !== false) {
+      const plan = solveAvoidancePlacement(state.slots, state.pool);
+      if (plan && plan.length) {
+        plan.sort((a, b) => a.slotIdx - b.slotIdx);
+        const placedIds = new Set();
+        for (const item of plan) {
+          state.slots[item.slotIdx] = item.player;
+          state.history.push({ player: item.player, slotIdx: item.slotIdx });
+          state.lastRevealed = { player: item.player, slotIdx: item.slotIdx, at: Date.now() };
+          placedIds.add(item.player.id);
+          placed++;
+        }
+        state.pool = state.pool.filter(p => !placedIds.has(p.id));
+      } else {
+        relaxed = true;
       }
     }
-    state.pool = shuffled;
+    if (placed === 0) {
+      const shuffled = shuffleCopy(state.pool);
+      for (let i = 0; i < state.slots.length && shuffled.length; i++) {
+        if (!state.slots[i]) {
+          const p = shuffled.shift();
+          state.slots[i] = p;
+          state.history.push({ player: p, slotIdx: i });
+          state.lastRevealed = { player: p, slotIdx: i, at: Date.now() };
+          placed++;
+        }
+      }
+      state.pool = shuffled;
+    }
     selectedSlotIdx = null; selectedPoolId = null; targetEmptyIdx = null;
     playTone(780, 0.18, 0.08, 'triangle');
     saveAndSync({ type: 'batch' });
-    showToast(`已一次性随机抽完剩余 ${placed} 位选手`);
+    showToast(relaxed
+      ? `同组标签过多无法严格回避，已最小冲突随机抽完 ${placed} 位选手`
+      : `已一次性随机抽完剩余 ${placed} 位选手${state.avoidSameGroup !== false ? '（已自动首轮同组回避）' : ''}`);
   }
 
   function parseRosterLines(text) {
     return String(text || '').split(/\r?\n/).map(l => l.trim()).filter(Boolean).map(line => {
-      const [namePart, tagPart] = line.split(/[|｜]/).map(s => s.trim());
-      return namePart ? { id: uid(), name: namePart.slice(0, 32), tag: (tagPart || '').slice(0, 14) } : null;
+      const parts = line.split(/[|｜\t,，]/).map(s => s.trim());
+      const namePart = parts[0] || '';
+      const tagPart = parts.slice(1).join(' ').trim();
+      return namePart ? { id: uid(), name: namePart.slice(0, 32), tag: tagPart.slice(0, 14) } : null;
     }).filter(Boolean);
   }
 
@@ -880,9 +1176,75 @@
     state.groupCount = gc;
     state.slots = Array.from({ length: total }, (_, i) => state.slots[i] || null);
     if (removed.length) state.pool.push(...removed);
+    while ((state.roster || []).length < total) state.roster.push({ id: uid(), name: '', tag: '' });
     selectedSlotIdx = null; targetEmptyIdx = null;
     saveAndSync();
     showToast(`已调整为 ${gc} 组对阵（共 ${total} 席）`);
+  };
+  document.getElementById('avoid-same-group').onchange = e => {
+    state.avoidSameGroup = e.target.checked === true;
+    saveAndSync();
+    showToast(state.avoidSameGroup ? '已开启首轮同组回避' : '已关闭首轮同组回避（纯随机）');
+  };
+  document.getElementById('btn-add-roster-row').onclick = () => {
+    state.roster.push({ id: uid(), name: '', tag: '' });
+    renderRosterForm();
+    const lastIn = document.querySelector('#roster-form-grid .rf-row:last-child .rf-name');
+    if (lastIn) lastIn.focus();
+  };
+  document.getElementById('btn-clear-all').onclick = () => {
+    if (isRolling) return;
+    const hasAny = state.slots.some(Boolean) || state.pool.length > 0 || (state.roster || []).some(r => r.name);
+    if (hasAny && !confirm('确定清空全部选手名单与对阵格？')) return;
+    state = makeEmptyState(state.groupCount, state.title);
+    state.avoidSameGroup = document.getElementById('avoid-same-group')?.checked !== false;
+    selectedSlotIdx = null; selectedPoolId = null; targetEmptyIdx = null;
+    saveAndSync({ type: 'reset' });
+    showToast('已清空全部名单，可直接自由填写');
+  };
+  document.getElementById('btn-sync-prematch').onclick = async () => {
+    const first16 = Array.from({ length: 16 }, (_, i) => state.slots[i]?.name || '待定');
+    if (!first16.some(n => n !== '待定')) {
+      showToast('请先抽签落位后再同步到赛前候场大屏');
+      return;
+    }
+    const bKey = window.BROADCAST_STATE_KEY || 'jiuyu_broadcast_v2';
+    try {
+      const raw = localStorage.getItem(bKey);
+      if (raw || window.SYNC_CHANNEL) {
+        const cur = raw ? JSON.parse(raw) : { schemaVersion: 2, revision: 0, prematchData: {} };
+        const pm = cur.prematchData && typeof cur.prematchData === 'object' ? { ...cur.prematchData } : {};
+        const br = pm.bracket && typeof pm.bracket === 'object' ? { ...pm.bracket } : {};
+        br.r16 = first16;
+        br.wqf = Array(8).fill('待定');
+        br.wsf = Array(4).fill('待定');
+        br.wf = Array(2).fill('待定');
+        br.gf = Array(2).fill('待定');
+        br.champ = '待定';
+        pm.bracket = br;
+        pm.poster = '';
+        cur.prematchData = pm;
+        cur.revision = (Number(cur.revision) || 0) + 1;
+        cur.updatedAt = Date.now();
+        if (!cur._sync || typeof cur._sync !== 'object') cur._sync = { versions: {} };
+        if (!cur._sync.versions || typeof cur._sync.versions !== 'object') cur._sync.versions = {};
+        cur._sync.versions.prematchData = [Date.now(), 'draw16'];
+        cur._sync.pending = true;
+        localStorage.setItem(bKey, JSON.stringify(cur));
+        showToast('已一键同步 16 强对阵到赛前候场大屏（导播台与 OBS 实时更新）');
+        return;
+      }
+    } catch (_) {}
+    // 纯 Go 独立抽签 EXE（不同端口）回退为复制 8 组格式文本
+    const pairs = [];
+    for (let g = 0; g < 8; g++) pairs.push(`${first16[g * 2]} | ${first16[g * 2 + 1]}`);
+    const txt = pairs.join('\n');
+    try {
+      await navigator.clipboard.writeText(txt);
+      showToast('独立抽签模式：已复制 8 组对阵文本，去导播台「批量编辑 16 强首轮」粘贴即可');
+    } catch (_) {
+      prompt('复制以下 8 组对阵粘贴到导播台「赛前候场大屏」：', txt);
+    }
   };
   document.getElementById('btn-draw-one').onclick = drawOneAnimated;
   document.getElementById('btn-draw-all').onclick = drawAllRemaining;
@@ -914,17 +1276,22 @@
   };
   document.getElementById('btn-reset-default').onclick = () => {
     if (isRolling) return;
-    if (!confirm('确定恢复默认 16 强示例名单（4 位直邀 + A–F 组 12 人）并清空当前对阵？')) return;
+    if (!confirm('确定填入 16 强演示示例名单（4 位直邀 + A–F 组 12 人）并清空当前对阵？')) return;
     state = makeDefaultState(state.groupCount, state.title);
+    state.avoidSameGroup = document.getElementById('avoid-same-group')?.checked !== false;
     selectedSlotIdx = null; selectedPoolId = null; targetEmptyIdx = null;
     saveAndSync({ type: 'reset' });
-    showToast('已重置为示例名单');
+    showToast('已填入演示示例名单');
   };
   document.getElementById('btn-apply-roster').onclick = () => {
     const items = parseRosterLines(document.getElementById('roster-textarea').value);
     if (!items.length) { showToast('名单为空，请每行至少填写一位选手姓名'); return; }
-    state.pool = items;
-    state.slots = Array(state.groupCount * 2).fill(null);
+    const total = state.groupCount * 2;
+    const roster = items.map(x => ({ ...x }));
+    while (roster.length < total) roster.push({ id: uid(), name: '', tag: '' });
+    state.roster = roster;
+    state.pool = items.map(x => ({ ...x }));
+    state.slots = Array(total).fill(null);
     state.history = [];
     state.lastRevealed = null;
     selectedSlotIdx = null; selectedPoolId = null; targetEmptyIdx = null;
@@ -936,9 +1303,19 @@
     const existingNames = new Set([...state.pool, ...state.slots.filter(Boolean)].map(x => x.name));
     const fresh = items.filter(x => !existingNames.has(x.name));
     if (!fresh.length) { showToast('没有检测到新的选手名称'); return; }
-    state.pool.push(...fresh);
+    for (const item of fresh) {
+      const emptyRow = state.roster.find(r => !r.name.trim());
+      if (emptyRow) {
+        emptyRow.id = item.id;
+        emptyRow.name = item.name;
+        emptyRow.tag = item.tag;
+      } else {
+        state.roster.push({ ...item });
+      }
+      state.pool.push({ ...item });
+    }
     saveAndSync();
-    showToast(`已追加 ${fresh.length} 位新选手进入抽签池`);
+    showToast(`已填入 ${fresh.length} 位新选手进入抽签池`);
   };
   document.getElementById('btn-cancel-select').onclick = () => {
     selectedSlotIdx = null; selectedPoolId = null; renderAll();

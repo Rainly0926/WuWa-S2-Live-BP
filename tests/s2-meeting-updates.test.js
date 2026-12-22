@@ -440,3 +440,46 @@ test('S2-Rule10: 比赛全流程逐页完整展示螃蟹账号官方赞助（同
   const goSrc = read('packaging/jiuyu-draw-standalone/main.go');
   assert.ok(goSrc.includes('/images/crab-icon.webp') && goSrc.includes('/guide.png'), 'standalone draw Go server must embed sponsor & guild logos');
 });
+
+test('S2-Rule11: 12/22 全部 7 项客户端与 BP/抽签/赛程/直播链接/画质/露希尔修复回归验证', () => {
+  // 1. 选手端 BP 禁角色：无叉号、不发黑、放大到 52×52
+  const pHtml = read('player.html');
+  assert.ok(!pHtml.includes("content: '✕'"), 'player.html must remove X overlay on banned avatars');
+  assert.ok(pHtml.includes('width: 52px; height: 52px;'), 'player.html banned avatar must be enlarged to 52x52');
+  assert.ok(!pHtml.includes('opacity: 0.22;'), 'player.html disabled cards must not be overly dark (0.22)');
+
+  // 2. 直播间 BP 禁角色：去掉斜线并改成 72×72 正方形，obs-raincourt.css 同步
+  const oHtml = read('obs.html');
+  const rCss = read('obs-raincourt.css');
+  assert.ok(oHtml.includes('width:72px!important;flex:0 0 72px!important;height:72px!important'), 'obs.html ban slot must be 72x72 square');
+  assert.ok(!oHtml.includes('<div class="es-ban-slash"></div>'), 'obs.html renderBanCards must not emit slash element');
+  assert.ok(oHtml.includes('.es-ban-slash{display:none!important}'), 'obs.html must hide ban slash');
+  assert.ok(rCss.includes('width:72px!important;flex:0 0 72px!important;height:72px!important'), 'obs-raincourt.css must stay synced with obs.html');
+  assert.ok(read('broadcast.css').includes('#bp-character-reveal[data-kind^="ban"] .reveal-ban-slash{display:none!important}'), 'broadcast.css reveal ban slash must be hidden');
+
+  // 3. 未来赛程可视化编辑区 + note 字段 + 悬浮栏联动
+  const ctrlJs = read('broadcast-controls.js');
+  const bJs = read('broadcast.js');
+  assert.ok(ctrlJs.includes('id="stu-schedule-fold"') && ctrlJs.includes('data-sched-tab="future"'), 'studio must expose dedicated visual future schedule editor');
+  assert.ok(bJs.includes('sched-future-note') && bJs.includes("it.bo?' · '+it.bo:''"), 'broadcast.js future schedule must render bo and note');
+  const M = require('../broadcast-model.js');
+  const sn = M.normalize({ scheduleData: { todayMatches: [], futureMatches: [{ time: '12月25日 20:00', round: '半决赛', p1: '甲', p2: '乙', caster: '解说A', bo: 'BO5', note: '淘汰赛' }] } });
+  assert.equal(sn.scheduleData.todayMatches.length, 0, 'explicit empty todayMatches must stay empty');
+  assert.equal(sn.scheduleData.futureMatches[0].note, '淘汰赛');
+
+  // 4. 抽签默认自由填写（不再默认灌死固定名单），保留同组回避与同步大屏
+  const dHtml = read('draw.html');
+  assert.ok(dHtml.includes('id="roster-form-grid"') && dHtml.includes('return makeEmptyState();'), 'draw.html must default to free-editable empty slots');
+  assert.ok(dHtml.includes('id="avoid-same-group"') && dHtml.includes('solveAvoidancePlacement'), 'draw.html must support deadlock-free same-group avoidance');
+  assert.ok(dHtml.includes('id="btn-sync-prematch"'), 'draw.html must support one-click sync to prematch');
+  assert.ok(!ctrlJs.includes("localStorage.getItem('jiuyu_draw16_state_v1')"), 'broadcast-controls.js must not rely exclusively on broken draw key');
+
+  // 5. 切比赛实况不自动跳直播间 + 链接可清除 + 链接可直达 + 原画内嵌 + 真 1080p 采集
+  assert.ok(!ctrlJs.includes('id="quick-auto-open" checked'), 'quick-auto-open must NOT be checked by default');
+  assert.ok(ctrlJs.includes('data-plat-clear=') && ctrlJs.includes('data-plat-open=') && ctrlJs.includes('clearLinkState('), 'studio must support explicit open and clear link controls');
+  assert.ok(read('stream-signaling.js').includes("degradationPreference='maintain-resolution'"), 'stream-signaling.js must preserve resolution and configure bitrate');
+  assert.ok(read('stream.html').includes('bitrate:8000000') && read('stream.html').includes("contentHint='detail'"), 'stream.html must configure 8Mbps 1080p detail stream');
+
+  // 6. 露希尔已移除
+  assert.ok(!read('characters-data.js').includes('露希尔') && !read('character-media.js').includes('lucielle'), '露希尔 must be removed from roster and media registry');
+});

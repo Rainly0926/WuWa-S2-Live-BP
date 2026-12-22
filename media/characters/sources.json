@@ -611,18 +611,6 @@
     "artSha256": "c8ae9c5706aa44b180a4795d4ea7b72c1b5bf661a5145aec40d8b8dc2e5a64d2",
     "voiceSha256": "ab36088f48b69d3aecbea4a8dff47e54e20d65270a965f568bbf32f589da8b12"
   },
-  "lucielle": {
-    "name": "露希尔",
-    "sourcePage": "https://www.taptap.cn/moment/872783115058154603",
-    "sourceImage": "https://img2-tc.tapimg.com/moment/etag/tc_1795139463498_102bbe3d77ffb119.png",
-    "sourceVoice": "",
-    "voiceText": "放心，接下来就交给我吧！",
-    "visualType": "official-artwork-motion",
-    "art": "media/characters/lucielle/art.webp",
-    "voice": "",
-    "artSha256": "932edc0b552438ad364d8619e83d969d69f54d1f0f00983028689952e83df146",
-    "voiceSha256": ""
-  },
   "wln": {
     "name": "维里奈",
     "sourcePage": "https://mc.kurogames.com/main",

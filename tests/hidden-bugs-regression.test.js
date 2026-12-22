@@ -185,7 +185,7 @@ test('H9: stream-signaling.js 单条 ICE 候选失败不中断 WebRTC 应答握�
   assert.ok(sent.some(m => m.type === 'answer' && m.sessionId === 's1'), 'receiver must still send answer despite one bad ICE candidate');
 });
 
-test('M1: 63 名角色语音字幕均不含原始 HTML 标签（如 <br/>）', () => {
+test('M1: 62 名角色语音字幕均不含原始 HTML 标签（如 <br/>）', () => {
   const media = require('../character-media.js');
   for (const [id, entry] of Object.entries(media)) {
     const vt = entry?.voiceText || '';

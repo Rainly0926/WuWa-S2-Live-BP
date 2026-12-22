@@ -120,3 +120,65 @@ test('Desktop home UI: contains zero .bat/GitHub dependency and supports JIUYU i
   assert.match(html, /persist:player-b/);
   assert.doesNotMatch(html, /rainly0926\.github\.io/, 'desktop bundle must never depend on GitHub Pages');
 });
+
+test('Electron live-view-manager: allowlist, UA sanitization, zero-reload sync, and packaging WEB_FILES integrity', () => {
+  const { isAllowedLiveEmbedUrl, sanitizeDesktopChromeUA, createLiveViewManager } = require(path.join(REPO, 'packaging', 'electron', 'live-view-manager.js'));
+  assert.equal(isAllowedLiveEmbedUrl('https://www.douyin.com/jingxuan/search/abc?live_web_rid=615189692639'), true);
+  assert.equal(isAllowedLiveEmbedUrl('https://live.douyin.com/123456'), true);
+  assert.equal(isAllowedLiveEmbedUrl('https://live.kuaishou.com/u/test'), true);
+  assert.equal(isAllowedLiveEmbedUrl('https://live.bilibili.com/12345'), true);
+  assert.equal(isAllowedLiveEmbedUrl('https://evil.com/phish'), false);
+  assert.equal(isAllowedLiveEmbedUrl('douyin://live/123'), false);
+  assert.equal(isAllowedLiveEmbedUrl('javascript:alert(1)'), false);
+
+  const ua = sanitizeDesktopChromeUA('Mozilla/5.0 Chrome/130.0.0.0 Electron/33.0.0 jiuyu-cup/1.0 Safari/537.36');
+  assert.ok(!/Electron\//i.test(ua) && /Chrome\/130/.test(ua));
+
+  // Verify zero-reload sync & auto-hide behavior on mock WebContentsView
+  const loadCalls = [];
+  const visibleLog = [];
+  const mutedLog = [];
+  class FakeWebContentsView {
+    constructor() {
+      this.webContents = {
+        _url: '',
+        isDestroyed: () => false,
+        setUserAgent: () => {},
+        setAudioMuted: m => mutedLog.push(m),
+        setWindowOpenHandler: () => {},
+        on: () => {},
+        getURL: () => this.webContents._url,
+        loadURL: u => { this.webContents._url = u; loadCalls.push(u); return Promise.resolve(); },
+        destroy: () => {},
+      };
+    }
+    setBounds() {}
+    setVisible(v) { visibleLog.push(v); }
+  }
+  const fakeElectron = {
+    WebContentsView: FakeWebContentsView,
+    BrowserWindow: class {},
+    session: { fromPartition: () => ({ getUserAgent: () => 'Mozilla/5.0 Electron/33.0 Chrome/130.0', setUserAgent: () => {}, setPermissionRequestHandler: () => {} }) },
+  };
+  const mgr = createLiveViewManager(fakeElectron);
+  const hostWin = { isDestroyed: () => false, once: () => {}, contentView: { addChildView: () => {}, removeChildView: () => {} }, webContents: { send: () => {} } };
+
+  mgr.sync(hostWin, { slots: { 1: { enabled: true, url: 'https://live.douyin.com/888', visible: true, muted: false, bounds: { x: 10, y: 20, width: 1280, height: 720 } } } });
+  // Re-syncing same URL with hidden=true (e.g. during transition) must NOT reload URL
+  mgr.sync(hostWin, { slots: { 1: { enabled: true, url: 'https://live.douyin.com/888', visible: false, muted: true, bounds: { x: 10, y: 20, width: 1280, height: 720 } } } });
+  assert.deepEqual(loadCalls, ['https://live.douyin.com/888']);
+  assert.equal(visibleLog[visibleLog.length - 1], false);
+  assert.equal(mutedLog[mutedLog.length - 1], true);
+
+  // Verify build_windows_client.py WEB_FILES all exist on disk and include required runtime files
+  const buildPy = fs.readFileSync(path.join(REPO, 'packaging', 'electron', 'build_windows_client.py'), 'utf8');
+  const m = buildPy.match(/WEB_FILES\s*=\s*\[([\s\S]*?)\]/);
+  assert.ok(m);
+  const files = [...m[1].matchAll(/'([^']+)'/g)].map(x => x[1]);
+  for (const rel of ['bp-arena.js', 'bp-live-layout.js', 'characters-data.js', 'console-ui.js', 'console.css', 'draw-sync.js', 'live-media.js', 'stream-signaling.js', 'sync-security.js', 'theme-wuwa-deep.css']) {
+    assert.ok(files.includes(rel), `WEB_FILES must include ${rel}`);
+  }
+  for (const rel of files) {
+    assert.ok(fs.existsSync(path.join(REPO, rel)), `WEB_FILES entry missing on disk: ${rel}`);
+  }
+});

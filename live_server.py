@@ -103,7 +103,7 @@ def validate_room(url):
     if not isinstance(url, str) or len(url)>4000:
         raise ValueError('直播间链接无效')
     u=urlsplit(url)
-    if u.scheme!='https' or u.netloc!='live.bilibili.com' or not re.fullmatch(r'/(?:blanc/)?\d+/?',u.path):
+    if u.scheme.lower() not in ('http','https') or u.netloc.lower()!='live.bilibili.com' or not re.fullmatch(r'/(?:blanc/|h5/)?\d+/?',u.path,re.I):
         raise ValueError('目前支持 https://live.bilibili.com/房间号；其他平台请使用视频直链或投屏')
     return 'https://live.bilibili.com/'+u.path.rstrip('/').split('/')[-1]
 

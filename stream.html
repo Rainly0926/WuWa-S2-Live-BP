@@ -68,6 +68,7 @@ body::before{content:'';position:fixed;inset:0;pointer-events:none;
 
 /* main layout */
 #main{display:grid;grid-template-columns:1fr 320px;gap:14px;}
+@media(max-width:820px){#main{grid-template-columns:1fr;}#preview-box{min-height:280px;}}
 
 /* preview panel */
 #preview-panel{
@@ -276,11 +277,11 @@ body::before{content:'';position:fixed;inset:0;pointer-events:none;
 <div id="toast"></div>
 
 <script>
-/* ══ 配置 ══ */
+/* ══ 配置（真 1080p 高码率，拒绝糊屏） ══ */
 const QUALITY={
-  high:  {width:1920,height:1080,frameRate:30,bitrate:4000000},
-  medium:{width:1280,height:720, frameRate:24,bitrate:2000000},
-  low:   {width:854, height:480, frameRate:20,bitrate:800000},
+  high:  {width:1920,height:1080,frameRate:60,bitrate:8000000,minBitrate:3500000},
+  medium:{width:1920,height:1080,frameRate:30,bitrate:5500000,minBitrate:2200000},
+  low:   {width:1280,height:720, frameRate:30,bitrate:3000000,minBitrate:1200000},
 };
 
 /* ══ 状态 ══ */
@@ -291,9 +292,11 @@ let croppedTrack=null;
 let isStreaming=false;
 let qualityKey='high';
 let obsConnected=false;
+let statsTimer=null;
 const CH=window.SYNC_CHANNEL;
 const signalSender=window.StreamSignaling.createSender({
   createPeer:()=>new RTCPeerConnection({iceServers:window.StreamSignaling.getIceServers()}),
+  getVideoConfig:()=>QUALITY[qualityKey],
   send:data=>sendSignal(data.type==='offer'?{...data,quality:qualityKey}:data),
   onAnswer:()=>{
     obsConnected=true;
@@ -402,7 +405,7 @@ function setQuality(key,btn){
   document.querySelectorAll('.q-btn').forEach(b=>b.classList.remove('active'));
   btn.classList.add('active');
   document.getElementById('info-quality').textContent=
-    key==='high'?'高质量 (1080p)':key==='medium'?'中等 (720p)':'流畅 (480p)';
+    key==='high'?'原画高清 (1080p60·8M)':key==='medium'?'超清 (1080p30·5.5M)':'流畅 (720p30·3M)';
 }
 
 /* ══ 投屏控制 ══ */
@@ -420,15 +423,17 @@ async function startStream(){
   document.getElementById('info-state').textContent='获取画面中...';
 
   try{
-    // 1. 获取屏幕（含系统音频）
+    // 1. 获取屏幕（含系统音频，强制不自动降分辨率）
     localStream=await navigator.mediaDevices.getDisplayMedia({
-      video:{width:q.width,height:q.height,frameRate:q.frameRate,cursor:'never'},
+      video:{width:{ideal:q.width,max:2560},height:{ideal:q.height,max:1440},frameRate:{ideal:q.frameRate,max:60},resizeMode:'none',cursor:'never'},
       audio:{
         echoCancellation:false,
         noiseSuppression:false,
         autoGainControl:false,
         sampleRate:48000,
       },
+      selfBrowserSurface:'exclude',
+      surfaceSwitching:'include',
     });
   }catch(e){
     toast('未选择画面或已取消');
@@ -449,12 +454,35 @@ async function startStream(){
   const captured=localStream;
   const videoTrack=captured.getVideoTracks()[0];
   if(!videoTrack){stopStream();toast('没有获取到画面，请重新选择分享窗口');return;}
+  try{videoTrack.contentHint='detail';}catch(_){}
   videoTrack.onended=()=>{if(localStream===captured)stopStream();};
+  try{
+    const st=videoTrack.getSettings?.()||{};
+    if(st.width&&st.height){
+      document.getElementById('info-quality').textContent=`${st.width}×${st.height} @${Math.round(st.frameRate||q.frameRate)}fps`;
+      if(st.width<1280||st.height<720)toast('提示：当前窗口分辨率偏低（'+st.width+'×'+st.height+'），建议把直播间点【网页全屏】以获得清晰 1080p！',4800);
+    }
+  }catch(_){}
   try{const saved=JSON.parse(localStorage.getItem(cropKey())||'null');if(saved&&saved.w>0.05&&saved.h>0.05)cropRect=saved;}catch(e){}
   vid.onloadedmetadata=()=>drawCropBox();
-  try{await signalSender.start(croppedStream(captured));}
+  try{await signalSender.start(buildOutboundStream(captured),q);}
   catch(error){if(localStream===captured)stopStream();toast('投屏连接失败：'+error.message);return;}
   if(localStream!==captured)return;
+  if(typeof clearInterval==='function')clearInterval(statsTimer);
+  let lastBytes=0,lastTs=0;
+  if(typeof setInterval==='function')statsTimer=setInterval(async()=>{
+    const peer=signalSender.getPeer?.();if(!peer)return;
+    try{
+      const report=await peer.getStats();
+      report.forEach(s=>{
+        if(s.type==='outbound-rtp'&&s.kind==='video'&&s.frameWidth&&s.frameHeight){
+          const kbps=lastTs>0&&s.timestamp>lastTs?Math.round(((s.bytesSent-lastBytes)*8)/(s.timestamp-lastTs)):0;
+          lastBytes=s.bytesSent;lastTs=s.timestamp;
+          document.getElementById('info-quality').textContent=`${s.frameWidth}×${s.frameHeight} · ${Math.round(s.framesPerSecond||0)}fps${kbps?' · '+(kbps/1000).toFixed(1)+'M':''}`;
+        }
+      });
+    }catch(_){}
+  },2000);
 
   isStreaming=true;cropUI(true);
   btn.disabled=false;
@@ -470,6 +498,8 @@ async function startStream(){
 }
 
 function stopStream(){
+  if(typeof clearInterval==='function')clearInterval(statsTimer);
+  statsTimer=null;
   signalSender.stop();cropUI(false);
   if(croppedTrack){try{croppedTrack.stop();}catch(_){}croppedTrack=null;}
   if(localStream){localStream.getTracks().forEach(t=>t.stop());localStream=null;}
@@ -522,8 +552,8 @@ function toast(msg,dur=2800){
   }
 })();
 
-/* ══ 框选裁剪：只把直播画面传到舞台（去掉观众席、按钮、侧栏）；声音照常传 ══ */
-let cropRect=null,cropSelecting=false;
+/* ══ 框选裁剪：未裁剪时直通原生屏幕轨保真；拖动仅绘虚线，松手再切换，彻底防止编码器降码率糊屏 ══ */
+let cropRect=null,draftCropRect=null,cropSelecting=false;
 function cropKey(){return 'jiuyu_stream_crop_p'+myPlayer;}
 function contentBox(){
   const v=document.getElementById('preview-video'),b=document.getElementById('preview-box').getBoundingClientRect();
@@ -532,16 +562,27 @@ function contentBox(){
 }
 function drawCropBox(){
   const el=document.getElementById('crop-box');if(!el)return;
-  if(!cropRect||!localStream){el.style.display='none';return;}
+  const boxRect=draftCropRect||cropRect;
+  if(!boxRect||!localStream){el.style.display='none';return;}
   const c=contentBox();el.style.display='block';
-  el.style.left=(c.x+cropRect.x*c.w)+'px';el.style.top=(c.y+cropRect.y*c.h)+'px';
-  el.style.width=(cropRect.w*c.w)+'px';el.style.height=(cropRect.h*c.h)+'px';
+  el.style.left=(c.x+boxRect.x*c.w)+'px';el.style.top=(c.y+boxRect.y*c.h)+'px';
+  el.style.width=(boxRect.w*c.w)+'px';el.style.height=(boxRect.h*c.h)+'px';
 }
-function cropText(){document.getElementById('crop-info').textContent=cropRect?`已裁剪：只传框内画面（宽 ${Math.round(cropRect.w*100)}% × 高 ${Math.round(cropRect.h*100)}%），声音照常`:'当前传全画面。点“框选”，在左侧预览上拖一个框，只框住直播的视频画面。';}
+function cropText(){document.getElementById('crop-info').textContent=cropRect?`已裁剪：只传框内画面（宽 ${Math.round(cropRect.w*100)}% × 高 ${Math.round(cropRect.h*100)}%），声音照常`:'当前传原生全画面（最高清）。若要裁掉边栏，点“框选”拖框松手即可。';}
 function setCrop(r){
+  const prevHas=Boolean(cropRect);
   cropRect=r&&r.w>0.05&&r.h>0.05?r:null;
+  draftCropRect=null;
   try{if(cropRect)localStorage.setItem(cropKey(),JSON.stringify(cropRect));else localStorage.removeItem(cropKey());}catch(e){}
   drawCropBox();cropText();
+  if(isStreaming&&localStream){
+    const nextHas=Boolean(cropRect);
+    if(prevHas!==nextHas){
+      const nextStream=buildOutboundStream(localStream);
+      const nextTrack=nextStream.getVideoTracks()[0];
+      if(nextTrack)signalSender.replaceVideoTrack?.(nextTrack);
+    }
+  }
 }
 function rectFrom(start,e){
   const c=start.c,clampX=v=>Math.min(Math.max(v,c.x),c.x+c.w),clampY=v=>Math.min(Math.max(v,c.y),c.y+c.h);
@@ -550,25 +591,30 @@ function rectFrom(start,e){
 }
 function cropUI(on){
   document.getElementById('crop-start').disabled=!on;document.getElementById('crop-reset').disabled=!on;
-  if(!on){cropSelecting=false;document.getElementById('crop-layer').classList.remove('selecting');}
+  if(!on){cropSelecting=false;draftCropRect=null;document.getElementById('crop-layer').classList.remove('selecting');}
   drawCropBox();if(on)cropText();
 }
 (function initCropUI(){
   const layer=document.getElementById('crop-layer');if(!layer||typeof layer.addEventListener!=='function')return;
   let start=null;
   layer.addEventListener('pointerdown',e=>{if(!cropSelecting)return;const c=contentBox();start={x:e.clientX-c.left,y:e.clientY-c.top,c};layer.setPointerCapture(e.pointerId);});
-  layer.addEventListener('pointermove',e=>{if(!start)return;cropRect=rectFrom(start,e);drawCropBox();});
+  layer.addEventListener('pointermove',e=>{if(!start)return;draftCropRect=rectFrom(start,e);drawCropBox();});
   layer.addEventListener('pointerup',e=>{if(!start)return;const r=rectFrom(start,e);start=null;cropSelecting=false;layer.classList.remove('selecting');setCrop(r);});
-  document.getElementById('crop-start').onclick=()=>{cropSelecting=true;layer.classList.add('selecting');document.getElementById('crop-info').textContent='在左侧预览上按住鼠标拖一个框，只框住直播的视频画面，松开即生效。';};
-  document.getElementById('crop-reset').onclick=()=>{cropSelecting=false;layer.classList.remove('selecting');setCrop(null);};
+  document.getElementById('crop-start').onclick=()=>{cropSelecting=true;layer.classList.add('selecting');document.getElementById('crop-info').textContent='在左侧预览上按住鼠标拖一个框，松开即高清生效。';};
+  document.getElementById('crop-reset').onclick=()=>{cropSelecting=false;draftCropRect=null;layer.classList.remove('selecting');setCrop(null);};
   if(typeof addEventListener==='function')addEventListener('resize',drawCropBox);
 })();
-// 用视频帧的可见区域直接裁剪（不重绘整页，窗口被遮挡也不卡）；浏览器不支持时原样发送
-function croppedStream(src){
+// 未裁剪时直通原始屏幕轨（保留 Chromium 原生屏幕共享高清优化）；仅裁剪时才启用 VideoFrame 裁剪轨
+function buildOutboundStream(src){
   const vt=src.getVideoTracks()[0];
-  if(!vt||typeof MediaStreamTrackProcessor!=='function'||typeof MediaStreamTrackGenerator!=='function'||typeof VideoFrame!=='function')return src;
+  if(!cropRect||!vt||typeof MediaStreamTrackProcessor!=='function'||typeof MediaStreamTrackGenerator!=='function'||typeof VideoFrame!=='function'){
+    if(croppedTrack){try{croppedTrack.stop();}catch(_){}croppedTrack=null;}
+    if(vt){try{vt.contentHint='detail';}catch(_){}}
+    return src;
+  }
   if(croppedTrack){try{croppedTrack.stop();}catch(_){}croppedTrack=null;}
   const proc=new MediaStreamTrackProcessor({track:vt}),gen=new MediaStreamTrackGenerator({kind:'video'});
+  try{gen.contentHint='detail';}catch(_){}
   croppedTrack=gen;
   const even=v=>Math.max(0,Math.floor(v/2)*2);
   proc.readable.pipeThrough(new TransformStream({transform(frame,ctl){
@@ -582,6 +628,7 @@ function croppedStream(src){
   }})).pipeTo(gen.writable).catch(()=>{});
   return new MediaStream([gen,...src.getAudioTracks()]);
 }
+const croppedStream=buildOutboundStream;
 </script>
 <script src="build-info.js"></script>
 </body>

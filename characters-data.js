@@ -72,7 +72,6 @@ window.ALL_CHARACTERS = [
   { id: 'sar',     name: '守岸人',       en: 'Shorekeeper',   el: 'Spectro', role: 'healer',  gen: 1, star: 5, img: './images/sar.jpg',    facePos: 'center 22%' },
   { id: 'ss',      name: '穗穗',         en: 'Suisui',        el: 'Glacio',  role: 'healer',  gen: 3, star: 5, img: './images/ss.jpg',     facePos: 'center 26%' },
   { id: 'lily',    name: '莉莉',         en: 'Lily',          el: 'Spectro', role: 'healer',  gen: 3, star: 5, img: './images/lily.jpg',   facePos: 'center 22%' },
-  { id: 'lucielle',name: '露希尔',       en: 'Lucielle',      el: 'Spectro', role: 'healer',  gen: 4, star: 5, img: './images/lucielle.jpg',facePos: 'center 22%' },
   { id: 'wln',     name: '维里奈',       en: 'Verina',        el: 'Spectro', role: 'healer',  gen: 1, star: 5, img: './images/wln.jpg',    facePos: 'center 36%' },
   { id: 'mn',      name: '莫宁',         en: 'Mornye',        el: 'Fusion',  role: 'healer',  gen: 2, star: 5, img: './images/mn.jpg',     facePos: 'center 22%' },
   { id: 'bz',      name: '白芷',         en: 'Baizhi',        el: 'Glacio',  role: 'healer',  gen: 1, star: 4, img: './images/bz.jpg',     facePos: 'center 28%' },

@@ -85,7 +85,7 @@ function resolveBroadcastAvatarDir(baseDir) {
 
 function resolveWebRoot() {
   const bundled = path.join(__dirname, 'web');
-  if (fs.existsSync(path.join(bundled, 'studio.html'))) return bundled;
+  if (fs.existsSync(path.join(bundled, 'broadcast.html')) || fs.existsSync(path.join(bundled, 'studio.html'))) return bundled;
   return path.resolve(__dirname, '..', '..');
 }
 

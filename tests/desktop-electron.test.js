@@ -351,3 +351,41 @@ test('Native live-media mode: directly embeds live webpages first, skips HLS bar
   ctx.window.JiuyuNativeTools.login(2);
   assert.deepEqual(loginCalls, ['douyin', 'bilibili']);
 });
+
+test('Broadcast-only packaged layout (05): resolveWebRoot & server serve broadcast.html without studio.html', async () => {
+  const mainSrc = fs.readFileSync(path.join(REPO, 'packaging', 'electron', 'main.js'), 'utf8');
+  assert.match(mainSrc, /existsSync\(path\.join\(bundled,\s*'broadcast\.html'\)\)/, 'resolveWebRoot must recognize bundled web/ containing broadcast.html without studio.html');
+
+  const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'jiuyu-pkg05-'));
+  try {
+    const appDir = path.join(tmpRoot, 'resources', 'app');
+    const webDir = path.join(appDir, 'web');
+    fs.mkdirSync(webDir, { recursive: true });
+    fs.writeFileSync(path.join(webDir, 'broadcast.html'), '<!doctype html><div id="stage">OK</div>', 'utf8');
+    fs.writeFileSync(path.join(appDir, 'app-mode.json'), JSON.stringify({ mode: 'broadcast' }), 'utf8');
+
+    const srv = createDesktopServer({
+      webRoot: webDir,
+      appDir,
+      preferredPorts: [0],
+    });
+    const handle = await srv.start();
+    try {
+      const health = await httpRequest(handle.port, '/api/health');
+      assert.equal(health.status, 200);
+      assert.equal(JSON.parse(health.body.toString('utf8')).webRootReady, true);
+
+      const bc = await httpRequest(handle.port, '/broadcast.html?output=1');
+      assert.equal(bc.status, 200);
+      assert.match(bc.body.toString('utf8'), /id="stage"/);
+
+      const rootRes = await httpRequest(handle.port, '/');
+      assert.equal(rootRes.status, 200);
+      assert.match(rootRes.body.toString('utf8'), /id="stage"/);
+    } finally {
+      await handle.close();
+    }
+  } finally {
+    fs.rmSync(tmpRoot, { recursive: true, force: true });
+  }
+});

@@ -16,6 +16,7 @@ contextBridge.exposeInMainWorld('JiuyuDesktop', {
     supported: true,
     sync: payload => ipcRenderer.invoke('jiuyu:live-view-sync', payload),
     reload: slot => ipcRenderer.invoke('jiuyu:live-view-reload', slot),
+    zoom: (slot, delta) => ipcRenderer.invoke('jiuyu:live-view-zoom', { slot, delta }),
     openLogin: platform => ipcRenderer.invoke('jiuyu:live-open-login', String(platform || 'douyin')),
     clearLogin: () => ipcRenderer.invoke('jiuyu:live-clear-login'),
     onStatus: cb => {

@@ -32,7 +32,7 @@ function sanitizeDesktopChromeUA(ua) {
 }
 
 function createLiveViewManager(electronMod, opts = {}) {
-  const { BrowserWindow, WebContentsView, BrowserView, session } = electronMod;
+  const { BrowserWindow, WebContentsView, BrowserView, session, Menu } = electronMod;
   const resolveIconPath = typeof opts.resolveIconPath === 'function' ? opts.resolveIconPath : () => undefined;
   const hostMap = new WeakMap();
   let loginWindow = null;
@@ -158,8 +158,44 @@ function createLiveViewManager(electronMod, opts = {}) {
     });
 
     wc.on('will-prevent-unload', event => event.preventDefault());
-    wc.on('did-start-loading', () => emitStatus(hostWin, slotNum, 'loading', ''));
+    wc.on('context-menu', () => {
+      if (!Menu || typeof Menu.buildFromTemplate !== 'function') return;
+      const canBack = Boolean(wc.navigationHistory?.canGoBack?.() ?? (typeof wc.canGoBack === 'function' && wc.canGoBack()));
+      const setZoomVal = factor => {
+        const clamped = Math.max(0.5, Math.min(1.5, Math.round(factor * 100) / 100));
+        entry.zoomFactor = clamped;
+        if (typeof wc.setZoomFactor === 'function') {
+          try { wc.setZoomFactor(clamped); } catch (_) {}
+        }
+      };
+      Menu.buildFromTemplate([
+        { label: `刷新第 ${slotNum} 路直播网页`, click: () => { try { wc.reload(); } catch (_) {} } },
+        { label: '返回上一页', enabled: canBack, click: () => { try { wc.navigationHistory?.goBack ? wc.navigationHistory.goBack() : wc.goBack?.(); } catch (_) {} } },
+        { type: 'separator' },
+        { label: '网页缩放：80%', click: () => setZoomVal(0.8) },
+        { label: '网页缩放：90%', click: () => setZoomVal(0.9) },
+        { label: '网页缩放：100%（默认）', click: () => setZoomVal(1.0) },
+        { label: '网页缩放：110%', click: () => setZoomVal(1.1) },
+        { type: 'separator' },
+        { label: '登录抖音账号（解锁原画）', click: () => openLoginWindow('douyin') },
+        { label: '登录 B站账号（解锁原画）', click: () => openLoginWindow('bilibili') },
+        { label: '登录快手账号（解锁原画）', click: () => openLoginWindow('kuaishou') },
+        { label: '清除直播平台登录缓存', click: () => { clearLoginData().catch(() => {}); } },
+      ]).popup({ window: hostWin });
+    });
+    wc.on('did-start-navigation', (_ev, _url, isInPlace, isMainFrame) => {
+      if (isMainFrame && !isInPlace) emitStatus(hostWin, slotNum, 'loading', '');
+    });
+    wc.on('dom-ready', () => {
+      if (entry.zoomFactor && entry.zoomFactor !== 1 && typeof wc.setZoomFactor === 'function') {
+        try { wc.setZoomFactor(entry.zoomFactor); } catch (_) {}
+      }
+      if (entry.url) emitStatus(hostWin, slotNum, 'ready', '');
+    });
     wc.on('did-finish-load', () => {
+      if (entry.zoomFactor && entry.zoomFactor !== 1 && typeof wc.setZoomFactor === 'function') {
+        try { wc.setZoomFactor(entry.zoomFactor); } catch (_) {}
+      }
       if (entry.url) emitStatus(hostWin, slotNum, 'ready', '');
     });
     wc.on('did-fail-load', (_ev, code, desc, _url, isMainFrame) => {
@@ -177,6 +213,7 @@ function createLiveViewManager(electronMod, opts = {}) {
       visible: false,
       muted: true,
       boundsKey: '',
+      zoomFactor: 1.0,
     };
     attachView(hostWin, entry);
     setViewVisible(hostWin, entry, false);
@@ -278,6 +315,19 @@ function createLiveViewManager(electronMod, opts = {}) {
     return { ok: true };
   }
 
+  function zoom(hostWin, slotNum, delta) {
+    const slots = hostMap.get(hostWin);
+    const entry = slots?.get(Number(slotNum));
+    if (!entry || !entry.webContents || entry.webContents.isDestroyed()) return { ok: false };
+    const d = Number(delta);
+    const next = d === 0 ? 1.0 : Math.max(0.5, Math.min(1.5, Math.round(((entry.zoomFactor || 1.0) + (Number.isFinite(d) ? d : 0)) * 100) / 100));
+    entry.zoomFactor = next;
+    if (typeof entry.webContents.setZoomFactor === 'function') {
+      try { entry.webContents.setZoomFactor(next); } catch (_) {}
+    }
+    return { ok: true, zoomFactor: next };
+  }
+
   function openLoginWindow(platform) {
     getLiveSession();
     const targetUrl = LOGIN_URLS[String(platform || 'douyin').toLowerCase()] || LOGIN_URLS.douyin;
@@ -329,6 +379,7 @@ function createLiveViewManager(electronMod, opts = {}) {
     sanitizeDesktopChromeUA,
     sync,
     reload,
+    zoom,
     openLoginWindow,
     clearLoginData,
     destroyForWindow,

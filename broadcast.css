@@ -691,9 +691,13 @@ body.studio-mode .stu-workspace{padding-right:164px}
 .sched-row-ops .stu-mini-btn{min-width:28px!important;padding:4px 7px!important}
 .sched-empty-card{grid-column:1/-1;display:grid;place-items:center;min-height:180px;border-radius:12px;border:1px dashed rgba(148,163,184,.35);background:rgba(10,17,30,.55);color:#94a3b8;font-size:20px;font-weight:700;letter-spacing:1px}
 .sched-future-note,.sched-note-chip{font-style:normal;font-size:13px;color:#fcd34d;background:rgba(245,196,81,.12);border:1px solid rgba(245,196,81,.32);padding:2px 10px;border-radius:999px;margin-top:4px;display:inline-block}
-.feed-native-tools{display:none;margin-left:auto;gap:6px;align-items:center}
+.feed-native-tools{display:none;margin-left:auto;gap:5px;align-items:center;opacity:.48;transition:opacity .16s ease}
 body.native-live-embed .feed-native-tools{display:inline-flex}
-.feed-native-btn{background:rgba(15,23,42,.88);border:1px solid rgba(125,211,252,.35);color:#e2e8f0;border-radius:4px;padding:3px 9px;font-size:12px;font-weight:700;cursor:pointer}
+body.native-live-embed .feed:hover .feed-native-tools,body.native-live-embed .feed-title:hover .feed-native-tools{opacity:1}
+body.native-live-embed .feed-title{gap:12px!important}
+body.native-live-embed #warmup-host .feed-title{padding:0 16px!important}
+body.native-live-embed #warmup-host .feed-title>span{padding:2px 10px;border-radius:3px;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.12);font-size:13px;color:#b6c6dc}
+.feed-native-btn{background:rgba(15,23,42,.88);border:1px solid rgba(125,211,252,.35);color:#e2e8f0;border-radius:4px;padding:3px 8px;font-size:12px;font-weight:700;cursor:pointer}
 .feed-native-btn:hover{border-color:#f5c451;color:#fde68a}
 @media(max-width:1180px){.sched-manual-row{grid-template-columns:34px 1fr 1fr 1fr 24px 1fr;}}
 .stu-plat-row span{font-size:12px;color:#93a4ba}

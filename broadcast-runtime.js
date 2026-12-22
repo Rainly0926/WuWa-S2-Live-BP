@@ -2949,7 +2949,23 @@
   const slotQualities={1:[],2:[]},slotActiveQuality={1:'',2:''},lastWantedQuality={1:'auto',2:'auto'};
   const nativeLive=window.JiuyuDesktop?.liveView?.supported?window.JiuyuDesktop.liveView:null;
   const nativeSlotUrls={1:'',2:''};
-  let nativeSyncRaf=0,lastNativePayload='';
+  const nativeForceReload={1:false,2:false};
+  let nativeSyncRaf=0,nativeSyncPending=false,lastNativePayload='';
+  function detectLivePlatform(raw){
+    const s=String(raw||'').toLowerCase();
+    if(/bilibili\.com|b23\.tv/.test(s))return 'bilibili';
+    if(/kuaishou\.com|gifshow\.com|chenzhongtech\.com|kwai\.com/.test(s))return 'kuaishou';
+    return 'douyin';
+  }
+  window.JiuyuNativeTools={
+    reload(p){nativeLive?.reload?.(p);},
+    login(p){
+      const s=window.BroadcastSession.get?.()||{};
+      const u=nativeSlotUrls[p]||s['source'+p]?.url||s['roomUrl'+p]||'';
+      nativeLive?.openLogin?.(detectLivePlatform(u));
+    },
+    zoom(p,delta){nativeLive?.zoom?.(p,delta);},
+  };
   function status(p,text,error=false){const el=document.getElementById('feed-status-'+p);if(el){el.textContent=text;el.classList.toggle('source-error',error);}}
   function placeholder(p,hidden){const el=document.getElementById('feed-placeholder-'+p);if(el)el.hidden=hidden;}
   function setBarVisible(p,visible){
@@ -3036,16 +3052,21 @@
     const slots={};
     for(const p of [1,2]){
       const url=nativeSlotUrls[p]||'';
-      const screen=document.getElementById('feed-video-'+p)?.parentElement;
+      const screen=document.getElementById('feed-screen-'+p)||document.getElementById('feed-video-'+p)?.parentElement;
       const rect=screen?screen.getBoundingClientRect():null;
       const onStage=Boolean(url&&allowScene&&!blocking&&rect&&rect.width>=40&&rect.height>=40&&(s.scene==='warmup'||s.activeSource===p));
-      const sideMuted=s['liveMuted'+p]===true||(Number.isFinite(s['liveVol'+p])&&s['liveVol'+p]<=0.001);
-      const muted=(window.BPLiveLayout?.shouldMute?window.BPLiveLayout.shouldMute(s.scene,s.sourceAudio,s.activeSource,p):true)||sideMuted;
+      // 画面在台前可见时放开网页自带声音，让导播直接在直播间原网页内调音量/静音；
+      // 仅当切走场景、隐藏某一路，或在导播台主动点了静音时才强制静音，避免后台串音。
+      const sideMuted=s['liveMuted'+p]===true||s.muteLiveAudio===true;
+      const muted=!onStage||sideMuted;
+      const forceReload=Boolean(nativeForceReload[p]);
+      nativeForceReload[p]=false;
       slots[p]={
         enabled:Boolean(url),
         url,
         visible:onStage,
-        muted:muted||!onStage,
+        muted,
+        ...(forceReload?{forceReload:true}:{}),
         bounds:rect?{x:Math.round(rect.left),y:Math.round(rect.top),width:Math.max(1,Math.round(rect.width)),height:Math.max(1,Math.round(rect.height))}:{x:0,y:0,width:0,height:0}
       };
     }
@@ -3056,18 +3077,19 @@
   }
   function scheduleNativeSync(force=false){
     if(!nativeLive)return;
-    if(force){cancelAnimationFrame(nativeSyncRaf);nativeSyncRaf=0;syncNativeViews(true);return;}
-    if(nativeSyncRaf)return;
-    nativeSyncRaf=requestAnimationFrame(()=>{nativeSyncRaf=0;syncNativeViews(false);});
+    if(force){cancelAnimationFrame(nativeSyncRaf);nativeSyncRaf=0;nativeSyncPending=false;syncNativeViews(true);return;}
+    if(nativeSyncPending)return;
+    nativeSyncPending=true;
+    nativeSyncRaf=requestAnimationFrame(()=>{nativeSyncRaf=0;nativeSyncPending=false;syncNativeViews(false);});
   }
   if(nativeLive){
     document.body.classList.add('native-live-embed');
     nativeLive.onStatus?.(ev=>{
       const p=Number(ev?.slot);if(p!==1&&p!==2)return;
       if(!nativeSlotUrls[p])return;
-      if(ev.state==='ready'){placeholder(p,true);status(p,'原生原画已接入（窗内可调原画/全屏）');}
-      else if(ev.state==='loading'){status(p,'正在加载原生直播间…');}
-      else if(ev.state==='error'){placeholder(p,false);status(p,'直播间加载失败：'+(ev.message||'请检查网络或点刷新'),true);}
+      if(ev.state==='ready'){placeholder(p,true);status(p,'直播间原网页已接入（画面内直接调画质/音量）');}
+      else if(ev.state==='loading'){status(p,'正在加载直播间原网页…');}
+      else if(ev.state==='error'){placeholder(p,false);status(p,'直播间网页加载失败：'+(ev.message||'请检查网络或点刷新'),true);}
     });
     window.addEventListener('resize',()=>scheduleNativeSync());
     window.addEventListener('jiuyu-stage-layout-change',()=>scheduleNativeSync(true));
@@ -3096,10 +3118,21 @@
       status(p,'等待选手投屏');return;
     }
     {const iframe=document.getElementById('feed-iframe-'+p);if(iframe){iframe.style.display='none';iframe.src='about:blank';}}
+    const isLiveRoom=(config.kind==='room'||config.kind==='douyin');
+    // 原画网页播出窗：直播间链接直接嵌入平台原网页（抖音/快手/B站/虎牙/斗鱼），可在画面内直接操作原网页画质/音量/弹幕/登录
+    if(nativeLive&&isLiveRoom&&config.url){
+      video.style.display='none';
+      placeholder(p,true);
+      setBarVisible(p,false);
+      if(nativeSlotUrls[p]===config.url)nativeForceReload[p]=true;
+      nativeSlotUrls[p]=config.url;
+      status(p,'正在加载直播间原网页…');
+      scheduleNativeSync(true);
+      return;
+    }
     nativeSlotUrls[p]='';scheduleNativeSync(true);
     setBarVisible(p,true);
     const signal=controllers[p].signal;
-    const isLiveRoom=(config.kind==='room'||config.kind==='douyin');
     // 重试额度用尽后不再永久放弃：每 15 秒后台重新解析并接入（覆盖主播断流重连、未开播后开播、网络恢复）
     function giveUp(){
       if(!isLiveRoom&&/^(?:\/|\.\/)/.test(config.url||''))return;

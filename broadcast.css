@@ -662,10 +662,20 @@ body.studio-mode .stu-workspace{padding-right:164px}
 .stu-mini-btn:hover{border-color:#f5c451!important;color:#fff!important}
 
 .stu-plat-group{margin-bottom:14px}.stu-plat-group>strong{display:block;margin-bottom:8px;font-size:13px;color:#d6e0ec}
-.stu-plat-row{display:grid;grid-template-columns:40px minmax(0,1fr) 54px 36px 36px;align-items:center;gap:6px;margin-bottom:7px}
-.stu-plat-open-btn,.stu-plat-clr-btn{min-height:36px!important;min-width:34px!important;padding:0 6px!important;border-radius:6px!important;font-size:12px!important;font-weight:700!important;cursor:pointer}
-.stu-plat-open-btn{background:#18283b!important;border:1px solid rgba(56,189,248,.38)!important;color:#7dd3fc!important}
-.stu-plat-clr-btn{background:rgba(244,63,94,.12)!important;border:1px solid rgba(251,113,133,.38)!important;color:#fda4af!important}
+.stu-plat-row{display:grid;grid-template-columns:40px minmax(0,1fr) 54px 32px 32px;align-items:center;gap:6px;margin-bottom:7px}
+.stu-plat-open-btn,.stu-plat-clr-btn{min-height:36px!important;min-width:32px!important;padding:0 5px!important;border-radius:6px!important;font-size:12px!important;font-weight:700!important;cursor:pointer;background:#1a222f!important;border:1px solid #2e3b4f!important;color:#9eb3cc!important}
+.stu-plat-open-btn:hover{border-color:#5bb8f5!important;color:#e0f2fe!important}
+.stu-plat-clr-btn:hover{border-color:#fb7185!important;color:#fda4af!important}
+.stu-av-controls{margin:8px 0 12px;padding:9px 10px;border-radius:8px;background:#121924;border:1px solid #253143;display:flex;flex-direction:column;gap:7px}
+.stu-av-row{display:grid;grid-template-columns:34px 96px 30px minmax(74px,1fr) 36px auto;align-items:center;gap:7px}
+.stu-av-tag{font-size:11.5px;font-weight:800;text-align:center;padding:3px 0;border-radius:5px}
+.stu-av-tag.is-a{color:#7dd3fc;background:rgba(56,189,248,.12);border:1px solid rgba(56,189,248,.28)}
+.stu-av-tag.is-b{color:#fda4af;background:rgba(244,63,94,.12);border:1px solid rgba(244,63,94,.28)}
+.stu-av-sel{min-height:30px!important;padding:2px 6px!important;border-radius:6px!important;background:#17202e!important;border:1px solid #2f3d52!important;color:#e5eef9!important;font-size:12px!important;width:100%}
+.stu-av-mute{min-height:30px!important;min-width:30px!important;padding:0!important;border-radius:6px!important;background:#192231!important;border:1px solid #2e3c50!important;color:#e5eef9!important;font-size:13px!important;cursor:pointer}
+.stu-av-vol{width:100%;accent-color:#5bb8f5;cursor:pointer;min-height:auto!important;padding:0!important;background:transparent!important;border:0!important}
+.stu-av-pct{font-size:11.5px;color:#9eb3cc;text-align:right;font-variant-numeric:tabular-nums}
+.stu-av-reload{min-height:30px!important;padding:0 9px!important;font-size:11.5px!important}
 .stu-card-head-row{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:10px}
 .stu-card-head-tools{display:flex;gap:6px}
 .stu-native-login-bar{margin:10px 0 12px;padding:12px;border-radius:10px;border:1.5px solid rgba(56,189,248,.58);background:linear-gradient(180deg,rgba(56,189,248,.13),rgba(10,18,32,.92))}
@@ -710,6 +720,46 @@ body.native-live-embed .feed-native-tools{display:inline-flex}
 .stu-ext-row textarea,.stu-ext-row input{padding:8px 10px!important;background:#161e29!important;border:1px solid #303d52!important;border-radius:6px!important;color:#edf3fc!important;font-size:12px!important;min-height:36px!important}
 .stu-ext-row textarea{width:100%;min-height:74px!important;resize:vertical}
 .stu-live-ops{margin-top:16px}
+/* ===== 播出画面底部悬停播控条（仿抖音画质/音量控制条：平时隐藏 0 遮挡，鼠标移入即调画质与声音） ===== */
+.feed-screen.is-fit-contain video{object-fit:contain!important;background:#03060c}
+.feed-player-bar{
+  position:absolute;left:0;right:0;bottom:0;z-index:12;
+  height:52px;padding:0 16px;
+  display:flex;align-items:center;justify-content:space-between;gap:12px;
+  background:linear-gradient(180deg,rgba(4,9,18,0) 0%,rgba(4,9,18,.86) 42%,rgba(4,9,18,.95) 100%);
+  opacity:0;transform:translateY(4px);transition:opacity .18s ease,transform .18s ease;
+  pointer-events:auto;
+}
+.feed-screen:hover .feed-player-bar,.feed-player-bar:focus-within,.feed-player-bar.menu-open{opacity:1;transform:translateY(0)}
+.fpb-left,.fpb-right{display:flex;align-items:center;gap:10px}
+.fpb-btn,.fpb-qbtn{
+  height:32px;min-width:34px;padding:0 10px;border-radius:6px;
+  border:1px solid rgba(255,255,255,.16);background:rgba(15,23,42,.78);color:#f1f5f9;
+  font-size:14px;font-weight:700;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;
+  transition:background .15s ease,border-color .15s ease,color .15s ease;
+}
+.fpb-btn:hover,.fpb-qbtn:hover{background:rgba(56,189,248,.22);border-color:rgba(125,211,252,.65);color:#fff}
+.fpb-fit{font-size:12.5px;padding:0 10px}
+.fpb-quality-wrap{position:relative}
+.fpb-qbtn{min-width:58px;font-size:13px;letter-spacing:.5px;color:#7dd3fc;border-color:rgba(125,211,252,.38)}
+.fpb-qmenu{
+  position:absolute;right:0;bottom:40px;min-width:96px;padding:5px;border-radius:8px;
+  background:rgba(9,15,28,.96);border:1px solid rgba(125,211,252,.32);
+  box-shadow:0 10px 28px rgba(0,0,0,.65);display:flex;flex-direction:column;gap:3px;z-index:20;
+}
+.fpb-qopt{
+  width:100%;padding:7px 12px;border:0;border-radius:5px;background:transparent;color:#d6e4f5;
+  font-size:13.5px;font-weight:700;text-align:center;cursor:pointer;white-space:nowrap;
+}
+.fpb-qopt:hover{background:rgba(56,189,248,.18);color:#fff}
+.fpb-qopt.is-active{background:rgba(56,189,248,.28);color:#7dd3fc}
+.fpb-vol-wrap{display:flex;align-items:center;gap:7px;padding:0 4px}
+.fpb-vol-slider{width:88px;accent-color:#38bdf8;cursor:pointer}
+.fpb-vol-val{min-width:36px;font-size:12.5px;font-weight:700;color:#cbd5e1;font-variant-numeric:tabular-nums;text-align:right}
+/* 修复 BP 控制台展开「播出与来源设置」时右侧悬浮导航遮挡 B 方选手区域 */
+body.console-bp .stu-float-nav{position:static!important;width:auto!important;flex-direction:row!important;flex-wrap:wrap!important;margin-bottom:12px!important;box-shadow:none!important}
+body.console-bp .stu-float-nav>strong{width:auto!important;border-bottom:0!important;padding:0 8px 0 0!important;display:flex;align-items:center}
+
 @media(max-width:1280px){body.studio-mode .stu-workspace{padding-right:0}.stu-float-nav{position:static;width:auto;flex-direction:row;flex-wrap:wrap;margin-top:14px}.stu-float-nav>strong{width:100%;text-align:left}}
 @media(max-width:980px){.stu-dual-grid{grid-template-columns:1fr}}
 

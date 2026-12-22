@@ -175,6 +175,9 @@
       }
     };
   }
+  const LIVE_QUALITIES=['auto','origin','uhd','hd','sd','ld','md'];
+  function normalizeLiveQuality(v){return LIVE_QUALITIES.includes(v)?v:'auto';}
+  function normalizeLiveVol(v){return Number.isFinite(v)?Math.max(0,Math.min(1,Math.round(v*100)/100)):0.8;}
   function normalize(value){
     const s = value && typeof value === 'object' && !Array.isArray(value) ? value : {};
     const squad1=teamNumber(s.squad1),squad2=teamNumber(s.squad2);
@@ -182,6 +185,9 @@
     return {scene:scenes.includes(s.scene) ? s.scene : 'bp', p1avatar:safeAvatar(s.p1avatar), p2avatar:safeAvatar(s.p2avatar),
       volume:Number.isFinite(s.volume) ? Math.max(0,Math.min(0.7,s.volume)) : 0.3,
       activeSource:s.activeSource===2?2:1,source1:sourceConfig(s.source1),source2:sourceConfig(s.source2),roomUrl1:roomUrl(s.roomUrl1),roomUrl2:roomUrl(s.roomUrl2),muteLiveAudio:s.muteLiveAudio===true,sourceAudio:s.muteLiveAudio!==true,
+      liveVol1:normalizeLiveVol(s.liveVol1),liveVol2:normalizeLiveVol(s.liveVol2),
+      liveMuted1:s.liveMuted1===true,liveMuted2:s.liveMuted2===true,
+      liveQuality1:normalizeLiveQuality(s.liveQuality1),liveQuality2:normalizeLiveQuality(s.liveQuality2),
       warmupCutout:s.warmupCutout===true,predictions:normalizePredictions(s.predictions),
       liveScore1:teamStats1[squad1-1].score,liveScore2:teamStats2[squad2-1].score,
       squad1,squad2,teamStats1,teamStats2,waitingClock:waitingClock(s.waitingClock),
@@ -217,7 +223,7 @@
   }
   // Merge independent edits per field. Counter use accumulates per actor in a
   // reset generation, so concurrent consumes count once and replays are safe.
-  const fields=['scene','p1avatar','p2avatar','volume','activeSource','source1','source2','roomUrl1','roomUrl2','muteLiveAudio','warmupCutout','predictions','squad1','squad2','waitingClock','casters','platformUrls1.douyin','platformUrls1.kuaishou','platformUrls1.bilibili','platformUrls2.douyin','platformUrls2.kuaishou','platformUrls2.bilibili','activePlatform','matchScore1','matchScore2','matchScoreTouched','matchScoreAt','resultWinner','scheduleData','promotionData','prematchData'];
+  const fields=['scene','p1avatar','p2avatar','volume','activeSource','source1','source2','roomUrl1','roomUrl2','muteLiveAudio','liveVol1','liveVol2','liveMuted1','liveMuted2','liveQuality1','liveQuality2','warmupCutout','predictions','squad1','squad2','waitingClock','casters','platformUrls1.douyin','platformUrls1.kuaishou','platformUrls1.bilibili','platformUrls2.douyin','platformUrls2.kuaishou','platformUrls2.bilibili','activePlatform','matchScore1','matchScore2','matchScoreTouched','matchScoreAt','resultWinner','scheduleData','promotionData','prematchData'];
   for(const p of [1,2])for(const t of [0,1,2])for(const f of ['score','restartsRemaining','scoreAttemptsRemaining'])fields.push('teamStats'+p+'.'+t+'.'+f);
   const at=(s,path)=>path.split('.').reduce((v,k)=>v[k],s);
   function put(s,path,value){const parts=path.split('.'),last=parts.pop();parts.reduce((v,k)=>v[k],s)[last]=value;}

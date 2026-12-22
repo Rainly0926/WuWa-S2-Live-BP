@@ -268,7 +268,16 @@
     for(const p of [1,2]){
       document.getElementById('feed-'+p).classList.toggle('is-active',p===s.activeSource);
       document.getElementById('feed-'+p).setAttribute('aria-hidden',String(p!==s.activeSource));
-      const v=document.getElementById('feed-video-'+p);v.muted=window.BPLiveLayout.shouldMute(s.scene,s.sourceAudio,s.activeSource,p)||!!window.JiuyuSoundLock?.locked;v.volume=voiceDucked ? .15 : .8;
+      const v=document.getElementById('feed-video-'+p);
+      const sideVol=Number.isFinite(s['liveVol'+p])?s['liveVol'+p]:0.8;
+      const sideMuted=s['liveMuted'+p]===true||sideVol<=0.001;
+      v.muted=window.BPLiveLayout.shouldMute(s.scene,s.sourceAudio,s.activeSource,p)||sideMuted||!!window.JiuyuSoundLock?.locked;
+      v.volume=voiceDucked ? Math.min(sideVol, .15) : sideVol;
+      const volSlider=document.getElementById('feed-vol-'+p),volVal=document.getElementById('feed-vol-val-'+p),muteBtn=document.getElementById('feed-mute-'+p);
+      const pct=Math.round(sideVol*100);
+      if(volSlider&&document.activeElement!==volSlider)volSlider.value=String(sideMuted?0:pct);
+      if(volVal)volVal.textContent=(sideMuted?0:pct)+'%';
+      if(muteBtn)muteBtn.textContent=(v.muted||sideMuted)?'🔇':(pct<45?'🔉':'🔊');
       // 顶部大比分与分数条的“总分”均为三队比分之和；三队都未录入时显示 —。
       const teamScores=s['teamStats'+p].map(t=>t.score).filter(v=>Number.isFinite(v)&&v>=0);
       const totalScore=teamScores.length?teamScores.reduce((sum,v)=>sum+v,0):null;

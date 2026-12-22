@@ -51,19 +51,23 @@
         <label><input type="checkbox" id="quick-audio"> 🔊 播放当前直播间声音</label>
         <label id="quick-auto-open-wrap"><input type="checkbox" id="quick-auto-open"> 🚀 切直播/热身时顺便弹外窗（默认关闭）</label>
       </div>
-      <section class="stu-native-login-bar" id="stu-native-login-bar" hidden aria-label="桌面原画原生内嵌直出">
-        <div class="stu-cap-head"><strong>🖥 桌面客户端 · 原生原画直出模式（保存链接即可直接出画，无需采集窗）</strong><span>账号仅保存本机，扫码登录一次永久原画</span></div>
-        <div class="stu-native-login-btns">
-          <button type="button" class="stu-mini-btn is-primary" data-native-login="douyin">🔑 抖音原画登录</button>
-          <button type="button" class="stu-mini-btn" data-native-login="kuaishou">🔑 快手登录</button>
-          <button type="button" class="stu-mini-btn" data-native-login="bilibili">🔑 B站登录</button>
-          <button type="button" class="stu-mini-btn" id="btn-native-clear-login">🗑 清除本机登录态</button>
-        </div>
-      </section>
-      <section class="stu-cap-strip" id="stu-cap-strip" aria-label="抖音与快手快捷上台">
-        <div class="stu-cap-head"><strong>浏览器模式 · 抖音 / 快手快捷采集上台（不会自动弹走导播页）</strong><span>桌面原画版无需点这里</span></div>
-        <div class="stu-cap-grid">${[1,2].map(p=>`<div class="stu-cap-box ${p===1?'blue':'red'}"><div class="stu-cap-top"><b>${p===1?'A':'B'} 方 · <span data-plat-owner="${p}">玩家${p===1?'一':'二'}</span></b><span class="stu-cap-pill empty" id="stu-cap-pill-${p}">未填链接</span></div><div class="stu-cap-btns"><button type="button" class="stu-cap-open" data-quick-room="${p}">① 打开直播间</button><button type="button" class="stu-cap-go" data-quick-capture="${p}">② 采集上台</button></div></div>`).join('')}</div>
-      </section>
+      <div class="stu-av-controls" aria-label="直播画质与音量调节">
+        ${[1,2].map(p=>`<div class="stu-av-row">
+          <b class="stu-av-tag ${p===1?'is-a':'is-b'}">${p===1?'A':'B'}方</b>
+          <select id="stu-live-quality-${p}" class="stu-av-sel" aria-label="${p===1?'A':'B'}方直播画质">
+            <option value="auto">自动最高</option>
+            <option value="origin">原画</option>
+            <option value="uhd">蓝光</option>
+            <option value="hd">超清</option>
+            <option value="sd">高清</option>
+            <option value="ld">标清</option>
+          </select>
+          <button type="button" class="stu-av-mute" id="stu-live-mute-${p}" data-av-mute="${p}" title="静音 / 取消静音">🔊</button>
+          <input type="range" id="stu-live-vol-${p}" class="stu-av-vol" min="0" max="100" step="1" value="80" aria-label="${p===1?'A':'B'}方直播音量">
+          <span class="stu-av-pct" id="stu-live-pct-${p}">80%</span>
+          <button type="button" class="stu-mini-btn stu-av-reload" data-av-reload="${p}" title="重新拉取该路直播流">↻ 刷新</button>
+        </div>`).join('')}
+      </div>
 
       <h4 class="stu-section-label">当前队伍（<span id="stu-squad-target">当前 A 方</span>）</h4>
       <div class="stu-team-row">${[1,2,3].map(t=>`<button type="button" class="stu-team-btn" data-quick-squad="${t}">第${t}队</button>`).join('')}</div>
@@ -471,6 +475,39 @@
   }
   function enableSourceAudio(){window.BroadcastSession.set({muteLiveAudio:false});}
   document.getElementById('quick-audio').onchange=e=>window.BroadcastSession.set({muteLiveAudio:!e.target.checked});
+  for(const p of [1,2]){
+    const qSel=document.getElementById('stu-live-quality-'+p);
+    if(qSel)qSel.onchange=()=>{
+      window.BroadcastSession.set({['liveQuality'+p]:qSel.value});
+      msg((p===1?'A':'B')+' 方清晰度已切换为：'+qSel.options[qSel.selectedIndex].text);
+    };
+    const mBtn=document.getElementById('stu-live-mute-'+p);
+    if(mBtn)mBtn.onclick=()=>{
+      const s=window.BroadcastSession.get();
+      const wasMuted=s['liveMuted'+p]===true||s.muteLiveAudio===true;
+      if(wasMuted){
+        const nextVol=(Number.isFinite(s['liveVol'+p])&&s['liveVol'+p]>0.02)?s['liveVol'+p]:0.8;
+        window.BroadcastSession.set({muteLiveAudio:false,['liveMuted'+p]:false,['liveVol'+p]:nextVol});
+        msg((p===1?'A':'B')+' 方直播声音已开启');
+      }else{
+        window.BroadcastSession.set({['liveMuted'+p]:true});
+        msg((p===1?'A':'B')+' 方直播已静音');
+      }
+    };
+    const vIn=document.getElementById('stu-live-vol-'+p);
+    if(vIn)vIn.oninput=()=>{
+      const pct=Math.max(0,Math.min(100,Number(vIn.value)||0));
+      const pctEl=document.getElementById('stu-live-pct-'+p);if(pctEl)pctEl.textContent=pct+'%';
+      window.BroadcastSession.set({...(pct>0?{muteLiveAudio:false}:{}),['liveVol'+p]:pct/100,['liveMuted'+p]:pct===0});
+    };
+    const rBtn=host.querySelector('[data-av-reload="'+p+'"]');
+    if(rBtn)rBtn.onclick=()=>{
+      const s=window.BroadcastSession.get(),src=s['source'+p];
+      if(!src||src.kind==='webrtc'){msg((p===1?'A':'B')+' 方尚未保存直播间链接');return;}
+      window.BroadcastSession.set({['source'+p]:{...src,revision:Date.now()}});
+      msg('已向播出端发送 '+(p===1?'A':'B')+' 方直播流刷新指令');
+    };
+  }
   const autoOpenCb=document.getElementById('quick-auto-open');
   if(autoOpenCb){
     try{autoOpenCb.checked=localStorage.getItem('jiuyu_auto_open_room')==='1';}catch(_){autoOpenCb.checked=false;}
@@ -1462,6 +1499,15 @@
           capPill.textContent='未填链接';capPill.className='stu-cap-pill empty';
         }
       }
+      const qSel=document.getElementById('stu-live-quality-'+p);
+      if(qSel&&document.activeElement!==qSel)qSel.value=s['liveQuality'+p]||'auto';
+      const vIn=document.getElementById('stu-live-vol-'+p),vPct=document.getElementById('stu-live-pct-'+p),mBtn=document.getElementById('stu-live-mute-'+p);
+      const sideVol=Number.isFinite(s['liveVol'+p])?s['liveVol'+p]:0.8;
+      const sideMuted=s['liveMuted'+p]===true||s.muteLiveAudio===true||sideVol<=0.001;
+      const pct=Math.round(sideVol*100);
+      if(vIn&&document.activeElement!==vIn)vIn.value=String(sideMuted?0:pct);
+      if(vPct)vPct.textContent=(sideMuted?0:pct)+'%';
+      if(mBtn)mBtn.textContent=sideMuted?'🔇':(pct<45?'🔉':'🔊');
       for(const t of [1,2,3]){
         document.getElementById('team-'+p+'-'+t).setAttribute('aria-pressed',String(t===s['squad'+p]));
         const id='team-score-'+p+'-'+t,input=document.getElementById(id);

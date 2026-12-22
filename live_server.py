@@ -176,13 +176,28 @@ class PublicRedirect(HTTPRedirectHandler):
         return super().redirect_request(req,fp,code,msg,headers,newurl)
 
 
+def _is_trusted_live_cdn_host(hostname):
+    host = (hostname or '').lower()
+    return host in ('live.douyin.com', 'v.douyin.com', 'api.live.bilibili.com') or host.endswith(DOUYIN_TRUSTED_CDNS)
+
+
 def _transport_addresses(validated):
     # Fake DNS is useful for URL input recognition but cannot prove which remote
-    # address a proxy will use. Fail closed instead of trusting remote DNS or
-    # bypassing the user's configured proxy.
+    # address a proxy will use. Allow Clash TUN fake-IP (198.18.0.0/15) ONLY for
+    # explicitly allowlisted Chinese live-streaming CDN domains; fail closed for
+    # everything else and never permit loopback/RFC1918/link-local addresses.
     if not isinstance(validated, ValidatedURL):
         raise ValueError('视频连接缺少已验证的 DNS 地址')
-    if any(not ipaddress.ip_address(answer[4][0]).is_global for answer in validated.addresses):
+    host = (urlsplit(validated).hostname or '').lower()
+    allow_fake_ip = _is_trusted_live_cdn_host(host)
+    for answer in validated.addresses:
+        ip = ipaddress.ip_address(answer[4][0])
+        if ip.version == 6 and ip in ipaddress.ip_network('::ffff:0:0:0/96'):
+            ip = ipaddress.IPv4Address(int(ip) & 0xffffffff)
+        if ip.is_global:
+            continue
+        if allow_fake_ip and ip.version == 4 and ip in ipaddress.ip_network('198.18.0.0/15'):
+            continue
         raise ValueError('媒体 DNS 返回 fake-IP；无法安全绑定真实公网地址，请使用投屏或本地视频')
     return validated.addresses
 
@@ -370,35 +385,69 @@ def _get_douyin_ttwid(opener):
     return ttwid
 
 
-def _pick_douyin_hls(stream_url):
+DOUYIN_QUALITY_TIERS = (
+    ('origin', '原画'),
+    ('uhd', '蓝光'),
+    ('hd', '超清'),
+    ('sd', '高清'),
+    ('ld', '标清'),
+    ('md', '流畅'),
+)
+DOUYIN_MAP_TIERS = (
+    ('ORIGIN', 'origin', '原画'),
+    ('FULL_HD1', 'uhd', '蓝光'),
+    ('HD1', 'hd', '超清'),
+    ('SD1', 'sd', '高清'),
+    ('SD2', 'ld', '标清'),
+)
+
+
+def _extract_douyin_qualities(stream_url):
     if not isinstance(stream_url, dict):
-        return ''
+        return []
+    out = []
+    seen_urls = set()
     sd_raw = ((stream_url.get('live_core_sdk_data') or {}).get('pull_data') or {}).get('stream_data') or ''
     if isinstance(sd_raw, str) and sd_raw.strip():
         try:
             sd = (json.loads(sd_raw) or {}).get('data') or {}
-            for key in ('origin', 'uhd', 'hd', 'sd', 'ld'):
+            for key, label in DOUYIN_QUALITY_TIERS:
                 main = (sd.get(key) or {}).get('main') or {}
                 hls = str(main.get('hls') or '').strip()
-                if not hls:
+                if not hls or hls in seen_urls:
                     continue
                 vcodec = ''
+                res = ''
                 try:
-                    vcodec = str((json.loads(main.get('sdk_params') or '{}') or {}).get('VCodec') or '').lower()
+                    sp = json.loads(main.get('sdk_params') or '{}') or {}
+                    vcodec = str(sp.get('VCodec') or '').lower()
+                    res = str(sp.get('resolution') or '').strip()
                 except Exception:
                     vcodec = ''
                 if any(bad in vcodec for bad in ('hevc', 'h265', 'hvc', 'av01', 'av1')):
                     continue
-                return hls
+                seen_urls.add(hls)
+                out.append({'key': key, 'label': label, 'url': hls, 'resolution': res})
         except Exception:
             pass
-    hls_map = stream_url.get('hls_pull_url_map') or {}
-    if isinstance(hls_map, dict):
-        for key in ('ORIGIN', 'FULL_HD1', 'HD1', 'SD1', 'SD2'):
-            u = str(hls_map.get(key) or '').strip()
-            if u:
-                return u
-    return str(stream_url.get('hls_pull_url') or '').strip()
+    if not out:
+        hls_map = stream_url.get('hls_pull_url_map') or {}
+        if isinstance(hls_map, dict):
+            for map_key, key, label in DOUYIN_MAP_TIERS:
+                u = str(hls_map.get(map_key) or '').strip()
+                if u and u not in seen_urls:
+                    seen_urls.add(u)
+                    out.append({'key': key, 'label': label, 'url': u, 'resolution': ''})
+    if not out:
+        fallback = str(stream_url.get('hls_pull_url') or '').strip()
+        if fallback:
+            out.append({'key': 'origin', 'label': '默认', 'url': fallback, 'resolution': ''})
+    return out
+
+
+def _pick_douyin_hls(stream_url):
+    tiers = _extract_douyin_qualities(stream_url)
+    return tiers[0]['url'] if tiers else ''
 
 
 def _api_opener():
@@ -447,58 +496,168 @@ def _extract_douyin_room(url):
     room = rooms[0]
     if room.get('status') != 2:
         raise ValueError('该抖音直播间当前未开播，开播后点「保存」即可自动接入')
-    hls_url = _pick_douyin_hls(room.get('stream_url'))
-    if not hls_url:
-        raise ValueError('该抖音直播间暂未返回可供浏览器直播的 H.264 HLS 流，请使用桌面客户端或点②采集上台')
-    public_url(hls_url)
+    tiers = _extract_douyin_qualities(room.get('stream_url'))
+    if not tiers:
+        raise ValueError('该抖音直播间暂未返回可供浏览器播放的 H.264 HLS 流，请稍后重试或改用投屏')
+    dy_headers = {'User-Agent': DOUYIN_UA, 'Referer': 'https://live.douyin.com/'}
+    qualities = []
+    for item in tiers:
+        try:
+            public_url(item['url'])
+        except ValueError:
+            continue
+        qualities.append({
+            'key': item['key'],
+            'label': item['label'],
+            'playback': register_media(item['url'], dy_headers),
+        })
+    if not qualities:
+        raise ValueError('该抖音直播间流地址校验未通过，请稍后重试或改用投屏')
     title = str(room.get('title') or (room.get('owner') or {}).get('nickname') or ('抖音直播间 ' + rid))
     return {
         'title': title,
-        'playback': register_media(hls_url, {'User-Agent': DOUYIN_UA, 'Referer': 'https://live.douyin.com/'}),
+        'playback': qualities[0]['playback'],
+        'quality': qualities[0]['key'],
+        'qualities': qualities,
         'source': 'douyin',
     }
+
+
+BILI_QN_LABELS = {
+    10000: ('origin', '原画'),
+    400: ('uhd', '蓝光'),
+    250: ('hd', '超清'),
+    150: ('sd', '高清'),
+    80: ('ld', '流畅'),
+}
+
+
+def _bili_pick_avc_hls(playurl):
+    streams = (playurl or {}).get('stream') or []
+    for prefer_fmt in ('ts', 'fmp4', ''):
+        for st in streams:
+            if st.get('protocol_name') != 'http_hls':
+                continue
+            for fmt in st.get('format') or []:
+                if prefer_fmt and fmt.get('format_name') != prefer_fmt:
+                    continue
+                for cod in fmt.get('codec') or []:
+                    if cod.get('codec_name') == 'avc':
+                        base = cod.get('base_url') or ''
+                        for ui in cod.get('url_info') or []:
+                            cand = str(ui.get('host') or '') + base + str(ui.get('extra') or '')
+                            if cand.startswith(('http://', 'https://')):
+                                return cand, cod.get('current_qn'), list(cod.get('accept_qn') or [])
+    return '', None, []
 
 
 def _extract_bilibili_api(url):
     rid = urlsplit(url).path.rstrip('/').split('/')[-1]
     opener = _api_opener()
-    api_url = (
-        'https://api.live.bilibili.com/xlive/web-room/v2/index/getRoomPlayInfo'
-        f'?room_id={rid}&no_playurl=0&mask=1&qn=10000&platform=web&protocol=0,1&format=0,1,2&codec=0,1'
-    )
-    req = Request(api_url, headers={'User-Agent': DOUYIN_UA, 'Referer': 'https://live.bilibili.com/'})
-    with opener.open(req, timeout=10) as resp:
-        data = (json.loads(resp.read(2 * 1024 * 1024).decode('utf-8', errors='replace')) or {}).get('data') or {}
+    bili_headers = {'User-Agent': DOUYIN_UA, 'Referer': 'https://live.bilibili.com/'}
+
+    def fetch_playinfo(qn):
+        api_url = (
+            'https://api.live.bilibili.com/xlive/web-room/v2/index/getRoomPlayInfo'
+            f'?room_id={rid}&no_playurl=0&mask=1&qn={qn}&platform=web&protocol=0,1&format=0,1,2&codec=0,1'
+        )
+        req = Request(api_url, headers=bili_headers)
+        with opener.open(req, timeout=10) as resp:
+            return (json.loads(resp.read(2 * 1024 * 1024).decode('utf-8', errors='replace')) or {}).get('data') or {}
+
+    data = fetch_playinfo(10000)
     if data.get('live_status') != 1:
         raise ValueError('该B站直播间尚未开播（未检测到视频流），请开播后重新应用来源')
-    streams = ((data.get('playurl_info') or {}).get('playurl') or {}).get('stream') or []
-    hls_url = ''
-    for st in streams:
-        if st.get('protocol_name') != 'http_hls':
-            continue
-        for fmt in st.get('format') or []:
-            for cod in fmt.get('codec') or []:
-                if cod.get('codec_name') == 'avc':
-                    base = cod.get('base_url') or ''
-                    for ui in cod.get('url_info') or []:
-                        cand = str(ui.get('host') or '') + base + str(ui.get('extra') or '')
-                        if cand.startswith(('http://', 'https://')):
-                            hls_url = cand
-                            break
-                if hls_url:
-                    break
-            if hls_url:
-                break
-        if hls_url:
-            break
+    playurl = (data.get('playurl_info') or {}).get('playurl') or {}
+    qn_desc_map = {int(item['qn']): str(item.get('desc') or '') for item in (playurl.get('g_qn_desc') or []) if isinstance(item, dict) and item.get('qn')}
+    hls_url, cur_qn, accept_qn = _bili_pick_avc_hls(playurl)
     if not hls_url:
         raise ValueError('此B站直播间未提供可供浏览器播放的 H.264 HLS 视频')
-    public_url(hls_url)
+
+    seen_urls = set()
+    seen_keys = set()
+    qualities = []
+
+    def add_tier(qn_val, stream_url):
+        if not stream_url or stream_url in seen_urls:
+            return
+        key, default_lbl = BILI_QN_LABELS.get(qn_val, (str(qn_val or 'origin'), qn_desc_map.get(qn_val) or '默认'))
+        if key in seen_keys:
+            return
+        try:
+            public_url(stream_url)
+        except ValueError:
+            return
+        seen_urls.add(stream_url)
+        seen_keys.add(key)
+        label = qn_desc_map.get(qn_val) or default_lbl
+        qualities.append({'key': key, 'label': label, 'qn': qn_val, 'playback': register_media(stream_url, bili_headers)})
+
+    add_tier(cur_qn, hls_url)
+    # 尝试补充其余可用 H.264 清晰度档位（跳过已获取档位，最多额外查 3 档保证秒开）
+    extra_qns = [q for q in sorted(set(accept_qn), reverse=True) if q != cur_qn and q in BILI_QN_LABELS][:3]
+    for q in extra_qns:
+        try:
+            sub = fetch_playinfo(q)
+            sub_url, actual_qn, _ = _bili_pick_avc_hls((sub.get('playurl_info') or {}).get('playurl') or {})
+            add_tier(actual_qn or q, sub_url)
+        except Exception:
+            continue
+    qualities.sort(key=lambda item: int(item.get('qn') or 0), reverse=True)
+    for item in qualities:
+        item.pop('qn', None)
+    if not qualities:
+        raise ValueError('此B站直播间流地址校验未通过，请稍后重试或改用投屏')
     return {
         'title': 'B站直播间 ' + rid,
-        'playback': register_media(hls_url, {'User-Agent': DOUYIN_UA, 'Referer': 'https://live.bilibili.com/'}),
+        'playback': qualities[0]['playback'],
+        'quality': qualities[0]['key'],
+        'qualities': qualities,
         'source': 'bilibili',
     }
+
+
+def _extract_yt_dlp_qualities(info):
+    by_label = {}
+    choices = []
+    for fmt in info.get('formats') or []:
+        url = fmt.get('url', '')
+        codec = (fmt.get('vcodec') or '').lower()
+        if ('m3u8' not in fmt.get('protocol', '') and '.m3u8' not in urlsplit(url).path.lower()):
+            continue
+        if any(c in codec for c in ('hevc', 'h265', 'hvc', 'av01', 'av1')):
+            continue
+        if codec not in ('', 'none') and not any(c in codec for c in ('avc', 'h264')):
+            continue
+        choices.append(fmt)
+    if not choices:
+        raise ValueError('此直播间未提供可供浏览器播放的 H.264 HLS 视频；请改用投屏或直播软件采集')
+    choices.sort(key=lambda f: (min(f.get('height') or 1080, 2160), min(f.get('quality') or 0, 10), f.get('tbr') or 0), reverse=True)
+    tiers = []
+    seen_urls = set()
+    for idx, fmt in enumerate(choices):
+        u = fmt.get('url', '')
+        if not u or u in seen_urls:
+            continue
+        h = fmt.get('height') or 0
+        if idx == 0 and h >= 1080:
+            key, label = 'origin', '原画'
+        elif h >= 1080:
+            key, label = 'uhd', '蓝光'
+        elif h >= 720:
+            key, label = 'hd', '超清'
+        elif h >= 480:
+            key, label = 'sd', '高清'
+        elif h > 0:
+            key, label = 'ld', '流畅'
+        else:
+            key, label = ('origin', '原画') if idx == 0 else (f'q{idx}', f'清晰度{idx+1}')
+        if key in by_label:
+            continue
+        by_label[key] = True
+        seen_urls.add(u)
+        tiers.append((key, label, fmt))
+    return tiers
 
 
 def _extract_room(url):
@@ -519,22 +678,31 @@ def _extract_room(url):
         error=process.stderr
         try:
             return _extract_bilibili_api(url)
+        except ValueError as api_err:
+            if '尚未开播' in str(api_err):
+                raise api_err
         except Exception:
             pass
-        if 'No module named yt_dlp' in error:raise ValueError('缺少直播解析组件，请关闭服务并双击本角色文件夹中的启动-Mac.command或启动-Windows.bat')
         lowered=error.lower()
         if 'not live' in lowered or 'no video formats' in lowered or 'offline' in lowered:raise ValueError('该直播间尚未开播（未检测到视频流），请开播后重新应用来源')
         raise ValueError('B站直播间解析失败：平台限制、网络异常或房间不存在。请稍后重试或改用投屏')
-    info=json.loads(process.stdout);fmt=select_hls(info)
-    public_url(fmt['url'])
-    return {'title':str(info.get('title') or 'B站直播间'),'playback':register_media(fmt['url'],{**info.get('http_headers',{}),**fmt.get('http_headers',{})}),'source':'bilibili'}
+    info=json.loads(process.stdout)
+    tiers = _extract_yt_dlp_qualities(info)
+    qualities = []
+    for key, label, fmt in tiers:
+        public_url(fmt['url'])
+        pb = register_media(fmt['url'], {**info.get('http_headers', {}), **fmt.get('http_headers', {})})
+        qualities.append({'key': key, 'label': label, 'playback': pb})
+    return {'title':str(info.get('title') or 'B站直播间'),'playback':qualities[0]['playback'],'quality':qualities[0]['key'],'qualities':qualities,'source':'bilibili'}
 
 
-def resolve_room(url):
+def resolve_room(url, force_refresh=False):
     url=validate_room(url)
     with LOCK:
         now = time.monotonic()
         _clean_caches(now)
+        if force_refresh:
+            CACHE.pop(url, None)
         cached=CACHE.get(url)
         if cached and cached[0] > now:
             token = urlsplit(cached[1]['playback']).path.rsplit('/', 1)[-1].split('.')[0]
@@ -842,7 +1010,7 @@ class Handler(SimpleHTTPRequestHandler):
                 self.close_connection=True
                 return
             data=json.loads(body);url=data.get('url','')
-            if self.path=='/api/resolve':result=resolve_room(url)
+            if self.path=='/api/resolve':result=resolve_room(url, force_refresh=bool(data.get('refresh')))
             else:
                 if not isinstance(url,str) or len(url)>4000 or not re.search(r'\.(?:m3u8|mp4|webm)$',urlsplit(url).path,re.I):raise ValueError('请输入 HLS、MP4 或 WebM 视频直链')
                 public_url(url);result={'playback':register_media(url),'title':'视频直链'}
@@ -861,7 +1029,7 @@ class Handler(SimpleHTTPRequestHandler):
     def do_GET(self):
         if not self.local_request():self.send_error(403);return
         req_path = urlsplit(self.path).path
-        if req_path=='/api/health':self.json_response(200,{'service':'jiuyu-live','project_id':PROJECT_ID,'server_version':SERVER_VERSION,'runtime_id':RUNTIME_ID,'supports':['bilibili','hls','mp4','webm']});return
+        if req_path=='/api/health':self.json_response(200,{'service':'jiuyu-live','project_id':PROJECT_ID,'server_version':SERVER_VERSION,'runtime_id':RUNTIME_ID,'supports':['douyin','bilibili','hls','mp4','webm']});return
         if req_path=='/api/draw-state':
             with LOCK:
                 snap = {'seq': DRAW_STATE['seq'], 'state': DRAW_STATE['state'], 'event': DRAW_STATE['event'], 'eventSeq': DRAW_STATE['eventSeq']}
@@ -955,6 +1123,15 @@ class Handler(SimpleHTTPRequestHandler):
             try:
                 upstream=opener.open(Request(url,headers=headers),timeout=15)
             except HTTPError as exc:
+                if exc.code in (403, 404, 410):
+                    with LOCK:
+                        RECORDS.pop(match.group(1), None)
+                        for ck, cv in list(CACHE.items()):
+                            pb_list = [cv[1].get('playback', '')] + [q.get('playback', '') for q in (cv[1].get('qualities') or [])]
+                            if any(match.group(1) in pb for pb in pb_list):
+                                CACHE.pop(ck, None)
+                    self.send_error(410, 'Stream token expired; re-resolving')
+                    return
                 if exc.code!=416:raise
                 upstream=exc
             with upstream as response:

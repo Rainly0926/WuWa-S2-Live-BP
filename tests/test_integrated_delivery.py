@@ -193,6 +193,8 @@ assert.equal(pAWin.SYNC_CHANNEL, ch);
             build_standalone_draw_folder(draw_dir)
             self.assertTrue((draw_dir / '双击打开-抽签控制台.html').is_file())
             self.assertTrue((draw_dir / '抽签OBS播出页.html').is_file())
+            self.assertTrue((draw_dir / 'images/crab-icon.webp').is_file())
+            self.assertTrue((draw_dir / 'guide.png').is_file())
             self.assertIn('抽签OBS播出页.html', (draw_dir / '双击打开-抽签控制台.html').read_text(encoding='utf-8'))
             zsize = zip_folder(draw_dir, tmp / 'draw.zip', '旧雨杯S2-独立抽签应用')
             self.assertGreater(zsize, 5000)

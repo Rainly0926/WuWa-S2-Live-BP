@@ -574,6 +574,8 @@ def build_standalone_draw_folder(dest: Path):
     copy_file(ROOT / 'draw.html', dest / '双击打开-抽签控制台.html')
     copy_file(ROOT / 'draw_obs.html', dest / '抽签OBS播出页.html')
     copy_file(ROOT / 'draw-sync.js', dest / 'draw-sync.js')
+    copy_file(ROOT / 'images/crab-icon.webp', dest / 'images/crab-icon.webp')
+    copy_file(ROOT / 'guide.png', dest / 'guide.png')
     ctrl = (dest / '双击打开-抽签控制台.html').read_text(encoding='utf-8')
     ctrl = ctrl.replace("'draw_obs.html'", "'抽签OBS播出页.html'").replace('"draw_obs.html"', '"抽签OBS播出页.html"')
     (dest / '双击打开-抽签控制台.html').write_text(ctrl, encoding='utf-8')

@@ -4,7 +4,7 @@
     { phase: 'ban', round: 1, players: [1, 2, 1, 2] },
     { phase: 'pick', round: 1, players: [1, 2, 2, 1, 1, 2, 2, 1, 1, 2] },
     { phase: 'ban', round: 2, players: [2, 1, 1, 2] },
-    { phase: 'pick', round: 2, players: [1, 2, 2, 1, 1, 2, 2, 1] },
+    { phase: 'pick', round: 2, players: [2, 1, 1, 2, 2, 1, 1, 2] },
   ];
   const picks = players => players.map((player, index) => ({
     phase: 'pick', player, round: Math.floor(index / 6) + 1,

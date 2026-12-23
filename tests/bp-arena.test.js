@@ -5,7 +5,7 @@ const {sequenceFor,stageBoundaries}=require('../bp-rules.js');
 const seq=sequenceFor('ban_pick'),decider=sequenceFor('decider_p1first');
 test('两轮禁选按最新 26 步顺序进行，每方 9 选 4 禁',()=>{
  assert.deepEqual(stageBoundaries('ban_pick'),[4,14,18]);
- assert.deepEqual(seq.map(turn=>turn.player).join(''),'12121221122112211212211221');
+ assert.deepEqual(seq.map(turn=>turn.player).join(''),'12121221122112211221122112');
  for(const player of [1,2]){
   assert.equal(seq.filter(s=>s.player===player&&s.phase==='pick').length,9);
   assert.equal(seq.filter(s=>s.player===player&&s.phase==='ban').length,4);
@@ -25,7 +25,7 @@ test('常规禁选为两轮，决胜局模式为三轮（左侧先选）',()=>{
  assert.equal(A.describe({step:25},seq).round,2);
  assert.equal(A.describe({step:12,mode:'decider_p1first'},decider).round,3);
  assert.equal(A.describe({step:0,mode:'decider_p1first'},decider).player,1);
- assert.equal(A.describe({step:25},seq).player,1);
+ assert.equal(A.describe({step:25},seq).player,2);
 });
 test('BP完成不显示虚假的下一手，长姓名和文字保持原样',()=>{
  assert.ok(A);const name='<script>长姓名</script>';

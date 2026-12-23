@@ -70,3 +70,53 @@ test('选手端与旧版看板在字符串角色名或无 img 对象下均解析
   assert.match(markup,/images\/test\.jpg/);
  }
 });
+
+test('选手端操作按钮随阶段动态切换：禁用阶段显示「禁用」红色态，选角阶段显示「确认」蓝色态，结束显示「已完成」',()=>{
+ const makeToggleableEl=()=>{
+  const set=new Set();
+  return {
+   value:'',textContent:'',innerHTML:'',style:{},dataset:{},
+   classList:{
+    add(...xs){xs.forEach(x=>set.add(x));},
+    remove(...xs){xs.forEach(x=>set.delete(x));},
+    toggle(x,f){if(f===undefined){if(set.has(x))set.delete(x);else set.add(x);}else if(f)set.add(x);else set.delete(x);},
+    contains:x=>set.has(x),
+   }
+  };
+ };
+ const bootWithClasses=(initial={})=>{
+  const data=new Map([['player_btn_state',JSON.stringify(initial)]]),els=new Map();
+  const el=id=>{if(!els.has(id))els.set(id,makeToggleableEl());return els.get(id);};
+  const context={window:{SYNC_CHANNEL:'',BP_STATE_KEY:'player_btn_state',ALL_CHARACTERS:[],getCharInfo:name=>({name,id:name,img:'images/test.jpg'})},document:{getElementById:el,querySelectorAll:()=>[]},localStorage:{getItem:k=>data.get(k)||null,setItem:(k,v)=>data.set(k,v),removeItem:k=>data.delete(k)},setTimeout(){},setInterval(){},Date,JSON,Math,console};
+  context.window.addEventListener=()=>{};context.window.JiuyuBPRules=require('../bp-rules.js');
+  context.window.getBPPortrait=q=>q?'images/test.jpg':'';
+  vm.createContext(context);vm.runInContext(code,context);
+  return {run:s=>vm.runInContext(s,context),el};
+ };
+
+ // Step 0 = R1 Ban (A1) -> button must say '禁用' with .is-ban
+ const bBan=bootWithClasses({mode:'ban_pick',step:0});
+ bBan.run('choosePlayer(1);');
+ assert.equal(bBan.el('lock-btn').textContent,'禁用');
+ assert.equal(bBan.el('lock-btn').classList.contains('is-ban'),true);
+ assert.equal(bBan.el('lock-btn').classList.contains('is-pick'),false);
+
+ // Step 4 = R1 Pick (A1) -> button must say '确认' with .is-pick
+ const bPick=bootWithClasses({mode:'ban_pick',step:4});
+ bPick.run('choosePlayer(1);');
+ assert.equal(bPick.el('lock-btn').textContent,'确认');
+ assert.equal(bPick.el('lock-btn').classList.contains('is-pick'),true);
+ assert.equal(bPick.el('lock-btn').classList.contains('is-ban'),false);
+
+ // Step 18 = R2 Pick (B1, per latest chart) -> button must say '确认'
+ const bR2Pick=bootWithClasses({mode:'ban_pick',step:18});
+ bR2Pick.run('choosePlayer(2);');
+ assert.equal(bR2Pick.el('lock-btn').textContent,'确认');
+ assert.equal(bR2Pick.el('lock-btn').classList.contains('is-pick'),true);
+
+ // Done -> button says '已完成'
+ const bDone=bootWithClasses({mode:'ban_pick',step:26,done:true});
+ bDone.run('choosePlayer(1);');
+ assert.equal(bDone.el('lock-btn').textContent,'已完成');
+ assert.equal(bDone.el('lock-btn').disabled,true);
+});

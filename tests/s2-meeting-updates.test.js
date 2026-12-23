@@ -161,8 +161,8 @@ test('S2-Rule3: 仅保留常规 BP（新 4 禁 9 选）与决胜局（左侧先�
   assert.deepEqual(seq.slice(4, 14).map(t => `${t.phase}:${t.player}`), ['pick:1', 'pick:2', 'pick:2', 'pick:1', 'pick:1', 'pick:2', 'pick:2', 'pick:1', 'pick:1', 'pick:2']);
   // R2 Ban: B1 A2 B1
   assert.deepEqual(seq.slice(14, 18).map(t => `${t.phase}:${t.player}`), ['ban:2', 'ban:1', 'ban:1', 'ban:2']);
-  // R2 Pick: A1 B2 A2 B2 A1
-  assert.deepEqual(seq.slice(18, 26).map(t => `${t.phase}:${t.player}`), ['pick:1', 'pick:2', 'pick:2', 'pick:1', 'pick:1', 'pick:2', 'pick:2', 'pick:1']);
+  // R2 Pick: B1 A2 B2 A2 B1
+  assert.deepEqual(seq.slice(18, 26).map(t => `${t.phase}:${t.player}`), ['pick:2', 'pick:1', 'pick:1', 'pick:2', 'pick:2', 'pick:1', 'pick:1', 'pick:2']);
 
   const dec = rules.sequenceFor('decider_p1first');
   assert.equal(dec.length, 18);

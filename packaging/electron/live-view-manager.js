@@ -400,7 +400,7 @@ function createLiveViewManager(electronMod, opts = {}) {
     wc.setWindowOpenHandler(({ url }) => {
       if (activeAuthPopups.size >= 2) return { action: 'deny' };
       if (!url || url === 'about:blank') {
-        if (!isLoginWindowActiveOrRecent()) return { action: 'deny' };
+        if (!loginWindow || loginWindow.isDestroyed?.()) return { action: 'deny' };
         return makeAuthPopupOptions(hostWin);
       }
       if (!/^https?:\/\//i.test(url)) return { action: 'deny' };
@@ -741,6 +741,7 @@ function createLiveViewManager(electronMod, opts = {}) {
       pendingReloadPlatforms.clear();
       loginWindow = null;
       loginClosedAt = Date.now();
+      destroyAuthPopups();
       flushLiveCookies(sess);
       if (hadPendingTimer) {
         const targets = pendingPlats.length ? pendingPlats : [plat];
@@ -791,6 +792,11 @@ function createLiveViewManager(electronMod, opts = {}) {
     const sess = getLiveSession();
     lastAuthCookieValues.clear();
     lastPlatformReloadAt.clear();
+    destroyAuthPopups();
+    if (loginWindow && !loginWindow.isDestroyed?.()) {
+      try { loginWindow.destroy(); } catch (_) {}
+      loginWindow = null;
+    }
     await sess.clearStorageData();
     await sess.clearCache().catch(() => {});
     flushLiveCookies(sess);

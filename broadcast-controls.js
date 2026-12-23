@@ -1329,6 +1329,7 @@
   if(pmImportBtn)pmImportBtn.onclick=async()=>{
     try{
       const candidates=[
+        'jiuyu_draw16_state'+(window.SYNC_STORAGE_SCOPE||'__v3::local'),
         'jiuyu_draw16_state::'+(window.SYNC_CHANNEL||'local'),
         'jiuyu_draw16_state::local',
         'jiuyu_draw'+(window.SYNC_STORAGE_SCOPE||'__v3_local')+'_16',

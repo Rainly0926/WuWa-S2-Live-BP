@@ -174,6 +174,41 @@ def validate_room(url):
     raise ValueError('目前支持 B 站（live.bilibili.com）与抖音（live.douyin.com）直播间链接；其他平台请使用桌面客户端或投屏')
 
 
+_BLOCKED_IP_NETWORKS = (
+    ipaddress.ip_network('192.88.99.0/24'),
+    ipaddress.ip_network('64:ff9b::/96'),
+    ipaddress.ip_network('64:ff9b:1::/48'),
+    ipaddress.ip_network('2001:10::/28'),
+    ipaddress.ip_network('2001:20::/28'),
+    ipaddress.ip_network('fec0::/10'),
+    ipaddress.ip_network('ff00::/8'),
+)
+_FAKE_IP_NET = ipaddress.ip_network('198.18.0.0/15')
+
+
+def _is_trusted_live_cdn_host(hostname):
+    host = (hostname or '').lower()
+    return host in ('live.douyin.com', 'v.douyin.com', 'api.live.bilibili.com') or host.endswith(DOUYIN_TRUSTED_CDNS)
+
+
+def _is_trusted_media_host(hostname):
+    host = (hostname or '').lower()
+    return host in ('interactive-examples.mdn.mozilla.net', 'test-streams.mux.dev') or _is_trusted_live_cdn_host(host)
+
+
+def _is_allowed_public_ip(address, allow_fake_ip=False):
+    ip = ipaddress.ip_address(address)
+    if ip.version == 6:
+        if any(ip in net for net in _BLOCKED_IP_NETWORKS if net.version == 6):
+            return False
+        if ip in ipaddress.ip_network('::ffff:0:0:0/96') or ip in ipaddress.ip_network('::/96'):
+            ip = ipaddress.IPv4Address(int(ip) & 0xffffffff)
+    if any(ip in net for net in _BLOCKED_IP_NETWORKS if net.version == ip.version):
+        return False
+    # Clash fake-IP DNS: exception restricted to named public media CDNs.
+    return ip.is_global or (allow_fake_ip and ip.version == 4 and ip in _FAKE_IP_NET)
+
+
 def public_url(url):
     u=urlsplit(url)
     if u.scheme not in ('http','https') or not u.hostname or u.username or u.password:
@@ -182,17 +217,8 @@ def public_url(url):
         addresses=socket.getaddrinfo(u.hostname,u.port or (443 if u.scheme=='https' else 80),type=socket.SOCK_STREAM)
     except OSError as exc:
         raise ValueError('无法解析视频来源域名') from exc
-    trusted = u.hostname in ('interactive-examples.mdn.mozilla.net','test-streams.mux.dev','live.douyin.com','v.douyin.com','api.live.bilibili.com') or u.hostname.endswith(DOUYIN_TRUSTED_CDNS)
-    def allowed(address):
-        ip=ipaddress.ip_address(address)
-        if ip.version==6:
-            if ip in ipaddress.ip_network('64:ff9b::/96') or ip in ipaddress.ip_network('64:ff9b:1::/48'):
-                return False
-            if ip in ipaddress.ip_network('::ffff:0:0:0/96') or ip in ipaddress.ip_network('::/96'):
-                ip=ipaddress.IPv4Address(int(ip)&0xffffffff)
-        # Clash fake-IP DNS: exception restricted to named public media CDNs.
-        return ip.is_global or (trusted and ip.version==4 and ip in ipaddress.ip_network('198.18.0.0/15'))
-    if not addresses or any(not allowed(a[4][0]) for a in addresses):
+    trusted = _is_trusted_media_host(u.hostname)
+    if not addresses or any(not _is_allowed_public_ip(a[4][0], allow_fake_ip=trusted) for a in addresses):
         raise ValueError('后台不代理内网或本机地址；本项目的本地视频请直接播放')
     return ValidatedURL(url, addresses)
 
@@ -213,32 +239,18 @@ class PublicRedirect(HTTPRedirectHandler):
         return new_req
 
 
-def _is_trusted_live_cdn_host(hostname):
-    host = (hostname or '').lower()
-    return host in ('live.douyin.com', 'v.douyin.com', 'api.live.bilibili.com') or host.endswith(DOUYIN_TRUSTED_CDNS)
-
-
 def _transport_addresses(validated):
     # Fake DNS is useful for URL input recognition but cannot prove which remote
     # address a proxy will use. Allow Clash TUN fake-IP (198.18.0.0/15) ONLY for
-    # explicitly allowlisted Chinese live-streaming CDN domains; fail closed for
-    # everything else and never permit loopback/RFC1918/link-local addresses.
+    # explicitly allowlisted public media domains; fail closed for everything
+    # else and never permit loopback/RFC1918/link-local/reserved addresses.
     if not isinstance(validated, ValidatedURL):
         raise ValueError('视频连接缺少已验证的 DNS 地址')
     host = (urlsplit(validated).hostname or '').lower()
     allow_fake_ip = _is_trusted_live_cdn_host(host)
     for answer in validated.addresses:
-        ip = ipaddress.ip_address(answer[4][0])
-        if ip.version == 6:
-            if ip in ipaddress.ip_network('64:ff9b::/96') or ip in ipaddress.ip_network('64:ff9b:1::/48'):
-                raise ValueError('禁止代理 NAT64 地址')
-            if ip in ipaddress.ip_network('::ffff:0:0:0/96') or ip in ipaddress.ip_network('::/96'):
-                ip = ipaddress.IPv4Address(int(ip) & 0xffffffff)
-        if ip.is_global:
-            continue
-        if allow_fake_ip and ip.version == 4 and ip in ipaddress.ip_network('198.18.0.0/15'):
-            continue
-        raise ValueError('媒体 DNS 返回 fake-IP；无法安全绑定真实公网地址，请使用投屏或本地视频')
+        if not _is_allowed_public_ip(answer[4][0], allow_fake_ip=allow_fake_ip):
+            raise ValueError('媒体 DNS 返回非公网或 fake-IP 地址；无法安全绑定真实公网地址，请使用投屏或本地视频')
     return validated.addresses
 
 
@@ -314,7 +326,11 @@ class PinnedHTTPHandler(HTTPHandler):
             return self.do_open(http.client.HTTPConnection, request)
         address = _transport_addresses(validated)[0][4][0]
         original = urlsplit(validated)
-        via_proxy = request.host != original.netloc
+        req_u = urlsplit(request.full_url if '://' in request.full_url else f"{original.scheme}://{request.host}")
+        req_host = (req_u.hostname or '').lower()
+        orig_host = (original.hostname or '').lower()
+        orig_port = original.port or (443 if original.scheme == 'https' else 80)
+        via_proxy = bool(request.has_proxy()) or (request.host.lower() != original.netloc.lower() and (req_host, req_u.port or orig_port) != (orig_host, orig_port))
         if via_proxy:
             authority = '[' + address + ']' if ':' in address else address
             if original.port:

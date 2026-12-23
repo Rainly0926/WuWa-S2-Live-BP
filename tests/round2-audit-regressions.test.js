@@ -211,9 +211,11 @@ test('Round2 P0: live-view-manager gates about:blank, reloads child wc on F5/Ctr
   assert.deepEqual(await mgr.confirmAndClearLoginData(hostWin), { ok: true });
   assert.equal(cleared, 1);
 
-  // Verify about:blank denied when login window is not active & F5 hits child wc only
+  // Verify about:blank denied when login window is not open, popups cleaned on close/clear, & F5 hits child wc only
   const src = fs.readFileSync(path.join(REPO, 'packaging', 'electron', 'live-view-manager.js'), 'utf8');
-  assert.match(src, /if \(!url \|\| url === 'about:blank'\) \{\s*if \(!isLoginWindowActiveOrRecent\(\)\) return \{ action: 'deny' \};/);
+  assert.match(src, /if \(!url \|\| url === 'about:blank'\) \{\s*if \(!loginWindow \|\| loginWindow\.isDestroyed\?\.\(\)\) return \{ action: 'deny' \};/);
+  assert.match(src, /loginWindow\.on\('closed',[\s\S]*?destroyAuthPopups\(\);/);
+  assert.match(src, /async function clearLoginData\(\) \{[\s\S]*?destroyAuthPopups\(\);/);
   assert.match(src, /if \(keyStr === 'F5' \|\| \(\(input\.control \|\| input\.meta\) && !input\.alt && keyLow === 'r'\)\) \{[\s\S]{0,120}try \{ wc\.reload\(\); \}/);
   assert.equal(hostWin.webContents.reloaded, hostReloadBefore);
   mgr.closeAll();

@@ -10,7 +10,7 @@ const { createLiveViewManager, isAllowedLiveEmbedUrl, sanitizeDesktopChromeUA } 
 const APP_TITLE = '旧雨杯 S2 · 赛事客户端';
 const BG_COLOR = '#06101c';
 const LOCAL_BYPASS_HOSTS = 'localhost,127.0.0.1,[::1],<local>';
-const PROXY_ERROR_CODES = new Set([-130, -127, -136, -111, -336]);
+const PROXY_ERROR_CODES = new Set([-130, -127, -136, -111, -336, -100, -101]);
 
 try {
   const existingNoProxy = String(process.env.NO_PROXY || process.env.no_proxy || '');

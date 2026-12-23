@@ -522,7 +522,7 @@ function createLiveResolver() {
     const { url: u, addrs } = resolved;
     const headers = { ...rec.headers };
     if (req.headers.range) headers.Range = req.headers.range;
-    const isManifest = /\.m3u8$/i.test(u.pathname);
+    const isManifest = /\.m3u8$/i.test(u.pathname) || /(?:^|[?&])format=m3u8(?:&|$)/i.test(u.search);
     if (isManifest) {
       try {
         const fetched = await httpGetBuffer(u.href, headers, MAX_MANIFEST_BYTES, 5);
@@ -555,6 +555,41 @@ function createLiveResolver() {
     const mod = u.protocol === 'https:' ? https : http;
     const reqOpts = { headers, timeout: 15000, lookup: makePinnedLookup(addrs), method: req.method === 'HEAD' ? 'HEAD' : 'GET' };
     const upstreamReq = mod.request(u.href, reqOpts, upRes => {
+      const upCt = String(upRes.headers['content-type'] || '').toLowerCase();
+      if (upRes.statusCode >= 200 && upRes.statusCode < 300 && upCt.includes('mpegurl')) {
+        const chunks = [];
+        let total = 0;
+        let overflow = false;
+        upRes.on('data', chunk => {
+          total += chunk.length;
+          if (total > MAX_MANIFEST_BYTES) {
+            overflow = true;
+            upRes.destroy();
+            if (!res.headersSent) {
+              res.writeHead(502, { 'Content-Type': 'text/plain; charset=utf-8' });
+              res.end('Manifest too large');
+            }
+            return;
+          }
+          chunks.push(chunk);
+        });
+        upRes.on('end', () => {
+          if (overflow || res.headersSent) return;
+          const raw = Buffer.concat(chunks).toString('utf8');
+          const rewritten = Buffer.from(
+            rewriteManifest(raw, u.href, childUrl => registerMedia(childUrl, rec.headers)),
+            'utf8'
+          );
+          res.writeHead(200, {
+            'Content-Type': 'application/vnd.apple.mpegurl; charset=utf-8',
+            'Content-Length': String(rewritten.length),
+            'Cache-Control': 'no-store',
+            'Cross-Origin-Resource-Policy': 'same-origin',
+          });
+          res.end(req.method === 'HEAD' ? undefined : rewritten);
+        });
+        return;
+      }
       if (upRes.statusCode >= 300 && upRes.statusCode < 400 && upRes.headers.location) {
         upRes.resume();
         if (depth >= 5) {

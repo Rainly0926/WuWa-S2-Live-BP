@@ -183,9 +183,8 @@
     });
     const clrLoginBtn=document.getElementById('btn-native-clear-login');
     if(clrLoginBtn)clrLoginBtn.onclick=async()=>{
-      if(typeof confirm==='function'&&!confirm('确定清除本机抖音/快手/B站登录缓存？'))return;
-      await window.JiuyuDesktop.liveView.clearLogin();
-      msg('已清除本机直播间登录缓存');
+      const res=await window.JiuyuDesktop.liveView.clearLogin();
+      msg(res&&res.ok?'已清除本机直播间登录缓存':'已取消清除登录缓存');
     };
   }
   const msg = text=>document.getElementById('show-message').textContent=text;
@@ -462,6 +461,7 @@
     // 直接使用命名窗口 window.open 导航，避免跨域 old.location.href 抛 SecurityError 静默不跳转
     const win = window.open(url, 'jiuyu_room_' + p, `left=0,top=0,width=${w},height=${h},menubar=no,toolbar=no,location=yes,status=no,resizable=yes,scrollbars=yes`);
     if(!win){quickState(p,'浏览器拦截了弹窗：请允许本页弹窗后再点一次“打开直播间”','err');quickSteps(p,true,'弹窗被拦截：请点地址栏右侧允许弹出窗口，再点“① 打开直播间”。');return;}
+    try{win.opener=null;}catch(_){}
     roomWins[p]=win;roomWinUrl[p]=url;
     try{win.focus();}catch(e){}
     quickState(p,'直播间窗口已打开 → 点播放器“网页全屏”，再点“② 采集上台”','warn');
@@ -1341,7 +1341,8 @@
       }
       if(!d&&typeof fetch==='function'&&/^https?:$/i.test(location.protocol)){
         try{
-          const resp=await fetch('/api/draw-state',{cache:'no-store'});
+          const ch=(window.SYNC_CHANNEL&&!String(window.SYNC_CHANNEL).includes('填入'))?String(window.SYNC_CHANNEL):'default';
+          const resp=await fetch('/api/draw-state?channel='+encodeURIComponent(ch)+'&group=16',{cache:'no-store'});
           if(resp.ok){const j=await resp.json();if(Array.isArray(j?.state?.slots)&&j.state.slots.some(x=>x&&x.name))d=j.state;}
         }catch(_){}
       }

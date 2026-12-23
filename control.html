@@ -423,7 +423,7 @@ body::before {
 
 <script>
 const SEQ_BAN_PICK = window.JiuyuBPRules.sequenceFor('ban_pick');
-function isDeciderMode(mode){ return typeof mode === 'string' && mode.startsWith('decider_'); }
+function isDeciderMode(mode){ return window.JiuyuBPRules?.isDeciderMode ? window.JiuyuBPRules.isDeciderMode(mode) : (mode === 'decider' || mode === 'decider_p1first' || mode === 'decider_p2first'); }
 function seqFor(mode){ return window.JiuyuBPRules.sequenceFor(mode); }
 
 let SEQ = SEQ_BAN_PICK;
@@ -596,7 +596,8 @@ function bpResolveChoice(mode){
   if(typeof confirm==='function'&&!confirm(`请先与裁判核对。确定以【${label}】${settledName?'「'+settledName+'」':''}为准裁决并同步选手与 OBS？`))return false;
   try{
     const key=window.BP_STATE_KEY||'wuwa_bp_state',old=localStorage.getItem(key+'__conflict_snapshot')||localStorage.getItem(key);
-    const remote=bpRemote?JSON.parse(bpRemote):null,next=JSON.parse(JSON.stringify(mode==='remote'?{...S,...remote}:S));
+    const remote=bpRemote?JSON.parse(bpRemote):null,next=JSON.parse(JSON.stringify(mode==='remote'?{p1name:S.p1name,p2name:S.p2name,p1sub:S.p1sub,p2sub:S.p2sub,timerDuration:S.timerDuration||60,...remote}:S));
+    if(mode==='remote'){delete next.preview;delete next.selected;}
     const step=Number.isInteger(bpConflictStep)?bpConflictStep:(Number.isInteger(details?.step)?details.step:Math.max(0,S.step-1));
     const conflictId=bpConflictId||('conflict_'+Date.now().toString(36)+'_'+Math.random().toString(36).slice(2));
     const entry=Array.isArray(next.bpTimeline)?next.bpTimeline.find(x=>x?.step===step):null;
@@ -948,13 +949,14 @@ function turnTimeExpired(){
 }
 function banTimeExpired(){ return turnTimeExpired(); }
 
-function confirmAction(automatic=false){
+function confirmAction(automatic=false,overrideChar=null){
   if(automatic?!bpCanEdit():!requireEditable())return false;
   if(!automatic && turnTimeExpired()){ showToast(SEQ[S.step]?.phase === 'pick' ? '选择时间已到，请等待自动随机选角' : '禁用时间已到，请等待自动随机禁用'); return false; }
-  if(!S.selected || S.done || S.step>=SEQ.length)return false;
-  if(isCharUsed(S.selected.name))return false;
-  const cur=SEQ[S.step],chosenChar=S.selected,arrKey='p'+cur.player+(cur.phase==='ban'?'bans':'picks'),next=JSON.parse(JSON.stringify(S));
-  next[arrKey]=[...(next[arrKey]||[]),next.selected];next.bpTimeline=[...(Array.isArray(next.bpTimeline)?next.bpTimeline:[]),{step:next.step,player:cur.player,phase:cur.phase,char:next.selected,...(automatic?{automatic:true}:{})}];
+  const chosenChar=overrideChar||S.selected;
+  if(!chosenChar || S.done || S.step>=SEQ.length)return false;
+  if(isCharUsed(chosenChar.name))return false;
+  const cur=SEQ[S.step],arrKey='p'+cur.player+(cur.phase==='ban'?'bans':'picks'),next=JSON.parse(JSON.stringify(S));
+  next[arrKey]=[...(next[arrKey]||[]),JSON.parse(JSON.stringify(chosenChar))];next.bpTimeline=[...(Array.isArray(next.bpTimeline)?next.bpTimeline:[]),{step:next.step,player:cur.player,phase:cur.phase,char:JSON.parse(JSON.stringify(chosenChar)),...(automatic?{automatic:true}:{})}];
   next.step++;next.done=next.step>=SEQ.length;next.selected=null;delete next.preview;next.timerStart=Date.now();
   if(!saveState(false,next))return false;
   S.selected=null;
@@ -1015,12 +1017,12 @@ function checkBanTimeout(){
     return;
   }
   const chosen=avail[Math.floor(Math.random()*avail.length)];
-  selectChar(chosen.name);
-  if(confirmAction(true)){
+  if(confirmAction(true, chosen)){
     banTimeoutStatus('');
     showToast(phaseLabel + '超时，已自动' + autoVerb + '：'+chosen.name);
   }else{
-    banTimeoutStatus(phaseLabel + '时间已到，但本地存储保存失败，' + autoVerb + '未提交，请检查浏览器存储后重试');
+    const reason=bpConflict?'当前存在状态争议，请先裁决':'主导播未就绪或本地存储保存失败';
+    banTimeoutStatus(phaseLabel + '时间已到，' + autoVerb + '未提交（' + reason + '），请核对后重试');
   }
 }
 
@@ -1058,8 +1060,8 @@ function undoStep(){
   next.bpTimeline=tl;
   if(next.arbitrations&&Object.prototype.hasOwnProperty.call(next.arbitrations,prevStep))delete next.arbitrations[prevStep];
   next.step=prevStep;next.done=false;next.selected=null;delete next.preview;next.timerStart=Date.now();
-  S.selected=null;stopControlVoice();
   if(!saveState(false,next))return false;
+  S.selected=null;stopControlVoice();
   document.getElementById('confirm-btn').disabled=true;
   document.getElementById('action-selected').textContent='— 请在右侧选择角色 —';
   renderAll();
@@ -1070,8 +1072,8 @@ function undoStep(){
 function resetBP(){
   if(!requireEditable())return false;
   if((S.step>0||S.done)&&typeof confirm==='function'&&!confirm('确定要重置整场 BP 吗？当前所有已选、已禁角色和进度将被清空！'))return false;
-  S.selected=null;stopControlVoice();
   if(!saveState(false,resetCandidate()))return false;
+  S.selected=null;stopControlVoice();
   document.getElementById('confirm-btn').disabled=true;document.getElementById('action-selected').textContent='— 请在右侧选择角色 —';renderAll();showToast('BP 已重置');return true;
 }
 

@@ -307,6 +307,7 @@ function renderStats(){
   const topPickName=tp?tp[0]:'';
   const topBanName=tb?tb[0]:'';
 
+  const escHtml=s=>String(s??'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
   grid.innerHTML=sorted.map(([name,data])=>{
     const ci=CHAR_MAP[name]||{el:'',img:''};
     const picks=data.picks||0,bans=data.bans||0;
@@ -315,12 +316,13 @@ function renderStats(){
     const pickW=Math.round((picks/maxPick)*100);
     const banW=Math.round((bans/maxBan)*100);
     const highlight=name===topPickName?'top-pick':name===topBanName?'top-ban':'';
+    const safeName=escHtml(name),safeEl=escHtml(ci.el||''),safeElLabel=escHtml(EL_ZH[ci.el]||ci.el||''),safeImg=escHtml(ci.img||'');
     return `<div class="stat-card ${highlight}">
       <div class="sc-top">
-        <div class="sc-avatar"><img src="${ci.img||''}" onerror="this.style.display='none'" alt="${name}"></div>
+        <div class="sc-avatar"><img src="${safeImg}" onerror="this.style.display='none'" alt="${safeName}"></div>
         <div class="sc-info">
-          <div class="sc-name">${name}</div>
-          <div class="sc-el el-${ci.el}">${EL_ZH[ci.el]||ci.el}</div>
+          <div class="sc-name">${safeName}</div>
+          <div class="sc-el el-${safeEl}">${safeElLabel}</div>
           <div class="sc-pct">${pickPct}%出场 / ${banPct}%被禁</div>
         </div>
       </div>

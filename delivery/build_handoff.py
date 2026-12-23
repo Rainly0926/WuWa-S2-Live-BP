@@ -138,8 +138,8 @@ def entry(role,label):
         note='BP 控台与导播工作台现已自动分窗口打开，后台已解除浏览器限速（切去导播台切画面/比分时 BP 照常秒级确认，不会中断）。'
     elif role in ('a','b'):
         is_a=role=='a';identity='玩家一启动.html' if is_a else '玩家二启动.html'
-        links=[(identity,'打开我的 BP 选角页','已安排为 '+('A 方 / P1' if is_a else 'B 方 / P2'),'_blank'),('stream.html','提供游戏画面','仅在导播要求投屏时打开；再选择自己的 P1 / P2','_blank')]
-        note='先与导播核对姓名、对手和回合。轮到自己时点击角色，再点击“锁定角色”。投屏页仍需单独选择相同位置。'
+        links=[(identity,'打开我的 BP 选角页','已安排为 '+('A 方 / P1' if is_a else 'B 方 / P2'),'_blank'),('stream.html','提供游戏画面','已锁定为 '+('P1' if is_a else 'P2')+' 身份；仅在导播要求投屏时打开','_blank')]
+        note='先与导播核对姓名、对手和回合。轮到自己时点击角色，禁用回合点红按钮「禁用」、选角回合点蓝按钮「确认」。投屏页已随角色包自动锁定身份。'
     else:
         links=[('broadcast.html?output=1','预览纯净播出','OBS 接收投屏时，请关闭 Chrome 中的节目预览','jiuyu-output'),('broadcast.html','普通大屏预览','显示全屏放大按钮；仍然是一个投屏接收页','jiuyu-output'),('draw_obs.html','16 强抽签 OBS 播出页','独立 1920×1080 抽签浏览器源，实时同步调位结果','jiuyu-draw-obs'),('draw_A_obs.html','旧版 8 强抽签播出','兼容历史 8 强抽签源',''),('transition.html?dynamic=1','OBS 动态选角转场','1920×1080 透明转场源，自动读取双方前 3 名已选角色','jiuyu-transition'),('转场.html','转场动画预览与检查','浏览器内试看 1.0 秒快节奏品牌转场动效与中点切屏时机','jiuyu-transition-preview')]
         note='正式 OBS 浏览器源使用下方完整地址，宽 1920、高 1080。投屏模式只留一个接收页；用 OBS 接收时关闭其他节目预览。'

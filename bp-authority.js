@@ -2,9 +2,14 @@
 (function(root,factory){const api=factory();if(typeof module==='object'&&module.exports)module.exports=api;root.BpAuthority=api;})(typeof window==='object'?window:globalThis,function(){
  'use strict';
  const copy=value=>JSON.parse(JSON.stringify(value));
- const canonical=value=>JSON.stringify(value,(_,v)=>v&&typeof v==='object'&&!Array.isArray(v)?Object.keys(v).sort().reduce((o,k)=>(o[k]=v[k],o),{}):v);
+ const canonical=value=>JSON.stringify(value,(_,v)=>{if(v&&typeof v==='object'&&!Array.isArray(v)){const o=Object.create(null);for(const k of Object.keys(v).sort()){Object.defineProperty(o,k,{value:v[k],enumerable:true,writable:true,configurable:true});}return o;}return v;});
  const clean=value=>{const next=copy(value);delete next.selected;delete next._bpLocalPending;delete next._bpLocalArbitration;return next;};
- const valid=s=>s&&Number.isSafeInteger(s.step)&&s.step>=0;
+ const valid=(s,seqFn)=>s&&Number.isSafeInteger(s.step)&&s.step>=0&&(!seqFn||s.step<=seqFn(s).length)&&['p1bans','p2bans','p1picks','p2picks'].every(k=>s[k]===undefined||Array.isArray(s[k]))&&(s.bpTimeline===undefined||Array.isArray(s.bpTimeline));
+ const isDecider=mode=>{
+  const r=(typeof window==='object'&&window.JiuyuBPRules)||(typeof globalThis==='object'&&globalThis.JiuyuBPRules);
+  if(r?.isDeciderMode)return r.isDeciderMode(mode);
+  return mode==='decider'||mode==='decider_p1first'||mode==='decider_p2first';
+ };
  const authority=s=>s?._authority;
  const hasAuthority=s=>typeof authority(s)?.owner==='string'&&Number.isSafeInteger(authority(s)?.term)&&authority(s).term>0&&Number.isSafeInteger(s._revision)&&s._revision>=0&&Number.isSafeInteger(s._bpVersion)&&s._bpVersion>=0;
  const bpPart=s=>canonical(['mode','step','done','p1bans','p2bans','p1picks','p2picks','bpTimeline'].map(k=>s[k]));
@@ -17,7 +22,7 @@
   try{const saved=JSON.parse(storage.getItem(key)||'null');if(saved&&valid(saved)){state=clean(hasAuthority(saved)?saved:{...o.initial,...saved});pending=saved._bpLocalPending===true;arbitrationPending=pending&&saved._bpLocalArbitration===true;}}
   catch(e){frozen=true;frozenReason='conflict';}
   pendingCommand=loadPendingCommand();
-  function status(text){o.onStatus?.(text,{ready,owned,frozen,pending,pendingCommand:!!pendingCommand,connected:!!client?.connected});}
+  function status(text,extra={}){o.onStatus?.(text,{ready,owned,frozen,pending,pendingCommand:!!pendingCommand,connected:!!client?.connected,...extra});}
   // Another tab can advance the shared localStorage without this page receiving
   // the corresponding MQTT message yet. Never submit from a stale snapshot.
   function cacheCurrent(){try{
@@ -92,8 +97,14 @@
    if(command.owner!==owner||command.term!==authority(state)?.term)return;
    const cur=o.sequence(state)[state.step];
    if(state.done||!cur||cur.player!==player||command.expectedStep!==state.step)return;
-   const hero=o.character(typeof command.char==='string'?command.char:command.char?.name);
-   if(hero)setPreview(player,hero);
+   const name=typeof command.char==='string'?command.char:command.char?.name;
+   const hero=o.character(name);
+   if(!hero)return;
+   const decider=isDecider(state.mode);
+   const ownPool=cur.player===1?['p1picks']:['p2picks'];
+   const used=(decider?ownPool:['p1bans','p2bans','p1picks','p2picks']).some(k=>(state[k]||[]).some(c=>(typeof c==='string'?c:c?.name)===hero.name));
+   if(used)return;
+   setPreview(player,hero);
   }
   function preview(player,hero){
    if(!hero||!hero.name)return false;
@@ -109,16 +120,16 @@
   function handleCommand(topic,command){
    if(!isDirector||!owned||!ready||!client?.connected||frozen||(arbitrationPending&&pending)||!(command?._bpCommand||command?._bpPreview))return;
    const player=(topic===channel+'_bp_cmd_p1'||topic===channel+'_bp_preview_p1')?1:(topic===channel+'_bp_cmd_p2'||topic===channel+'_bp_preview_p2')?2:0;
-   if(!player||command.player!==player||typeof command.id!=='string'||!command.id||command.id.length>120||state._bpOps?.[command.id])return;
+   if(!player||command.player!==player||typeof command.id!=='string'||!command.id||command.id.length>=160||Object.hasOwn(state._bpOps||{},command.id))return;
    if(command._bpPreview){applyPreview(player,command);return;}
    if(command.owner!==owner||command.term!==authority(state)?.term){commandResult(command,false,'主导播已变化，请核对后重新选择');return;}
    const seq=o.sequence(state),cur=seq[state.step];
    if(command.expectedStep!==state.step||command.expectedBpVersion!==(state._bpVersion||0)||state.done||!cur||cur.player!==player){commandResult(command,false,'回合或版本已变化，请核对当前回合');return;}
    const name=typeof command.char==='string'?command.char:command.char?.name;
    const hero=o.character(name);
-   const decider=typeof state.mode==='string'&&state.mode.startsWith('decider_');// 决胜局允许双方镜像选角，但禁止同一方重复选同一角色
+   const decider=isDecider(state.mode);// 决胜局允许双方镜像选角，但禁止同一方重复选同一角色
    const ownPool=cur.player===1?['p1picks']:['p2picks'];
-   const used=(decider?ownPool:['p1bans','p2bans','p1picks','p2picks']).some(k=>(state[k]||[]).some(c=>(typeof c==='string'?c:c?.name)===name));
+   const used=hero&&(decider?ownPool:['p1bans','p2bans','p1picks','p2picks']).some(k=>(state[k]||[]).some(c=>(typeof c==='string'?c:c?.name)===hero.name));
    if(!hero||used){commandResult(command,false,'角色无效或已被使用');return;}
    if((cur.phase==='ban'||cur.phase==='pick')&&Number.isFinite(state.timerStart)&&state.timerStart>0&&state.timerDuration>0&&Date.now()>=state.timerStart+state.timerDuration*1000){commandResult(command,false,cur.phase==='ban'?'禁用时间已到，请等待主导播':'选择时间已到，请等待主导播');return;}
    const next=copy(state),arr='p'+player+(cur.phase==='ban'?'bans':'picks');
@@ -131,10 +142,10 @@
    if(result?.id===pendingCommand.id){
     try{storage.removeItem(commandKeyFor(pendingCommand.player));pendingCommand=null;}catch(e){status('● 结果已收到，但本机请求标记保存失败，请刷新核对');return;}
     o.onCommandResult?.(result);status(result.accepted?'● 主导播已确认锁定':'● 请求未执行：'+result.reason);
-   }else if(authority(state)?.owner!==pendingCommand.owner||authority(state)?.term!==pendingCommand.term||state.step!==pendingCommand.expectedStep||state._bpVersion!==pendingCommand.expectedBpVersion){status('● 待确认请求的回合已变化，请核对后清除本机请求');}
+   }else if(authority(state)?.owner!==pendingCommand.owner||authority(state)?.term!==pendingCommand.term||state.step!==pendingCommand.expectedStep||state._bpVersion!==pendingCommand.expectedBpVersion){status('● 待确认请求的回合已变化，请核对后清除本机请求',{turnChanged:true});}
   }
   function accept(incoming,live=false){
-   if(!valid(incoming))return;
+   if(!valid(incoming,o.sequence))return;
    incoming=clean(incoming);lastRemote=incoming;
    if(!hasAuthority(incoming)){
     if(hasAuthority(state))return;
@@ -246,8 +257,8 @@
    const command={_bpCommand:true,id:'op_'+Date.now().toString(36)+'_'+Math.random().toString(36).slice(2),player,owner:authority(state).owner,term:authority(state).term,expectedStep:state.step,expectedBpVersion:state._bpVersion,char:hero.name};
    try{storage.setItem(commandKey,JSON.stringify(command));}catch(e){status('● 保存失败：锁定请求未提交');return false;}
    pendingCommand=command;status('● 已锁定，正在同步场内');
-   try{client.publish(channel+'_bp_cmd_p'+player,JSON.stringify(command),{qos:1,retain:false},error=>{if(error)status('● 锁定请求未确认，请核对主导播；不会自动重放');});}
-   catch(e){status('● 锁定请求未确认，请核对主导播；不会自动重放');}
+   try{client.publish(channel+'_bp_cmd_p'+player,JSON.stringify(command),{qos:1,retain:false},error=>{if(error)status('● 锁定请求未确认，请核对主导播；不会自动重放',{publishFailed:true});});}
+   catch(e){status('● 锁定请求未确认，请核对主导播；不会自动重放',{publishFailed:true});}
    return true;
   }
   let hiddenSince=0;

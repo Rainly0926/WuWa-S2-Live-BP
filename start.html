@@ -355,8 +355,8 @@ html, body {
       await navigator.clipboard.writeText(text);
       if (statusEl) statusEl.textContent = okMsg;
     } catch (_) {
-      window.prompt('浏览器未授予剪贴板权限，请按 Ctrl+C 复制以下链接：', text);
-      if (statusEl) statusEl.textContent = okMsg;
+      const shown = window.prompt('浏览器未授予剪贴板权限，请按 Ctrl+C 复制以下链接：', text);
+      if (statusEl && shown !== null) statusEl.textContent = okMsg;
     }
   }
 
@@ -436,7 +436,7 @@ html, body {
     document.getElementById('btn-copy-stream-b').onclick = () =>
       copyText(buildPageUrl('stream.html', { side: '2' }, 'b'), statusB, '✓ 已复制 B 方网页投屏链接！');
     document.getElementById('btn-copy-draw-host').onclick = () => {
-      const u = new URL('draw.html', location.href).href;
+      const u = buildPageUrl('draw.html', {}, 'director');
       copyText(u, statusObs, '✓ 已复制独立抽签链接（发给抽签主持点开即用）：' + u);
     };
     document.getElementById('btn-copy-bookmark').onclick = () =>

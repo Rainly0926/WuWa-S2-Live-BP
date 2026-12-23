@@ -13,19 +13,26 @@
     ban_pick: stages.flatMap(({ phase, round, players }) => players.map(player => ({ phase, player, round }))),
     decider_p1first: picks([1,1,1,2,2,2,1,1,1,2,2,2,1,1,1,2,2,2]),
   };
+  function normalizeMode(mode) {
+    if (mode === 'decider' || mode === 'decider_p1first' || mode === 'decider_p2first') return 'decider_p1first';
+    return 'ban_pick';
+  }
+  function isDeciderMode(mode) {
+    return normalizeMode(mode) === 'decider_p1first';
+  }
   function sequenceFor(mode) {
-    if (mode === 'decider' || mode === 'decider_p2first') return sequences.decider_p1first;
-    return Object.hasOwn(sequences, mode) ? sequences[mode] : sequences.ban_pick;
+    return sequences[normalizeMode(mode)];
   }
   function stageBoundaries(mode) {
-    const turns = sequenceFor(mode);
-    if (mode === 'decider' || mode === 'decider_p1first' || mode === 'decider_p2first') return [3, 6, 9, 12, 15];
+    const normalized = normalizeMode(mode);
+    const turns = sequences[normalized];
+    if (normalized === 'decider_p1first') return [3, 6, 9, 12, 15];
     return turns.flatMap((turn, index) => {
       const previous = turns[index - 1];
       return previous && (turn.phase !== previous.phase || turn.round !== previous.round) ? [index] : [];
     });
   }
-  const api = { sequenceFor, stageBoundaries };
+  const api = { sequenceFor, stageBoundaries, normalizeMode, isDeciderMode };
   if (typeof module === 'object' && module.exports) module.exports = api;
   else root.JiuyuBPRules = api;
 })(typeof window !== 'undefined' ? window : globalThis);

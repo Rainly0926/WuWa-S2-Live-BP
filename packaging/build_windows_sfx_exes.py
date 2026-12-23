@@ -30,7 +30,7 @@ ROLE_SPECS = [
 
 EXCLUDE_NAMES = {'.DS_Store', '__MACOSX', '.git', '.pytest_cache', '__pycache__', '.runtime-live'}
 
-README_TEMPLATE = """旧雨杯 S2 Windows 四端单文件 EXE 版使用说明（S2 正式修复版）
+README_4END_HEADER = """旧雨杯 S2 Windows 四端客户端使用说明（01–04 单文件 EXE）
 ================================================================
 版本：{version}
 默认比赛频道：{channel}
@@ -39,10 +39,9 @@ README_TEMPLATE = """旧雨杯 S2 Windows 四端单文件 EXE 版使用说明（
 1. 01-导播与组织者-旧雨杯.exe  -> 发给导播 / 组织者（含 BP 控台、导播工作台、赛前双败候场、抽签、同机 OBS 与快速转场）
 2. 02-A方选手-旧雨杯.exe       -> 发给 A 方选手（锁定 P1 选角与 P1 投屏，双击即连，无需任何配置）
 3. 03-B方选手-旧雨杯.exe       -> 发给 B 方选手（锁定 P2 选角与 P2 投屏，双击即连，无需任何配置）
-4. 04-OBS单独电脑-旧雨杯.exe   -> 仅当 OBS 在单独电脑使用浏览器源时使用（含纯净播出、抽签播出与动态转场）
-5. 05-导播原画网页播出窗\\旧雨杯S2-原画网页播出窗.exe -> 导播专用原生播出窗（双击直接弹出 16:9 主播出大屏，自动连同一比赛频道）：
-   - A/B 画面框内直接嵌入完整抖音 / 快手 / B站 / 虎牙 / 斗鱼真实直播网页，鼠标移进画面可直接操作平台自带的原画/蓝光、音量、关弹幕、网页全屏与扫码登录（登录态自动保存在本地 客户端数据\\ 目录）；
-   - 右键画面边缘或按 F11 可切全屏 / 1920×1080 / 1600×900 窗口尺寸，OBS 或抖音直播伴侣直接对该窗口做「窗口采集」即可推流。
+4. 04-OBS单独电脑-旧雨杯.exe   -> 仅当 OBS 在单独电脑使用浏览器源时使用（含纯净播出、抽签播出与动态转场）"""
+
+README_BODY_SUFFIX = """
 
 二、选手头像素材使用方法（已直接支持 EXE 同目录文件夹）
 1. 将选手头像图片（PNG / JPG / WebP）直接放进与 EXE 同级的「选手头像」文件夹中（文件名即显示名，如 千狐.png、旧雨.png）。
@@ -50,7 +49,7 @@ README_TEMPLATE = """旧雨杯 S2 Windows 四端单文件 EXE 版使用说明（
 3. 也可以不挪动文件，直接在导播工作台点击「批量导入素材」从桌面多选图片一键导入。
 
 三、使用方法
-1. 先将本压缩包整体解压（文件夹内含 01–04 四个 EXE、「05-导播原画网页播出窗」目录、「选手头像」文件夹与本说明），再按角色分别发送（切勿在压缩包内直接双击）。
+1. 先将本压缩包整体解压（文件夹内含 {bundle_desc}、「选手头像」文件夹与本说明），再按角色分别发送（切勿在压缩包内直接双击）。
 2. 启动新版前，请先关闭旧版 EXE 弹出的黑色服务窗口。
 3. 直接双击对应角色的 .exe 即可自动启动本机服务并优先使用 Chrome / Edge 打开本端入口页。
 4. 首次运行会自动释放文件到 %LOCALAPPDATA%\\JiuyuCup\\<角色目录>\\v-<程序指纹>（四端完全隔离，同机演练互不干扰；几秒完成），之后再次双击直接秒开。
@@ -69,6 +68,21 @@ README_TEMPLATE = """旧雨杯 S2 Windows 四端单文件 EXE 版使用说明（
 5. 导播工作台优化：清爽双栏 + 手动晋级名单可视化编辑 + 0.85s/1.0s 快节奏品牌转场 +「0 · 赛前候场」16 强双败淘汰赛对阵大屏。
 6. 直播视觉布局调整：选手大比分与头像居中上置（BP 页 + 实况页），本期解说居中下置；底部仅保留螃蟹账号赞助。
 """
+
+README_TEMPLATE = """旧雨杯 S2 Windows 五端客户端使用说明（01–04 单文件 EXE + 05 原画网页播出窗）
+================================================================
+版本：{version}
+默认比赛频道：{channel}
+
+一、独立可执行文件（按角色分别发送，双击即用，无需安装环境，全端已自动绑定同一比赛频道）
+1. 01-导播与组织者-旧雨杯.exe  -> 发给导播 / 组织者（含 BP 控台、导播工作台、赛前双败候场、抽签、同机 OBS 与快速转场）
+2. 02-A方选手-旧雨杯.exe       -> 发给 A 方选手（锁定 P1 选角与 P1 投屏，双击即连，无需任何配置）
+3. 03-B方选手-旧雨杯.exe       -> 发给 B 方选手（锁定 P2 选角与 P2 投屏，双击即连，无需任何配置）
+4. 04-OBS单独电脑-旧雨杯.exe   -> 仅当 OBS 在单独电脑使用浏览器源时使用（含纯净播出、抽签播出与动态转场）
+5. 05-导播原画网页播出窗\\旧雨杯S2-原画网页播出窗.exe -> 导播专用原生播出窗（双击直接弹出 16:9 主播出大屏，自动连同一比赛频道）：
+   - A/B 画面框内直接嵌入完整抖音 / 快手 / B站 / 虎牙 / 斗鱼真实直播网页（虎牙/斗鱼请粘贴完整直播间 URL），鼠标移进画面可直接操作平台自带的原画/蓝光、音量、关弹幕、网页全屏与扫码登录（登录态自动保存在本地 客户端数据\\ 目录；若目录只读则回退至 %APPDATA%）；
+   - 右键画面或按 F11 可切全屏 / 1920×1080 / 1600×900 / 1280×720 窗口尺寸，OBS 或抖音直播伴侣直接对该窗口做「窗口采集」即可推流。
+   - 若 Windows SmartScreen 或杀毒软件提示「未知发布者」（本包未购买代码签名），请点「更多信息 → 仍要运行」并放行该目录。""" + README_BODY_SUFFIX
 
 AVATARS_PLACEHOLDER_TEXT = """把选手头像图片（PNG / JPG / WebP）直接放进本文件夹即可。
 
@@ -128,14 +142,17 @@ def compile_go_stub(launcher_src: Path, out_path: Path, app_title: str, role_key
     return stub
 
 
-def patch_stub_icon(stub_path: Path, ico_path: Path, resedit_path: Path, product_name: str, file_desc: str):
+def patch_stub_icon(stub_path: Path, ico_path: Path, resedit_path: Path, product_name: str, file_desc: str, original_filename: str = ''):
     node_bin = shutil.which('node')
     patch_js = REPO / 'packaging' / 'electron' / 'patch_exe_meta.js'
     if not node_bin or not patch_js.is_file() or not ico_path.is_file():
         return False
     env = {**os.environ, 'RESEDIT_PATH': str(resedit_path)}
+    cmd = [node_bin, str(patch_js), str(stub_path), str(ico_path), product_name, file_desc]
+    if original_filename:
+        cmd.append(original_filename)
     subprocess.run(
-        [node_bin, str(patch_js), str(stub_path), str(ico_path), product_name, file_desc],
+        cmd,
         env=env,
         check=True,
     )
@@ -257,7 +274,7 @@ def build_all(roles_root: Path, exe_root: Path, final_zip: Path, resedit_path: P
             stub_file = td_path / f'stub_{cache_role}.exe'
             stub = compile_go_stub(launcher_src, stub_file, win_title, cache_role, VERSION)
             if resedit_path is not None and resedit_path.exists():
-                patch_stub_icon(stub_file, ico_path, resedit_path, win_title, f'{win_title}（旧雨杯 S2 赛事正式版）')
+                patch_stub_icon(stub_file, ico_path, resedit_path, win_title, f'{win_title}（旧雨杯 S2 赛事正式版）', exe_name)
                 stub = stub_file.read_bytes()
                 assert stub[:2] == b'MZ', f'Invalid PE stub after icon patch for {cache_role}'
 
@@ -304,7 +321,10 @@ def build_all(roles_root: Path, exe_root: Path, final_zip: Path, resedit_path: P
 
     # 6. Write updated Windows EXE README & top-level 选手头像 folder (CRLF + UTF-8 BOM for Windows Notepad)
     readme_path = exe_root / '使用说明-Windows-EXE版.txt'
-    readme_text = README_TEMPLATE.format(version=VERSION, channel=default_channel)
+    has_native = native_dir.is_dir()
+    tmpl = README_TEMPLATE if has_native else (README_4END_HEADER + README_BODY_SUFFIX)
+    bundle_desc = '01–04 四个 EXE、「05-导播原画网页播出窗」目录' if has_native else '01–04 四个 EXE'
+    readme_text = tmpl.format(version=VERSION, channel=default_channel, bundle_desc=bundle_desc)
     readme_path.write_bytes(readme_text.replace('\n', '\r\n').encode('utf-8-sig'))
     avatars_dir = exe_root / '选手头像'
     avatars_dir.mkdir(parents=True, exist_ok=True)

@@ -3,8 +3,8 @@
   let locked=false;
   function tip(){let t=document.getElementById('sound-unlock-tip');if(!t&&document.body){t=document.createElement('button');t.id='sound-unlock-tip';t.type='button';t.textContent='🔊 点一下开启直播声音';
     t.style.cssText='position:fixed;left:50%;bottom:24px;transform:translateX(-50%);z-index:99998;padding:10px 22px;border-radius:999px;border:1px solid #fff0bc;background:#ffe08a;color:#142032;font-weight:800;font-size:15px;box-shadow:0 4px 18px #0007;cursor:pointer';document.body.appendChild(t);}return t;}
-  function unlock(){if(!locked)return;locked=false;const t=document.getElementById('sound-unlock-tip');if(t)t.hidden=true;window.dispatchEvent(new Event('jiuyu-sound-unlocked'));}
-  window.JiuyuSoundLock={get locked(){return locked;},blocked(video){locked=true;video.muted=true;video.play().catch(()=>{});const t=tip();if(t)t.hidden=false;}};
+  function unlock(){if(!locked)return;locked=false;const t=document.getElementById('sound-unlock-tip');if(t)t.hidden=true;window.dispatchEvent(new Event('jiuyu-sound-unlocked'));window.dispatchEvent(new Event('jiuyu-stage-layout-change'));}
+  window.JiuyuSoundLock={get locked(){return locked;},blocked(video){locked=true;video.muted=true;video.play().catch(()=>{});const t=tip();if(t)t.hidden=false;window.dispatchEvent(new Event('jiuyu-stage-layout-change'));}};
   ['pointerdown','keydown'].forEach(ev=>addEventListener(ev,unlock,{capture:true}));
 })();
 (function(){

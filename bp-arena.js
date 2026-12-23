@@ -15,9 +15,10 @@
     if(!root.document)return;
     const d=root.document,view=describe(state,sequence),status=d.getElementById('arena-action');
     if(status){status.textContent=view.label;status.title=view.label;status.dataset.side=view.player||'';}
-    const mode=d.getElementById('arena-mode');if(mode)mode.textContent=String(state.mode).startsWith('decider_')?'DECIDER BP':'BAN & PICK';
-    const rule=d.getElementById('arena-rule');if(rule)rule.textContent=String(state.mode).startsWith('decider_')?'9 PICKS · 3 ROUNDS':'9 PICKS · 4 BANS';
-    d.body.dataset.bpMode=(String(state.mode).startsWith('decider_')?'pick_only':'ban_pick');
+    const isDecider=rules.isDeciderMode?rules.isDeciderMode(state.mode):String(state.mode).startsWith('decider_');
+    const mode=d.getElementById('arena-mode');if(mode)mode.textContent=isDecider?'DECIDER BP':'BAN & PICK';
+    const rule=d.getElementById('arena-rule');if(rule)rule.textContent=isDecider?'9 PICKS · 3 ROUNDS':'9 PICKS · 4 BANS';
+    d.body.dataset.bpMode=(isDecider?'pick_only':'ban_pick');
     let show={};try{show=JSON.parse(root.localStorage.getItem(root.BROADCAST_STATE_KEY||'jiuyu_broadcast_v2')||'{}');}catch(e){}
     for(const p of [1,2]){
       const name=String(state['p'+p+'name']||'玩家'+(p===1?'一':'二'));

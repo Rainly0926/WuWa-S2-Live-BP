@@ -9,13 +9,15 @@
   let client=null,ready=false,probe=null;
   const status=(kind,text)=>handlers.onStatus&&handlers.onStatus(kind,text);
   function receive(raw,isEvent){
-   if(!raw||raw.length>100000)return;
-   try{const data=JSON.parse(String(raw));if(!data||typeof data!=='object')return;
-    if(isEvent){if(handlers.onEvent)handlers.onEvent(data);}
-    else if(data.group===group&&((group==='16'&&Array.isArray(data.slots))||(Array.isArray(data.players)&&Array.isArray(data.drawn)))){
+   if(!raw||raw.length>100000)return false;
+   try{const data=JSON.parse(String(raw));if(!data||typeof data!=='object'||Array.isArray(data))return false;
+    if(isEvent){if(handlers.onEvent)handlers.onEvent(data);return true;}
+    if(data.group===group&&(group==='16'?Array.isArray(data.slots):(Array.isArray(data.players)&&Array.isArray(data.drawn)))){
      if(handlers.onState)handlers.onState(data);
+     return true;
     }
-   }catch(e){}
+    return false;
+   }catch(e){return false;}
   }
   function save(raw){try{localStorage.setItem(stateKey,raw);return true;}catch(e){status('err','本机存储失败，请暂停抽签');return false;}}
   if(!channel){
@@ -61,7 +63,13 @@
      if(client!==transport)return;
      const raw=String(m);let data;try{data=JSON.parse(raw);}catch(e){return;}
      if(data?._drawSyncProbe){if(t===topic&&data._drawSyncProbe===probe&&transport.connected){ready=true;status('ok','已连接 · '+channel+' · 抽签 '+group);}return;}
-     if(t===topic){if(!save(raw)){ready=false;return;}receive(raw,false);}else if(t===eventTopic)receive(raw,true);
+     if(t===topic){
+      if(raw.length>100000)return;
+      const isValidState=data&&typeof data==='object'&&!Array.isArray(data)&&data.group===group&&(group==='16'?Array.isArray(data.slots):(Array.isArray(data.players)&&Array.isArray(data.drawn)));
+      if(!isValidState)return;
+      if(!save(raw)){ready=false;return;}
+      receive(raw,false);
+     }else if(t===eventTopic)receive(raw,true);
     });
     transport.on('close',()=>dropAndRetry(transport,'warn','离线，请暂停抽签并重新核对'));
     transport.on('error',()=>dropAndRetry(transport,'err','同步失败，正在重连，请暂停抽签并核对角色包'));

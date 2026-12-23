@@ -388,13 +388,15 @@ function slotHTML(id,typeLabel,phase){
 
 function buildTimeline(){
   const el=document.getElementById('rp-timeline');
+  const escHtml=s=>String(s??'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
   el.innerHTML=timeline.map((t,i)=>{
     const pname=t.player===1?p1name:p2name;
     const pcolor=t.player===1?'var(--p1)':'var(--p2)';
-    return `<div class="tl-item future phase-${t.phase}" id="tl-${i}" onclick="goToStep(${i+1})">
-      <div class="tl-av"><img src="${t.char.img}" onerror="this.style.display='none'" alt="${t.char.name}"></div>
-      <div class="tl-name" style="color:${pcolor}">${t.char.name}</div>
-      <div class="tl-type tl-${t.phase}-t">${t.phase==='ban'?'BAN':'PICK'}</div>
+    const safeName=escHtml(t.char?.name||''),safeImg=escHtml(t.char?.img||'');
+    return `<div class="tl-item future phase-${t.phase==='ban'?'ban':'pick'}" id="tl-${i}" onclick="goToStep(${i+1})">
+      <div class="tl-av"><img src="${safeImg}" onerror="this.style.display='none'" alt="${safeName}"></div>
+      <div class="tl-name" style="color:${pcolor}">${safeName}</div>
+      <div class="tl-type tl-${t.phase==='ban'?'ban':'pick'}-t">${t.phase==='ban'?'BAN':'PICK'}</div>
     </div>`+
     (i<timeline.length-1?`<div class="tl-arrow">›</div>`:'');
   }).join('');

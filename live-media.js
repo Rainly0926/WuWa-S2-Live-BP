@@ -99,6 +99,10 @@
     if(cover&&cover.classList.contains('active'))return true;
     const alert=document.getElementById('bp-stage-conflict-alert')||document.getElementById('bp-conflict-alert');
     if(alert&&!alert.hidden)return true;
+    const soundTip=document.getElementById('sound-unlock-tip');
+    if(soundTip&&!soundTip.hidden)return true;
+    const voiceTip=document.getElementById('voice-unlock-tip');
+    if(voiceTip&&!voiceTip.hidden)return true;
     return false;
   }
   function syncNativeViews(force=false){

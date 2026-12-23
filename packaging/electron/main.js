@@ -40,9 +40,41 @@ app.commandLine.appendSwitch('disable-blink-features', 'AutomationControlled');
 try {
   app.userAgentFallback = sanitizeDesktopChromeUA(app.userAgentFallback);
 } catch (_) {}
+function appendCrashLog(tag, detail) {
+  let msg = '';
+  try {
+    msg = String(detail && (typeof detail === 'object' ? (detail.stack || detail.message || detail) : detail));
+  } catch (_) {
+    msg = '[unserializable error]';
+  }
+  if (msg.length > 8192) msg = msg.slice(0, 8192) + '...(truncated)';
+  const line = `[${new Date().toISOString()}] [${tag}] ${msg}\n`;
+  try {
+    const logDir = path.join(app.getPath('userData'), 'logs');
+    fs.mkdirSync(logDir, { recursive: true });
+    const logFile = path.join(logDir, 'jiuyu-05.log');
+    try {
+      const st = fs.statSync(logFile);
+      if (st.size > 1024 * 1024) {
+        const rotated = logFile + '.1';
+        try { fs.unlinkSync(rotated); } catch (_) {}
+        try {
+          fs.renameSync(logFile, rotated);
+        } catch (_) {
+          // 若旧备份被占用导致 rename 失败，则直接截断当前日志防止无限膨胀
+          fs.writeFileSync(logFile, line, 'utf8');
+          return;
+        }
+      }
+    } catch (_) {}
+    fs.appendFileSync(logFile, line, 'utf8');
+  } catch (err) {
+    try { console.error('[crash-log-write-failed]', err && err.message || err, line); } catch (_) {}
+  }
+}
 // 比赛进行中主进程出现未捕获异常/未处理 Promise 拒绝时只记录，不弹错误框、不中断本机服务
-process.on('uncaughtException', err => { try { console.error('[uncaughtException]', err && err.stack || err); } catch (_) {} });
-process.on('unhandledRejection', err => { try { console.error('[unhandledRejection]', err && err.stack || err); } catch (_) {} });
+process.on('uncaughtException', err => { try { console.error('[uncaughtException]', err && err.stack || err); } catch (_) {} appendCrashLog('uncaughtException', err); });
+process.on('unhandledRejection', err => { try { console.error('[unhandledRejection]', err && err.stack || err); } catch (_) {} appendCrashLog('unhandledRejection', err); });
 
 let mainWindow = null;
 let serverHandle = null;
@@ -202,9 +234,59 @@ async function ensureLoopbackProxyBypass(targetUrl) {
         : `${scheme.toLowerCase()}://${addr}`;
       await sess.setProxy({ mode: 'fixed_servers', proxyRules, proxyBypassRules: LOCAL_BYPASS_HOSTS });
     } else {
-      await sess.setProxy({ mode: 'direct' });
+      appendCrashLog('proxy', `loopback resolved to ${localRule} while broker is ${extRule || 'DIRECT'}; leaving proxy intact until load failure fallback`);
     }
   } catch (_) {}
+}
+
+function clampSizeToWorkArea(targetW, targetH, win = null) {
+  const w = Math.max(640, Math.min(3840, Number(targetW) || 1600));
+  const h = Math.max(360, Math.min(2160, Number(targetH) || 900));
+  try {
+    const display = (win && !win.isDestroyed?.() && typeof screen.getDisplayMatching === 'function')
+      ? screen.getDisplayMatching(win.getBounds())
+      : screen.getPrimaryDisplay();
+    const area = display && display.workAreaSize;
+    if (area && area.width > 0 && area.height > 0) {
+      let frameW = 16;
+      let frameH = 40;
+      if (win && !win.isDestroyed?.() && typeof win.getBounds === 'function' && typeof win.getContentBounds === 'function') {
+        const wb = win.getBounds();
+        const cb = win.getContentBounds();
+        frameW = Math.max(0, wb.width - cb.width);
+        frameH = Math.max(0, wb.height - cb.height);
+      }
+      const maxW = Math.max(320, area.width - frameW);
+      const maxH = Math.max(180, area.height - frameH);
+      if (w > maxW || h > maxH) {
+        const scale = Math.min(maxW / w, maxH / h);
+        return { width: Math.max(320, Math.round(w * scale)), height: Math.max(180, Math.round(h * scale)) };
+      }
+    }
+  } catch (_) {}
+  return { width: w, height: h };
+}
+
+function applyWindowContentSize(win, targetW, targetH) {
+  if (!win || win.isDestroyed?.()) return { ok: false };
+  const doResize = () => {
+    if (win.isDestroyed?.()) return;
+    try { if (win.isMaximized?.()) win.unmaximize(); } catch (_) {}
+    const s = clampSizeToWorkArea(targetW, targetH, win);
+    try { win.setContentSize(s.width, s.height); } catch (_) {}
+  };
+  if (win.isFullScreen?.()) {
+    win.once('leave-full-screen', doResize);
+    try { win.setFullScreen(false); } catch (_) { win.removeListener('leave-full-screen', doResize); doResize(); }
+  } else {
+    doResize();
+  }
+  const s = clampSizeToWorkArea(targetW, targetH, win);
+  return { ok: true, width: s.width, height: s.height };
+}
+
+function confirmAndClearLoginData(win) {
+  return liveViewManager.confirmAndClearLoginData(win).catch(() => ({ ok: false, cancelled: true }));
 }
 
 function isAllowedLocalUrl(rawUrl) {
@@ -236,20 +318,20 @@ function attachWindowQoL(win, opts = {}) {
     if (isBroadcastChrome) {
       if (template.length) template.push({ type: 'separator' });
       template.push(
-        { label: '窗口尺寸：1920×1080', click: () => { try { win.setFullScreen(false); win.setContentSize(1920, 1080); } catch (_) {} } },
-        { label: '窗口尺寸：1600×900', click: () => { try { win.setFullScreen(false); win.setContentSize(1600, 900); } catch (_) {} } },
-        { label: '窗口尺寸：1280×720', click: () => { try { win.setFullScreen(false); win.setContentSize(1280, 720); } catch (_) {} } },
+        { label: '窗口尺寸：1920×1080（自动适配屏幕）', click: () => applyWindowContentSize(win, 1920, 1080) },
+        { label: '窗口尺寸：1600×900（自动适配屏幕）', click: () => applyWindowContentSize(win, 1600, 900) },
+        { label: '窗口尺寸：1280×720（自动适配屏幕）', click: () => applyWindowContentSize(win, 1280, 720) },
         { label: '全屏 / 退出全屏 (F11)', click: () => { try { win.setFullScreen(!win.isFullScreen()); } catch (_) {} } },
         { type: 'separator' },
         { label: '刷新 A 路直播网页', click: () => liveViewManager.reload(win, 1) },
         { label: '刷新 B 路直播网页', click: () => liveViewManager.reload(win, 2) },
         { type: 'separator' },
-        { label: '登录抖音原画（扫码一次持久保存）', click: () => liveViewManager.openLoginWindow('douyin') },
-        { label: '登录 B站原画', click: () => liveViewManager.openLoginWindow('bilibili') },
-        { label: '登录快手原画', click: () => liveViewManager.openLoginWindow('kuaishou') },
-        { label: '登录虎牙原画', click: () => liveViewManager.openLoginWindow('huya') },
-        { label: '登录斗鱼原画', click: () => liveViewManager.openLoginWindow('douyu') },
-        { label: '清除直播登录缓存', click: () => { liveViewManager.clearLoginData().catch(() => {}); } },
+        { label: '登录抖音原画（扫码一次持久保存）', click: () => liveViewManager.openLoginWindow('douyin', win) },
+        { label: '登录 B站原画', click: () => liveViewManager.openLoginWindow('bilibili', win) },
+        { label: '登录快手原画', click: () => liveViewManager.openLoginWindow('kuaishou', win) },
+        { label: '登录虎牙原画', click: () => liveViewManager.openLoginWindow('huya', win) },
+        { label: '登录斗鱼原画', click: () => liveViewManager.openLoginWindow('douyu', win) },
+        { label: '清除直播登录缓存', click: () => { confirmAndClearLoginData(win); } },
       );
     }
     template.push(
@@ -553,22 +635,21 @@ function registerIpc() {
 
   ipcMain.handle('jiuyu:live-open-login', (event, platform) => {
     if (!isAllowedLocalUrl(event.senderFrame?.url || '')) return { ok: false, error: '非法来源' };
-    return liveViewManager.openLoginWindow(platform);
+    const win = BrowserWindow.fromWebContents(event.sender);
+    return liveViewManager.openLoginWindow(platform, win);
   });
 
   ipcMain.handle('jiuyu:live-clear-login', async event => {
     if (!isAllowedLocalUrl(event.senderFrame?.url || '')) return { ok: false, error: '非法来源' };
-    return liveViewManager.clearLoginData();
+    const win = BrowserWindow.fromWebContents(event.sender);
+    return confirmAndClearLoginData(win);
   });
 
   ipcMain.handle('jiuyu:set-window-size', (event, size) => {
     if (!isAllowedLocalUrl(event.senderFrame?.url || '')) return { ok: false, error: '非法来源' };
     const win = BrowserWindow.fromWebContents(event.sender);
     if (!win || win.isDestroyed()) return { ok: false };
-    const w = Math.max(960, Math.min(3840, Number(size?.width) || 1600));
-    const h = Math.max(540, Math.min(2160, Number(size?.height) || 900));
-    win.setContentSize(w, h);
-    return { ok: true, width: w, height: h };
+    return applyWindowContentSize(win, size?.width, size?.height);
   });
 
   ipcMain.handle('jiuyu:quit-app', () => {

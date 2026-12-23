@@ -8,7 +8,7 @@
 <script>if(new URLSearchParams(location.search).get('output')==='1')document.documentElement.classList.add('pure-output');</script>
 <style>.pure-output #sfx-unlock{display:none!important}</style>
 <style>
-@import url('https://fonts.googleapis.com/css2?family=Cinzel:wght@700;900&family=Noto+Sans+SC:wght@400;500;700;900&family=Rajdhani:wght@600;700&family=Oswald:wght@500;600;700&display=swap');
+/* 本地系统字体栈（移除外部 Google Fonts 以避免离线/弱网现场首屏阻塞） */
 
 *, *::before, *::after { margin:0; padding:0; box-sizing:border-box; }
 
@@ -877,7 +877,7 @@ html, body {
 (function(){
   const ch = window.SYNC_CHANNEL;
   if(!ch || ch.includes('填入')) return;
-  function hasAuth(s){const a=s?._authority;return !!(a&&typeof a.owner==='string'&&Number.isSafeInteger(a.term)&&a.term>0&&Number.isSafeInteger(s._revision)&&s._revision>=0);}
+  function hasAuth(s){const a=s?._authority;return !!(a&&typeof a.owner==='string'&&Number.isSafeInteger(a.term)&&a.term>0&&Number.isSafeInteger(s._revision)&&s._revision>=0&&Number.isSafeInteger(s._bpVersion)&&s._bpVersion>=0);}
   function authAdvances(local,incoming){
     if(!hasAuth(incoming)||incoming.conflict===true)return false;
     if(!hasAuth(local))return true;
@@ -957,8 +957,12 @@ html, body {
       if (S.done || c.expectedStep !== S.step) return;
       const seq = typeof window.seqFor === 'function' ? window.seqFor(S.mode || 'ban_pick') : null, cur = seq && seq[S.step];
       if (!cur || cur.player !== player) return;
-      if (!window.getCharInfo || !window.getCharInfo(c.char)) return;
-      if (typeof window.__showDirectPreview === 'function') window.__showDirectPreview(player, c.char, S.step, c.phase || cur.phase);
+      const hero = window.getCharInfo ? window.getCharInfo(c.char) : null;
+      if (!hero) return;
+      const isDec = typeof window.isDeciderMode === 'function' ? window.isDeciderMode(S.mode) : (window.JiuyuBPRules?.isDeciderMode?.(S.mode) || false);
+      const pools = isDec ? (player === 1 ? ['p1picks'] : ['p2picks']) : ['p1bans', 'p2bans', 'p1picks', 'p2picks'];
+      if (pools.some(k => (S[k] || []).some(item => (typeof item === 'string' ? item : item?.name) === hero.name))) return;
+      if (typeof window.__showDirectPreview === 'function') window.__showDirectPreview(player, hero.name, S.step, cur.phase);
     }
     const clockCacheKey = (window.BP_STATE_KEY || 'wuwa_bp_state') + '__obs_clock_skew_' + ch;
     let obsLive = false, obsProbe = null;
@@ -1006,7 +1010,10 @@ html, body {
         if (incoming._bpSyncProbe === obsProbe) obsLive = true;
         return;
       }
-      if (!incoming || typeof incoming !== 'object' || !Number.isInteger(incoming.step)) return;
+      const incomingSeq = typeof window.seqFor === 'function' ? window.seqFor(incoming.mode) : (window.JiuyuBPRules ? window.JiuyuBPRules.sequenceFor(incoming.mode) : null);
+      if (!incoming || typeof incoming !== 'object' || !Number.isSafeInteger(incoming.step) || incoming.step < 0 || (Array.isArray(incomingSeq) && incoming.step > incomingSeq.length)) return;
+      if (!['p1bans','p2bans','p1picks','p2picks'].every(k => incoming[k] === undefined || Array.isArray(incoming[k]))) return;
+      if (incoming.bpTimeline !== undefined && !Array.isArray(incoming.bpTimeline)) return;
       const isLive = obsLive ? !packet?.retain : packet?.retain === false;
 
       const key = (window.BP_STATE_KEY || 'wuwa_bp_state');
@@ -1018,6 +1025,30 @@ html, body {
         const a = current._authority, b = incoming._authority;
         if (b.term < a.term) return;
         if (b.term === a.term && b.owner === a.owner && incoming._revision < current._revision) return;
+        if (b.term === a.term && b.owner === a.owner && incoming._revision === current._revision) {
+          const stripLocal = obj => {
+            const c = JSON.parse(JSON.stringify(obj));
+            delete c.selected;
+            delete c._bpLocalPending;
+            delete c._bpLocalArbitration;
+            delete c._sentAt;
+            return c;
+          };
+          const normCanon = v => JSON.stringify(v, (_, x) => {
+            if (x && typeof x === 'object' && !Array.isArray(x)) {
+              const o = Object.create(null);
+              for (const k of Object.keys(x).sort()) {
+                Object.defineProperty(o, k, { value: x[k], enumerable: true, writable: true, configurable: true });
+              }
+              return o;
+            }
+            return x;
+          });
+          if (normCanon(stripLocal(current)) !== normCanon(stripLocal(incoming))) {
+            freeze(null, conflictingStep(current, incoming), Math.max(current?.epoch||0, incoming.epoch||0));
+          }
+          return;
+        }
       } else if (current && Number.isInteger(current.epoch) && Number.isInteger(incoming.epoch) && incoming.epoch < current.epoch) {
         return;
       }
@@ -1854,8 +1885,9 @@ html.is-embedded #bp-character-reveal{display:none!important}
 // 2. 赛事规则序列定义 (BP Sequence Definitions)
 // ══════════════════════════════════════════════════════════════
 const SEQ_BAN_PICK = window.JiuyuBPRules.sequenceFor('ban_pick');
-function isDeciderMode(mode){ return typeof mode === 'string' && mode.startsWith('decider_'); }
+function isDeciderMode(mode){ return window.JiuyuBPRules?.isDeciderMode ? window.JiuyuBPRules.isDeciderMode(mode) : (mode === 'decider' || mode === 'decider_p1first' || mode === 'decider_p2first'); }
 function seqFor(mode){ return window.JiuyuBPRules.sequenceFor(mode); }
+window.isDeciderMode = isDeciderMode;
 let SEQ = SEQ_BAN_PICK;
 
 let BANS_EACH = 4;
@@ -1868,8 +1900,9 @@ function loadState(){
 }
 
 function getActiveInfo(step, done, S){
-  if(done || step >= SEQ.length) return null;
+  if(done || !Number.isSafeInteger(step) || step < 0 || step >= SEQ.length) return null;
   const cur = SEQ[step];
+  if(!cur) return null;
   if(S){
     const arrKey = 'p' + cur.player + (cur.phase === 'ban' ? 'bans' : 'picks');
     const actual = Array.isArray(S[arrKey]) ? S[arrKey].length : 0;

@@ -6,7 +6,7 @@
 <title>旧雨杯 · 选手选角客户端</title>
 <link rel="stylesheet" href="./theme-wuwa-deep.css">
 <style>
-@import url('https://fonts.googleapis.com/css2?family=Cinzel:wght@700;900&family=Noto+Sans+SC:wght@400;500;700;900&family=Rajdhani:wght@600;700&family=Oswald:wght@500;600;700&display=swap');
+/* 本地系统字体栈（移除外部 Google Fonts 以避免离线/弱网现场首屏阻塞） */
 
 *, *::before, *::after { margin: 0; padding: 0; box-sizing: border-box; }
 
@@ -346,7 +346,7 @@ let currentFilter = 'all';
 let currentGen = null;
 
 const SEQ_BAN_PICK = window.JiuyuBPRules.sequenceFor('ban_pick');
-function isDeciderMode(mode){ return typeof mode === 'string' && mode.startsWith('decider_'); }
+function isDeciderMode(mode){ return window.JiuyuBPRules?.isDeciderMode ? window.JiuyuBPRules.isDeciderMode(mode) : (mode === 'decider' || mode === 'decider_p1first' || mode === 'decider_p2first'); }
 function seqFor(mode){ return window.JiuyuBPRules.sequenceFor(mode); }
 
 
@@ -363,7 +363,12 @@ const PENDING_SYNC_KEY = 'wuwa_bp_pending_player_' + window.SYNC_CHANNEL;
 const CONFLICT_ID_KEY = (window.BP_STATE_KEY||'wuwa_bp_state')+'__conflict_id';
 const CONFLICT_STEP_KEY = (window.BP_STATE_KEY||'wuwa_bp_state')+'__conflict_step';
 const BP_REMOTE_ENABLED = !!(window.SYNC_CHANNEL && !window.SYNC_CHANNEL.includes('填入'));
-function readConflictSnapshot(){try{return localStorage.getItem((window.BP_STATE_KEY||'wuwa_bp_state')+'__conflict_snapshot');}catch(e){return null;}}
+function conflictSnapshotKey(){
+  const base = window.BP_STATE_KEY||'wuwa_bp_state';
+  const side = (typeof myPlayer === 'number' && (myPlayer === 1 || myPlayer === 2)) ? myPlayer : (window.SYNC_AUTH?.role === 'b' ? 2 : 1);
+  return `${base}__conflict_snapshot_p${side}`;
+}
+function readConflictSnapshot(){try{return localStorage.getItem(conflictSnapshotKey())||localStorage.getItem((window.BP_STATE_KEY||'wuwa_bp_state')+'__conflict_snapshot');}catch(e){return null;}}
 function readConflictValue(key){try{return localStorage.getItem(key);}catch(e){return null;}}
 let bpConflict = !!readConflictSnapshot(), bpReady = !BP_REMOTE_ENABLED && !bpConflict, bpProbe = null, bpRemote = null, bpAppliedRaw = null, bpClockOffset = 0;
 function bpNow(){ return Date.now() + bpClockOffset; }
@@ -376,7 +381,13 @@ let bpWaitSince=0,bpWaitTimer=null,bpLastTurnKey=null,optimisticLock=null;
 function effectiveViewState(){
   if(!optimisticLock) return S;
   const seq = seqFor(S.mode);
-  if(S.done || S.step !== optimisticLock.step || !bpAuthoritySession?.hasPendingCommand?.()){
+  const authOwner = S._authority?.owner || '';
+  const authTerm = S._authority?.term || 0;
+  const bpVer = S._bpVersion || 0;
+  const diverged = (optimisticLock.owner && authOwner !== optimisticLock.owner)
+    || (optimisticLock.term && authTerm !== optimisticLock.term)
+    || (optimisticLock.bpVersion !== undefined && bpVer !== optimisticLock.bpVersion);
+  if(S.done || S.step !== optimisticLock.step || diverged || !bpAuthoritySession?.hasPendingCommand?.()){
     optimisticLock = null;
     return S;
   }
@@ -391,7 +402,7 @@ function effectiveViewState(){
 function syncSelectedForState(){
   const VS = effectiveViewState();
   const isFreshReset = VS.step === 0 && !VS.done && !(VS.p1bans||[]).length && !(VS.p2bans||[]).length && !(VS.p1picks||[]).length && !(VS.p2picks||[]).length;
-  const resetTag = isFreshReset ? `|t:${VS.timerStart||0}|v:${VS._bpVersion||0}` : '';
+  const resetTag = isFreshReset ? `|v:${VS._bpVersion||0}` : '';
   const key=`${VS.mode||'ban_pick'}|${VS.step}|${!!VS.done}${resetTag}`;
   if(bpLastTurnKey!==null&&bpLastTurnKey!==key){selectedHero=null;}
   else if(selectedHero&&isCharUsed(selectedHero.name)){selectedHero=null;}
@@ -440,7 +451,7 @@ function conflictingAutoBan(local,incoming){
 }
 function markBPConflict(id=null,step=null){
   if(!bpConflict){
-    try{const key=window.BP_STATE_KEY||'wuwa_bp_state';localStorage.setItem(key+'__conflict_snapshot',bpAppliedRaw||localStorage.getItem(key)||JSON.stringify(S));}catch(e){}
+    try{const key=window.BP_STATE_KEY||'wuwa_bp_state';localStorage.setItem(conflictSnapshotKey(),bpAppliedRaw||localStorage.getItem(key)||JSON.stringify(S));}catch(e){}
   }
   bpConflict=true;bpReady=false;
   if(!bpConflictId && id)bpConflictId=id;
@@ -452,19 +463,19 @@ function bpAdoptRemote(){
   if(typeof confirm==='function' && !confirm('请先与主导播和裁判核对。确定以远端 BP 状态为准？本机未确认状态会保留为备份。'))return;
   try{
     const key=window.BP_STATE_KEY||'wuwa_bp_state';
-    const old=localStorage.getItem(key+'__conflict_snapshot')||localStorage.getItem(key);if(old)localStorage.setItem(key+'__conflict_backup',old);
+    const old=localStorage.getItem(conflictSnapshotKey())||localStorage.getItem(key);if(old)localStorage.setItem(key+'__conflict_backup',old);
     if(bpAuthoritySession){
       const candidate=JSON.parse(bpRemote);
       const prevConflict=bpConflict;
       bpConflict=false;
       if(!bpAuthoritySession.adoptRemote(candidate)){bpConflict=prevConflict;return;}
-      localStorage.removeItem(PENDING_SYNC_KEY);localStorage.removeItem(key+'__conflict_snapshot');
+      localStorage.removeItem(PENDING_SYNC_KEY);localStorage.removeItem(conflictSnapshotKey());
       localStorage.removeItem(CONFLICT_ID_KEY);localStorage.removeItem(CONFLICT_STEP_KEY);bpConflictId=null;bpConflictStep=null;
       loadState();renderAll();
       bpStatus(bpReady&&mqttClient?.connected?'● 已连接主导播 · '+window.SYNC_CHANNEL:'● 同步已断开 · 正在重连');
       return;
     }
-    localStorage.setItem(key,bpRemote);localStorage.removeItem(PENDING_SYNC_KEY);localStorage.removeItem(key+'__conflict_snapshot');
+    localStorage.setItem(key,bpRemote);localStorage.removeItem(PENDING_SYNC_KEY);localStorage.removeItem(conflictSnapshotKey());
     localStorage.removeItem(CONFLICT_ID_KEY);localStorage.removeItem(CONFLICT_STEP_KEY);bpConflictId=null;bpConflictStep=null;
     bpConflict=false;bpReady=!!mqttClient?.connected;loadState();renderAll();
     bpStatus(bpReady?'● 远程同步已连接 · '+window.SYNC_CHANNEL:'● 同步已断开 · 正在重连');
@@ -522,10 +533,21 @@ function publishPendingState(done = () => {}){
       sequence:s=>seqFor(s.mode),
       character:name=>(window.ALL_CHARACTERS||[]).some(c=>c.name===name)?window.getCharInfo(name):null,
       onClient:client=>{mqttClient=client;},
-      onState:(next,meta)=>{updateClockOffset(next,meta);S={...next};delete S._bpLocalPending;if(optimisticLock&&(S.done||S.step!==optimisticLock.step))optimisticLock=null;syncSelectedForState();bpAppliedRaw=JSON.stringify(next);bpRemote=JSON.stringify(next);renderAll();},
-      onStatus:(message,flags)=>{bpReady=flags.ready;const showPendingWarn=!!flags.pendingCommand&&!optimisticLock;const optAct=optimisticLock?.phase==='ban'?'已禁用':'已确认';bpStatus(optimisticLock&&flags.pendingCommand?('● '+optAct+'：'+optimisticLock.char.name):message);bpWaitWatch(!!flags.pendingCommand);const button=document.getElementById('bp-discard-command');if(button)button.hidden=!showPendingWarn;},
+      onState:(next,meta)=>{updateClockOffset(next,meta);S={...next};delete S._bpLocalPending;if(optimisticLock){const authOwner=S._authority?.owner||'',authTerm=S._authority?.term||0,bpVer=S._bpVersion||0;if(S.done||S.step!==optimisticLock.step||(optimisticLock.owner&&authOwner!==optimisticLock.owner)||(optimisticLock.term&&authTerm!==optimisticLock.term)||(optimisticLock.bpVersion!==undefined&&bpVer!==optimisticLock.bpVersion))optimisticLock=null;}syncSelectedForState();bpAppliedRaw=JSON.stringify(next);bpRemote=JSON.stringify(next);renderAll();},
+      onStatus:(message,flags)=>{
+        bpReady=flags.ready;
+        const broken=!!(flags.publishFailed||flags.turnChanged||flags.connected===false);
+        const hadOpt=!!optimisticLock;
+        if(flags.publishFailed||flags.turnChanged)optimisticLock=null;
+        const showPendingWarn=!!flags.pendingCommand&&(broken||!optimisticLock);
+        const optAct=optimisticLock?.phase==='ban'?'已禁用':'已确认';
+        bpStatus(!broken&&optimisticLock&&flags.pendingCommand?('● '+optAct+'：'+optimisticLock.char.name):message);
+        bpWaitWatch(!!flags.pendingCommand&&!flags.publishFailed&&!flags.turnChanged);
+        const button=document.getElementById('bp-discard-command');if(button)button.hidden=!showPendingWarn;
+        if(hadOpt&&!optimisticLock)renderAll();
+      },
       onCommandResult:result=>{if(result.accepted){optimisticLock=null;selectedHero=null;renderAll();}else{optimisticLock=null;selectedHero=null;renderAll();showToast(result.reason);}},
-      onResolved:()=>{optimisticLock=null;try{const key=window.BP_STATE_KEY||'wuwa_bp_state';localStorage.removeItem(key+'__conflict_snapshot');localStorage.removeItem(CONFLICT_ID_KEY);localStorage.removeItem(CONFLICT_STEP_KEY);bpConflict=false;bpConflictId=null;bpConflictStep=null;}catch(e){bpStatus('● 裁决已收到，冲突标记清理失败，请刷新核对');}},
+      onResolved:()=>{optimisticLock=null;try{const key=window.BP_STATE_KEY||'wuwa_bp_state';localStorage.removeItem(conflictSnapshotKey());localStorage.removeItem(key+'__conflict_snapshot');localStorage.removeItem(CONFLICT_ID_KEY);localStorage.removeItem(CONFLICT_STEP_KEY);bpConflict=false;bpConflictId=null;bpConflictStep=null;}catch(e){bpStatus('● 裁决已收到，冲突标记清理失败，请刷新核对');}},
       onConflict:incoming=>{optimisticLock=null;if(incoming)bpRemote=JSON.stringify(incoming);markBPConflict();}
     });
     return;
@@ -598,6 +620,7 @@ function publishPendingState(done = () => {}){
       const resolvedConflict=validResolution && bpConflict;
       if(validResolution){
         if(bpConflict){
+          localStorage.removeItem(conflictSnapshotKey());
           localStorage.removeItem((window.BP_STATE_KEY||'wuwa_bp_state')+'__conflict_snapshot');
           localStorage.removeItem(CONFLICT_ID_KEY);localStorage.removeItem(CONFLICT_STEP_KEY);bpConflictId=null;bpConflictStep=null;
           bpConflict=false;bpReady=!!transport.connected;
@@ -741,22 +764,37 @@ function confirmLock(){
     const actLabel = cur.phase === 'ban' ? '已禁用' : '已确认';
     // 先置乐观锁再 submit，避免 submit 同步触发 onStatus 时误把 #bp-discard-command 警告按钮显示出来
     const prevOptimistic = optimisticLock;
-    optimisticLock = { step: S.step, player: myPlayer, phase: cur.phase, char: locked, lockedAt: bpNow() };
+    optimisticLock = { step: S.step, player: myPlayer, phase: cur.phase, char: locked, lockedAt: bpNow(), owner: S._authority?.owner || '', term: S._authority?.term || 0, bpVersion: S._bpVersion || 0 };
     if(bpAuthoritySession.submit(myPlayer,locked)){
       selectedHero = null;
       syncSelectedThumb();
       document.getElementById('lock-btn').disabled=true;
       document.getElementById('pab-selected-text').textContent='— 未选择 —';
-      const discardBtn=document.getElementById('bp-discard-command');if(discardBtn)discardBtn.hidden=true;
       renderAll();
-      bpStatus('● ' + actLabel + '：' + locked.name);
-      showToast(actLabel + ': ' + locked.name);
+      if(optimisticLock){
+        const discardBtn=document.getElementById('bp-discard-command');if(discardBtn)discardBtn.hidden=true;
+        bpStatus('● ' + actLabel + '：' + locked.name);
+        showToast(actLabel + ': ' + locked.name);
+      }
     }else{
       optimisticLock = prevOptimistic;
       showToast(bpAuthoritySession.hasPendingCommand?.()?'操作正在同步中，请稍候':'同步未就绪或主导播未上线，操作未提交');
     }
     return;
   }
+  try{
+    const latestRaw=localStorage.getItem(window.BP_STATE_KEY||'wuwa_bp_state');
+    if(latestRaw){
+      const latest=JSON.parse(latestRaw);
+      const curEpoch=Number.isInteger(S.epoch)?S.epoch:0;
+      const latestEpoch=Number.isInteger(latest?.epoch)?latest.epoch:0;
+      const modeChanged=(latest?.mode||'ban_pick')!==(S.mode||'ban_pick');
+      const timerChanged=Number(latest?.timerDuration||60)!==Number(S.timerDuration||60);
+      if(latest&&((Number.isInteger(latest.step)&&latest.step!==S.step)||latestEpoch>curEpoch||modeChanged||timerChanged)){
+        loadState();renderAll();showToast('回合或规则已更新，请核对后重新选择');return;
+      }
+    }
+  }catch(_){}
   const next=JSON.parse(JSON.stringify(S)),arrKey='p'+cur.player+(cur.phase==='ban'?'bans':'picks'),locked=selectedHero;
   const actLabel=cur.phase==='ban'?'已禁用':'已确认';
   next[arrKey]=[...(next[arrKey]||[]),locked];next.bpTimeline=[...(Array.isArray(next.bpTimeline)?next.bpTimeline:[]),{step:next.step,player:cur.player,phase:cur.phase,char:locked}];
@@ -819,28 +857,32 @@ function renderRosters(){
   document.getElementById('rst-p1-name').textContent = (VS.p1name || '玩家一') + ' · BLUE';
   document.getElementById('rst-p2-name').textContent = (VS.p2name || '玩家二') + ' · RED';
 
+  const escAttr = s => String(s || '').replace(/&/g,'&amp;').replace(/"/g,'&quot;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
   const resolveRosterChar = raw => {
     if(!raw) return null;
-    if(typeof raw === 'object' && raw.img) return raw;
     const key = typeof raw === 'string' ? raw : (raw.name || raw.id || '');
-    return (key && window.getCharInfo ? window.getCharInfo(key) : null) || (typeof raw === 'object' ? raw : null);
+    return (key && window.getCharInfo ? window.getCharInfo(key) : null) || null;
   };
   let p1b = '', p1p = '', p2b = '', p2p = '';
   (VS.p1bans || []).forEach(raw => {
     const c = resolveRosterChar(raw);
-    if(window.getBPPortrait(c)) p1b += `<div class="roster-mini-avatar ban-x"><img src="${window.getBPPortrait(c)}" alt="${c.name||''}"></div>`;
+    const src = c && window.getBPPortrait(c);
+    if(src) p1b += `<div class="roster-mini-avatar ban-x"><img src="${escAttr(src)}" alt="${escAttr(c.name)}"></div>`;
   });
   (VS.p1picks || []).forEach(raw => {
     const c = resolveRosterChar(raw);
-    if(window.getBPPortrait(c)) p1p += `<div class="roster-mini-avatar"><img src="${window.getBPPortrait(c)}" alt="${c.name||''}"></div>`;
+    const src = c && window.getBPPortrait(c);
+    if(src) p1p += `<div class="roster-mini-avatar"><img src="${escAttr(src)}" alt="${escAttr(c.name)}"></div>`;
   });
   (VS.p2bans || []).forEach(raw => {
     const c = resolveRosterChar(raw);
-    if(window.getBPPortrait(c)) p2b += `<div class="roster-mini-avatar ban-x"><img src="${window.getBPPortrait(c)}" alt="${c.name||''}"></div>`;
+    const src = c && window.getBPPortrait(c);
+    if(src) p2b += `<div class="roster-mini-avatar ban-x"><img src="${escAttr(src)}" alt="${escAttr(c.name)}"></div>`;
   });
   (VS.p2picks || []).forEach(raw => {
     const c = resolveRosterChar(raw);
-    if(window.getBPPortrait(c)) p2p += `<div class="roster-mini-avatar"><img src="${window.getBPPortrait(c)}" alt="${c.name||''}"></div>`;
+    const src = c && window.getBPPortrait(c);
+    if(src) p2p += `<div class="roster-mini-avatar"><img src="${escAttr(src)}" alt="${escAttr(c.name)}"></div>`;
   });
 
   const v1b = p1b || '<span style="font-size:10px;color:rgba(255,255,255,0.2);">无</span>';

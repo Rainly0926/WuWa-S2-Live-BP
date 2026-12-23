@@ -42,14 +42,25 @@ function guessMime(filePath) {
 function isLocalRequest(req) {
   const fetchSite = req.headers['sec-fetch-site'];
   if (fetchSite && fetchSite !== 'same-origin' && fetchSite !== 'none') return false;
-  const hostHeader = String(req.headers.host || '').trim();
-  const hostname = hostHeader.replace(/:\d+$/, '').toLowerCase();
-  if (hostname !== '127.0.0.1' && hostname !== 'localhost') return false;
+  // Reject duplicate Host headers (rawHeaders check prevents HTTP request smuggling / ambiguity)
+  let hostHeaderCount = 0;
+  if (Array.isArray(req.rawHeaders)) {
+    for (let i = 0; i < req.rawHeaders.length; i += 2) {
+      if (String(req.rawHeaders[i] || '').toLowerCase() === 'host') hostHeaderCount += 1;
+    }
+  }
+  if (hostHeaderCount > 1) return false;
+  const hostHeader = String(req.headers.host || '').trim().toLowerCase();
+  const hostMatch = /^(127\.0\.0\.1|localhost)(?::(\d{1,5}))?$/.exec(hostHeader);
+  if (!hostMatch) return false;
+  if (hostMatch[2]) {
+    const portNum = Number(hostMatch[2]);
+    if (!Number.isInteger(portNum) || portNum < 1 || portNum > 65535) return false;
+  }
   const origin = req.headers.origin;
   if (origin) {
-    const allowedA = `http://${hostHeader}`;
-    const allowedB = `https://${hostHeader}`;
-    if (origin !== allowedA && origin !== allowedB) return false;
+    const originLow = String(origin).trim().toLowerCase();
+    if (originLow !== `http://${hostHeader}`) return false;
   }
   return true;
 }
@@ -59,6 +70,13 @@ function hasHiddenSegment(relPath) {
   return parts.some(part => part.startsWith('.') && part !== '.' && part !== '..');
 }
 
+function isWithinRealRoot(realRoot, realTarget) {
+  const rootCmp = process.platform === 'win32' ? realRoot.toLowerCase() : realRoot;
+  const targetCmp = process.platform === 'win32' ? realTarget.toLowerCase() : realTarget;
+  const prefix = rootCmp.endsWith(path.sep) ? rootCmp : rootCmp + path.sep;
+  return targetCmp === rootCmp || targetCmp.startsWith(prefix);
+}
+
 function safeResolveUnder(baseDir, rawPath) {
   let decoded;
   try {
@@ -66,13 +84,15 @@ function safeResolveUnder(baseDir, rawPath) {
   } catch (_) {
     return null;
   }
-  if (decoded.includes('\0')) return null;
+  if (decoded.includes('\0') || decoded.includes('\\')) return null;
   const stripped = decoded.replace(/^\/+/, '');
   if (hasHiddenSegment(stripped)) return null;
   const rootAbs = path.resolve(baseDir);
-  const rootPrefix = rootAbs.endsWith(path.sep) ? rootAbs : rootAbs + path.sep;
+  const rootCmp = process.platform === 'win32' ? rootAbs.toLowerCase() : rootAbs;
+  const rootPrefix = rootCmp.endsWith(path.sep) ? rootCmp : rootCmp + path.sep;
   const targetAbs = path.resolve(rootAbs, stripped);
-  if (targetAbs !== rootAbs && !targetAbs.startsWith(rootPrefix)) return null;
+  const targetCmp = process.platform === 'win32' ? targetAbs.toLowerCase() : targetAbs;
+  if (targetCmp !== rootCmp && !targetCmp.startsWith(rootPrefix)) return null;
   return targetAbs;
 }
 
@@ -99,7 +119,7 @@ function scanAvatarDir(dirPath, urlPrefix, sourceTag) {
     const full = path.join(rootAbs, entry.name);
     try {
       const resolved = fs.realpathSync(full);
-      if (!resolved.startsWith(rootAbs + path.sep)) continue;
+      if (!isWithinRealRoot(rootAbs, resolved)) continue;
       const stat = fs.statSync(resolved);
       if (!stat.isFile() || stat.size > MAX_AVATAR_BYTES) continue;
       items.push({
@@ -197,6 +217,7 @@ function serveFileWithRange(req, res, filePath) {
       'Content-Length': String(chunkLen),
     });
     const stream = fs.createReadStream(filePath, { start, end });
+    res.on('close', () => { if (!stream.destroyed) stream.destroy(); });
     stream.on('error', () => {
       if (!res.headersSent) sendText(res, 500, 'Read Error');
       else res.destroy();
@@ -214,6 +235,7 @@ function serveFileWithRange(req, res, filePath) {
     return;
   }
   const stream = fs.createReadStream(filePath);
+  res.on('close', () => { if (!stream.destroyed) stream.destroy(); });
   stream.on('error', () => {
     if (!res.headersSent) sendText(res, 500, 'Read Error');
     else res.destroy();
@@ -232,20 +254,72 @@ function createDesktopServer(options = {}) {
 
   let boundPort = 0;
   const liveResolver = createLiveResolver();
-  const drawState = { seq: 0, state: null, event: null, eventSeq: 0 };
+  const drawBuckets = new Map();
+  const MAX_DRAW_BUCKETS = 32;
+  const MAX_DRAW_EVENTS = 32;
+  const fatalUtf8 = new TextDecoder('utf-8', { fatal: true });
+
+  function drawBucketKey(urlObj, payload) {
+    const rawCh = String((payload && typeof payload.channel === 'string' && payload.channel) || urlObj.searchParams.get('channel') || 'default').trim();
+    const rawGrp = String((payload && typeof payload.group === 'string' && payload.group) || urlObj.searchParams.get('group') || '16').trim();
+    const ch = /^[a-zA-Z0-9_-]{1,100}$/.test(rawCh) ? rawCh : 'default';
+    const grp = ['16', 'A', 'B'].includes(rawGrp) ? rawGrp : '16';
+    return `${ch}::${grp}`;
+  }
+
+  function getDrawBucket(bucketKey) {
+    let bucket = drawBuckets.get(bucketKey);
+    if (!bucket) {
+      if (drawBuckets.size >= MAX_DRAW_BUCKETS) drawBuckets.delete(drawBuckets.keys().next().value);
+      bucket = { seq: 0, state: null, event: null, eventSeq: 0, events: [] };
+      drawBuckets.set(bucketKey, bucket);
+    }
+    return bucket;
+  }
 
   function readJsonBody(req, maxBytes = 128 * 1024) {
     return new Promise((resolve, reject) => {
+      const contentLen = Number(req.headers['content-length'] || 0);
+      if (Number.isFinite(contentLen) && contentLen > maxBytes) {
+        req.resume();
+        const err = new Error('请求体过大');
+        err.statusCode = 413;
+        reject(err);
+        return;
+      }
       const chunks = [];
       let total = 0;
+      let rejected = false;
       req.on('data', chunk => {
+        if (rejected) return;
         total += chunk.length;
-        if (total > maxBytes) { reject(new Error('请求体过大')); req.destroy(); return; }
+        if (total > maxBytes) {
+          rejected = true;
+          const err = new Error('请求体过大');
+          err.statusCode = 413;
+          reject(err);
+          req.resume();
+          return;
+        }
         chunks.push(chunk);
       });
       req.on('end', () => {
-        try { resolve(JSON.parse(Buffer.concat(chunks).toString('utf8') || '{}')); }
-        catch (_) { reject(new Error('JSON 格式无效')); }
+        if (rejected) return;
+        try {
+          const text = fatalUtf8.decode(Buffer.concat(chunks));
+          const parsed = JSON.parse(text || '{}');
+          if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+            const err = new Error('JSON 请求体必须是对象');
+            err.statusCode = 400;
+            reject(err);
+            return;
+          }
+          resolve(parsed);
+        } catch (_) {
+          const err = new Error('JSON 格式或 UTF-8 编码无效');
+          err.statusCode = 400;
+          reject(err);
+        }
       });
       req.on('error', reject);
     });
@@ -279,30 +353,33 @@ function createDesktopServer(options = {}) {
       }
       if (reqPath === '/api/draw-state') {
         readJsonBody(req, 128 * 1024).then(payload => {
-          if (payload && typeof payload.state === 'object' && payload.state) {
-            drawState.state = payload.state;
-            drawState.seq += 1;
+          const bucket = getDrawBucket(drawBucketKey(urlObj, payload));
+          if (payload && typeof payload.state === 'object' && payload.state && !Array.isArray(payload.state)) {
+            bucket.state = payload.state;
+            bucket.seq += 1;
           }
-          if (payload && typeof payload.event === 'object' && payload.event) {
-            drawState.event = payload.event;
-            drawState.eventSeq += 1;
+          if (payload && typeof payload.event === 'object' && payload.event && !Array.isArray(payload.event)) {
+            bucket.event = payload.event;
+            bucket.eventSeq += 1;
+            bucket.events.push({ seq: bucket.eventSeq, event: payload.event });
+            if (bucket.events.length > MAX_DRAW_EVENTS) bucket.events.splice(0, bucket.events.length - MAX_DRAW_EVENTS);
           }
-          sendJson(res, 200, { ok: true, seq: drawState.seq, eventSeq: drawState.eventSeq });
-        }).catch(err => sendJson(res, 400, { error: err.message || '抽签状态无效' }));
+          sendJson(res, 200, { ok: true, seq: bucket.seq, eventSeq: bucket.eventSeq });
+        }).catch(err => sendJson(res, err.statusCode || 400, { error: err.message || '抽签状态无效' }));
         return;
       }
       if (reqPath === '/api/resolve') {
         readJsonBody(req, 16 * 1024).then(async payload => {
           const out = await liveResolver.resolveRoom(payload?.url || '');
           sendJson(res, 200, out);
-        }).catch(err => sendJson(res, 400, { error: err.message || '直播间解析失败' }));
+        }).catch(err => sendJson(res, err.statusCode || 400, { error: err.message || '直播间解析失败' }));
         return;
       }
       if (reqPath === '/api/media') {
         readJsonBody(req, 16 * 1024).then(async payload => {
           const out = await liveResolver.registerDirectMedia(payload?.url || '');
           sendJson(res, 200, out);
-        }).catch(err => sendJson(res, 400, { error: err.message || '媒体地址无效' }));
+        }).catch(err => sendJson(res, err.statusCode || 400, { error: err.message || '媒体地址无效' }));
         return;
       }
       sendJson(res, 404, { error: '接口不存在' });
@@ -315,7 +392,19 @@ function createDesktopServer(options = {}) {
     }
 
     if (reqPath === '/api/draw-state') {
-      sendJson(res, 200, drawState);
+      const key = drawBucketKey(urlObj, null);
+      const bucket = drawBuckets.get(key) || { seq: 0, state: null, event: null, eventSeq: 0, events: [] };
+      const afterEventSeq = Number(urlObj.searchParams.get('afterEventSeq') || 0);
+      const events = Number.isFinite(afterEventSeq) && afterEventSeq > 0
+        ? bucket.events.filter(it => it.seq > afterEventSeq)
+        : bucket.events;
+      sendJson(res, 200, {
+        seq: bucket.seq,
+        state: bucket.state,
+        event: bucket.event,
+        eventSeq: bucket.eventSeq,
+        events,
+      });
       return;
     }
 
@@ -333,7 +422,7 @@ function createDesktopServer(options = {}) {
         ok: true,
         service: 'jiuyu-desktop',
         port: boundPort,
-        externalAvatarDir,
+        hasExternalAvatarDir: Boolean(externalAvatarDir),
         webRootReady: fs.existsSync(path.join(webRoot, 'broadcast.html')) || fs.existsSync(path.join(webRoot, 'studio.html')),
       });
       return;
@@ -346,7 +435,6 @@ function createDesktopServer(options = {}) {
         .filter(it => !seen.has(it.file.toLowerCase()));
       sendJson(res, 200, {
         folder: externalAvatarDir ? '选手头像' : 'images/players',
-        externalDir: externalAvatarDir,
         items: [...extItems, ...builtInItems],
       });
       return;
@@ -381,7 +469,7 @@ function createDesktopServer(options = {}) {
       try {
         const realRoot = fs.realpathSync(externalAvatarDir);
         const realFile = fs.realpathSync(target);
-        if (!realFile.startsWith(realRoot + path.sep)) {
+        if (!isWithinRealRoot(realRoot, realFile)) {
           sendText(res, 403, 'Forbidden');
           return;
         }
@@ -416,7 +504,26 @@ function createDesktopServer(options = {}) {
       sendText(res, 403, 'Forbidden');
       return;
     }
-    serveFileWithRange(req, res, staticTarget);
+    let realStatic;
+    let realWebRoot;
+    try {
+      realWebRoot = fs.realpathSync(webRoot);
+      realStatic = fs.realpathSync(staticTarget);
+      if (!isWithinRealRoot(realWebRoot, realStatic)) {
+        sendText(res, 403, 'Forbidden');
+        return;
+      }
+    } catch (_) {
+      sendText(res, 404, 'Not Found');
+      return;
+    }
+    const relReal = path.relative(realWebRoot, realStatic).replace(/\\/g, '/');
+    const relLow = relReal.toLowerCase();
+    if (hasHiddenSegment(relReal) || relLow === 'live_server.py' || relLow.startsWith('packaging/') || relLow.startsWith('delivery/') || relLow.startsWith('tests/')) {
+      sendText(res, 403, 'Forbidden');
+      return;
+    }
+    serveFileWithRange(req, res, realStatic);
   });
 
   function listenOnPort(port) {

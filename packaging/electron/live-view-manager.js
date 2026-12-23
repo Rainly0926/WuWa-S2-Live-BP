@@ -321,39 +321,63 @@ function createLiveViewManager(electronMod, opts = {}) {
     return slots;
   }
 
-  function makeAuthPopupOptions() {
+  const activeAuthPopups = new Set();
+
+  function trackAuthPopup(childWin) {
+    if (!childWin) return;
+    activeAuthPopups.add(childWin);
+    try {
+      childWin.on?.('closed', () => activeAuthPopups.delete(childWin));
+    } catch (_) {}
+  }
+
+  function makeAuthPopupOptions(parentWin = null) {
+    const opts = {
+      width: 560,
+      height: 700,
+      icon: resolveIconPath(),
+      autoHideMenuBar: true,
+      webPreferences: {
+        partition: LIVE_PARTITION,
+        contextIsolation: true,
+        nodeIntegration: false,
+        sandbox: true,
+      },
+    };
+    if (parentWin && !parentWin.isDestroyed?.()) opts.parent = parentWin;
     return {
       action: 'allow',
-      overrideBrowserWindowOptions: {
-        width: 560,
-        height: 700,
-        icon: resolveIconPath(),
-        autoHideMenuBar: true,
-        webPreferences: {
-          partition: LIVE_PARTITION,
-          contextIsolation: true,
-          nodeIntegration: false,
-          sandbox: true,
-        },
-      },
+      overrideBrowserWindowOptions: opts,
     };
   }
 
-  function attachAuthPopupHandlers(childWin) {
+  function attachAuthPopupHandlers(childWin, allowNestedPopup = false) {
+    trackAuthPopup(childWin);
     try {
       childWin.setMenuBarVisibility(false);
       if (cleanUA && childWin.webContents && typeof childWin.webContents.setUserAgent === 'function') {
         childWin.webContents.setUserAgent(cleanUA);
       }
+      if (childWin.webContents && typeof childWin.webContents.on === 'function') {
+        const guardNav = (event, navUrl) => {
+          if (!navUrl || navUrl === 'about:blank') return;
+          if (!/^https?:\/\//i.test(navUrl) || !isAllowedAuthPopupUrl(navUrl)) {
+            try { event.preventDefault(); } catch (_) {}
+          }
+        };
+        childWin.webContents.on('will-navigate', guardNav);
+        childWin.webContents.on('will-redirect', guardNav);
+      }
       if (childWin.webContents && typeof childWin.webContents.setWindowOpenHandler === 'function') {
         childWin.webContents.setWindowOpenHandler(({ url }) => {
-          if (!url || url === 'about:blank') return makeAuthPopupOptions();
-          if (/^https?:\/\//i.test(url) && isAllowedAuthPopupUrl(url)) return makeAuthPopupOptions();
+          if (!allowNestedPopup || activeAuthPopups.size >= 2) return { action: 'deny' };
+          if (!url || url === 'about:blank') return makeAuthPopupOptions(childWin);
+          if (/^https?:\/\//i.test(url) && isAllowedAuthPopupUrl(url)) return makeAuthPopupOptions(childWin);
           return { action: 'deny' };
         });
       }
       if (childWin.webContents && typeof childWin.webContents.on === 'function') {
-        childWin.webContents.on('did-create-window', grandChild => attachAuthPopupHandlers(grandChild));
+        childWin.webContents.on('did-create-window', grandChild => attachAuthPopupHandlers(grandChild, false));
       }
     } catch (_) {}
   }
@@ -370,19 +394,39 @@ function createLiveViewManager(electronMod, opts = {}) {
     }
     wc.setAudioMuted(true);
 
-    // 拦截外部客户端协议弹窗（douyin:// / kwai:// / bilibili://），允许受信任登录/验证弹窗共享 persist:live-embed
+    // 拦截外部客户端协议弹窗（douyin:// / kwai:// / bilibili://）；
+    // 仅在主动登录窗口活跃/刚关闭或显式白名单登录 URL 时允许弹窗（上限 2 个），且子弹窗强制 will-navigate/will-redirect 白名单；
+    // 禁止嵌入直播页内误点推荐主播 target="_blank" 直接切走当前选手直播间。
     wc.setWindowOpenHandler(({ url }) => {
+      if (activeAuthPopups.size >= 2) return { action: 'deny' };
+      if (!url || url === 'about:blank') {
+        if (!isLoginWindowActiveOrRecent()) return { action: 'deny' };
+        return makeAuthPopupOptions(hostWin);
+      }
       if (!/^https?:\/\//i.test(url)) return { action: 'deny' };
       if (isAllowedAuthPopupUrl(url) && /login|passport|sso|auth|qrcode|oauth|verify|captcha|connect/i.test(url)) {
-        return makeAuthPopupOptions();
-      }
-      if (isAllowedLiveEmbedUrl(url)) {
-        wc.loadURL(url, cleanUA ? { userAgent: cleanUA } : undefined).catch(() => {});
+        return makeAuthPopupOptions(hostWin);
       }
       return { action: 'deny' };
     });
     wc.on('did-create-window', childWin => {
-      attachAuthPopupHandlers(childWin);
+      attachAuthPopupHandlers(childWin, false);
+    });
+    wc.on('before-input-event', (event, input) => {
+      if (!hostWin || hostWin.isDestroyed() || input.type !== 'keyDown') return;
+      const keyStr = String(input.key || '');
+      const keyLow = keyStr.toLowerCase();
+      if (keyStr === 'F11') {
+        try { hostWin.setFullScreen(!hostWin.isFullScreen()); } catch (_) {}
+        event.preventDefault();
+      } else if (keyStr === 'F12') {
+        try { hostWin.webContents.toggleDevTools(); } catch (_) {}
+        event.preventDefault();
+      } else if (keyStr === 'F5' || ((input.control || input.meta) && !input.alt && keyLow === 'r')) {
+        // 仅刷新当前这一路直播网页，绝不重载 hostWin（否则会中断 A/B 双路直播画面）
+        try { wc.reload(); } catch (_) {}
+        event.preventDefault();
+      }
     });
 
     wc.on('will-prevent-unload', event => event.preventDefault());
@@ -405,12 +449,14 @@ function createLiveViewManager(electronMod, opts = {}) {
         { label: '网页缩放：100%（默认）', click: () => setZoomVal(1.0) },
         { label: '网页缩放：110%', click: () => setZoomVal(1.1) },
         { type: 'separator' },
-        { label: '登录抖音账号（解锁原画）', click: () => openLoginWindow('douyin') },
-        { label: '登录 B站账号（解锁原画）', click: () => openLoginWindow('bilibili') },
-        { label: '登录快手账号（解锁原画）', click: () => openLoginWindow('kuaishou') },
-        { label: '登录虎牙账号（解锁原画）', click: () => openLoginWindow('huya') },
-        { label: '登录斗鱼账号（解锁原画）', click: () => openLoginWindow('douyu') },
-        { label: '清除直播平台登录缓存', click: () => { clearLoginData().catch(() => {}); } },
+        { label: '全屏 / 退出全屏 (F11)', click: () => { try { hostWin.setFullScreen(!hostWin.isFullScreen()); } catch (_) {} } },
+        { type: 'separator' },
+        { label: '登录抖音账号（解锁原画）', click: () => openLoginWindow('douyin', hostWin) },
+        { label: '登录 B站账号（解锁原画）', click: () => openLoginWindow('bilibili', hostWin) },
+        { label: '登录快手账号（解锁原画）', click: () => openLoginWindow('kuaishou', hostWin) },
+        { label: '登录虎牙账号（解锁原画）', click: () => openLoginWindow('huya', hostWin) },
+        { label: '登录斗鱼账号（解锁原画）', click: () => openLoginWindow('douyu', hostWin) },
+        { label: '清除直播平台登录缓存', click: () => { confirmAndClearLoginData(hostWin); } },
       ]).popup({ window: hostWin });
     });
     wc.on('did-start-navigation', (_ev, _url, isInPlace, isMainFrame) => {
@@ -502,6 +548,7 @@ function createLiveViewManager(electronMod, opts = {}) {
         authReloadTimer = null;
         pendingReloadPlatforms.clear();
       }
+      destroyAuthPopups();
       if (loginWindow && !loginWindow.isDestroyed()) {
         try { loginWindow.destroy(); } catch (_) {}
         loginWindow = null;
@@ -525,6 +572,7 @@ function createLiveViewManager(electronMod, opts = {}) {
       }
     }
     hostWindows.clear();
+    destroyAuthPopups();
     if (loginWindow && !loginWindow.isDestroyed()) {
       try { loginWindow.destroy(); } catch (_) {}
       loginWindow = null;
@@ -548,10 +596,14 @@ function createLiveViewManager(electronMod, opts = {}) {
           existing.url = '';
           existing.visible = false;
           existing.muted = true;
+          existing.zoomFactor = 1.0;
           setViewVisible(hostWin, existing, false);
           try {
             if (!existing.webContents.isDestroyed()) {
               existing.webContents.setAudioMuted(true);
+              if (typeof existing.webContents.setZoomFactor === 'function') {
+                existing.webContents.setZoomFactor(1.0);
+              }
               if (existing.webContents.getURL() !== 'about:blank') {
                 existing.webContents.loadURL('about:blank').catch(() => {});
               }
@@ -620,7 +672,7 @@ function createLiveViewManager(electronMod, opts = {}) {
     return { ok: true, zoomFactor: next };
   }
 
-  function openLoginWindow(platform) {
+  function openLoginWindow(platform, parentWin = null) {
     const sess = getLiveSession();
     const normalizedPlat = String(platform || 'douyin').toLowerCase();
     const targetUrl = LOGIN_URLS[normalizedPlat] || LOGIN_URLS.douyin;
@@ -634,7 +686,7 @@ function createLiveViewManager(electronMod, opts = {}) {
       loginWindow.loadURL(targetUrl, cleanUA ? { userAgent: cleanUA } : undefined).catch(() => {});
       return { ok: true, reused: true };
     }
-    loginWindow = new BrowserWindow({
+    const winOpts = {
       width: 1180,
       height: 820,
       title: '旧雨杯 S2 · 直播平台登录（点右上角「登录」扫码/验证码登录，完成后关闭本窗自动同步）',
@@ -647,21 +699,24 @@ function createLiveViewManager(electronMod, opts = {}) {
         nodeIntegration: false,
         sandbox: true,
       },
-    });
+    };
+    if (parentWin && !parentWin.isDestroyed?.()) winOpts.parent = parentWin;
+    loginWindow = new BrowserWindow(winOpts);
     loginWindow.setMenuBarVisibility(false);
     if (cleanUA) {
       try { loginWindow.webContents.setUserAgent(cleanUA); } catch (_) {}
     }
     loginWindow.webContents.setWindowOpenHandler(({ url }) => {
-      if (!url || url === 'about:blank') return makeAuthPopupOptions();
+      if (activeAuthPopups.size >= 2) return { action: 'deny' };
+      if (!url || url === 'about:blank') return makeAuthPopupOptions(loginWindow);
       if (!/^https?:\/\//i.test(url)) return { action: 'deny' };
       if (isAllowedAuthPopupUrl(url)) {
-        return makeAuthPopupOptions();
+        return makeAuthPopupOptions(loginWindow);
       }
       return { action: 'deny' };
     });
     loginWindow.webContents.on('did-create-window', childWin => {
-      attachAuthPopupHandlers(childWin);
+      attachAuthPopupHandlers(childWin, true);
     });
     loginWindow.webContents.on('before-input-event', (event, input) => {
       if (input.type !== 'keyDown') return;
@@ -698,6 +753,40 @@ function createLiveViewManager(electronMod, opts = {}) {
     return { ok: true, reused: false };
   }
 
+  async function confirmAndClearLoginData(parentWin) {
+    const dlg = electronMod && electronMod.dialog;
+    if (!dlg) return { ok: false, cancelled: true };
+    const opts = {
+      type: 'warning',
+      buttons: ['取消', '确认清除'],
+      defaultId: 0,
+      cancelId: 0,
+      title: '确认清除直播登录缓存',
+      message: '将清空抖音、快手、B站、虎牙、斗鱼全部登录状态并刷新 A/B 双路原画画面。确定继续？',
+    };
+    try {
+      let choice = 0;
+      if (typeof dlg.showMessageBox === 'function') {
+        const res = (parentWin && !parentWin.isDestroyed?.())
+          ? await dlg.showMessageBox(parentWin, opts)
+          : await dlg.showMessageBox(opts);
+        choice = res && typeof res.response === 'number' ? res.response : 0;
+      } else if (typeof dlg.showMessageBoxSync === 'function') {
+        choice = (parentWin && !parentWin.isDestroyed?.())
+          ? dlg.showMessageBoxSync(parentWin, opts)
+          : dlg.showMessageBoxSync(opts);
+      } else {
+        return { ok: false, cancelled: true };
+      }
+      if (choice !== 1) return { ok: false, cancelled: true };
+    } catch (_) {
+      // Fail-closed：确认框异常时绝不静默清空登录缓存
+      return { ok: false, cancelled: true };
+    }
+    await clearLoginData();
+    return { ok: true };
+  }
+
   async function clearLoginData() {
     const sess = getLiveSession();
     lastAuthCookieValues.clear();
@@ -709,10 +798,19 @@ function createLiveViewManager(electronMod, opts = {}) {
     return { ok: true };
   }
 
+  function destroyAuthPopups() {
+    for (const pop of Array.from(activeAuthPopups)) {
+      try { if (!pop.isDestroyed?.()) pop.destroy(); } catch (_) {}
+    }
+    activeAuthPopups.clear();
+  }
+
   return {
     LIVE_PARTITION,
     isAllowedLiveEmbedUrl,
     isAllowedAuthPopupUrl,
+    confirmAndClearLoginData,
+    destroyAuthPopups,
     detectPlatformFromUrl,
     sanitizeDesktopChromeUA,
     sync,

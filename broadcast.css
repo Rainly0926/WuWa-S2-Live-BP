@@ -1287,11 +1287,10 @@ body.console-bp .stu-float-nav>strong{width:auto!important;border-bottom:0!impor
   border:1px solid rgba(244,63,94,.36);
 }
 .live-roster .roster-ban-group .roster-portrait img{
-  filter:grayscale(.9) brightness(.65) contrast(1.08);
+  filter:grayscale(.72) brightness(.86) contrast(1.04);
 }
 .live-roster .roster-ban-group .roster-portrait::after{
-  content:"";position:absolute;inset:0;
-  background:linear-gradient(135deg, transparent 46.5%, rgba(244,63,94,.92) 48%, rgba(244,63,94,.92) 52%, transparent 53.5%);
+  content:none;
 }
 .live-roster .roster-empty{padding:10px 12px;font-size:13px;color:#7386a1}
 

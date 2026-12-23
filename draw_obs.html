@@ -258,8 +258,8 @@
 <script>
 (function(){
   'use strict';
-  const STORAGE_KEY = 'jiuyu_draw16_state::' + (window.SYNC_CHANNEL || 'local');
-  const BUS_NAME = 'jiuyu_draw16_bus::' + (window.SYNC_CHANNEL || 'local');
+  const STORAGE_KEY = 'jiuyu_draw16_state' + (window.SYNC_STORAGE_SCOPE || '__v3::local');
+  const BUS_NAME = 'jiuyu_draw16_bus' + (window.SYNC_STORAGE_SCOPE || '__v3::local');
 
   function fitStage() {
     const stage = document.getElementById('stage');
@@ -287,12 +287,20 @@
     lastRevealed: null,
   };
   let rollingTimer = null;
+  let rollingFailSafeTimer = null;
+  let highlightTimer = null;
   let highlightSlots = new Set();
   let lastStateUpdatedAt = 0;
 
   function stopRolling() {
     if (rollingTimer) { clearInterval(rollingTimer); rollingTimer = null; }
+    if (rollingFailSafeTimer) { clearTimeout(rollingFailSafeTimer); rollingFailSafeTimer = null; }
     document.getElementById('obs-spotlight').classList.remove('rolling');
+  }
+
+  function scheduleHighlightClear() {
+    if (highlightTimer) clearTimeout(highlightTimer);
+    highlightTimer = setTimeout(() => { highlightSlots.clear(); highlightTimer = null; }, 900);
   }
 
   function handleEvent(ev) {
@@ -308,16 +316,21 @@
       rollingTimer = setInterval(() => {
         nm.textContent = list[Math.floor(Math.random() * list.length)];
       }, 65);
+      // 兜底：若 QoS 0 reveal 丢包，8 秒后自动结束滚动并恢复展示最新状态
+      rollingFailSafeTimer = setTimeout(() => {
+        stopRolling();
+        render(currentState, true);
+      }, 8000);
     } else if (ev.type === 'reveal') {
       stopRolling();
       highlightSlots = new Set([ev.slotIdx]);
       render(currentState);
-      setTimeout(() => { highlightSlots.clear(); }, 900);
+      scheduleHighlightClear();
     } else if (ev.type === 'move') {
       stopRolling();
       highlightSlots = new Set([ev.fromIdx, ev.toIdx]);
       render(currentState);
-      setTimeout(() => { highlightSlots.clear(); }, 900);
+      scheduleHighlightClear();
     }
   }
 
@@ -416,7 +429,8 @@
     if (httpSyncBusy || !/^https?:$/i.test(location.protocol) || typeof fetch !== 'function') return;
     httpSyncBusy = true;
     try {
-      const resp = await fetch('/api/draw-state', { cache: 'no-store' });
+      const ch = (window.SYNC_CHANNEL && !String(window.SYNC_CHANNEL).includes('填入')) ? String(window.SYNC_CHANNEL) : 'default';
+      const resp = await fetch('/api/draw-state?channel=' + encodeURIComponent(ch) + '&group=16&afterEventSeq=' + lastHttpEventSeq, { cache: 'no-store' });
       if (!resp.ok) return;
       const data = await resp.json();
       if (data && typeof data.seq === 'number' && data.seq > lastHttpSeq && data.state && Array.isArray(data.state.slots)) {
@@ -424,7 +438,14 @@
         stopRolling();
         render(data.state);
       }
-      if (data && typeof data.eventSeq === 'number' && data.eventSeq > lastHttpEventSeq && data.event) {
+      if (data && Array.isArray(data.events) && data.events.length) {
+        for (const item of data.events) {
+          if (item && typeof item.seq === 'number' && item.seq > lastHttpEventSeq && item.event) {
+            lastHttpEventSeq = item.seq;
+            handleEvent(item.event);
+          }
+        }
+      } else if (data && typeof data.eventSeq === 'number' && data.eventSeq > lastHttpEventSeq && data.event) {
         lastHttpEventSeq = data.eventSeq;
         handleEvent(data.event);
       }

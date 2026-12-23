@@ -2,7 +2,7 @@
 from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from urllib.parse import urlsplit, urlunsplit, urljoin, quote, unquote
+from urllib.parse import urlsplit, urlunsplit, urljoin, quote, unquote, parse_qs
 from urllib.request import Request, build_opener, HTTPRedirectHandler, ProxyHandler, HTTPHandler, HTTPSHandler
 from urllib.error import HTTPError
 import argparse
@@ -35,7 +35,31 @@ RUNTIME_ID = hashlib.sha256(os.path.normcase(os.path.abspath(sys.executable)).en
 LOCK = threading.Lock()
 RECORDS = {}
 CACHE = {}
-DRAW_STATE = {'seq': 0, 'state': None, 'event': None, 'eventSeq': 0}
+DRAW_BUCKETS = {}
+MAX_DRAW_BUCKETS = 32
+MAX_DRAW_EVENTS = 32
+
+
+def _draw_bucket_key(req_path, payload=None):
+    qs = parse_qs(urlsplit(req_path).query)
+    p = payload if isinstance(payload, dict) else {}
+    ch_val = p.get('channel') if isinstance(p.get('channel'), str) else (qs.get('channel') or ['default'])[0]
+    grp_val = p.get('group') if isinstance(p.get('group'), str) else (qs.get('group') or ['16'])[0]
+    raw_ch = str(ch_val or 'default').strip()
+    raw_grp = str(grp_val or '16').strip()
+    ch = raw_ch if re.fullmatch(r'[a-zA-Z0-9_-]{1,100}', raw_ch) else 'default'
+    grp = raw_grp if raw_grp in ('16', 'A', 'B') else '16'
+    return f'{ch}::{grp}'
+
+
+def _get_draw_bucket(key):
+    bucket = DRAW_BUCKETS.get(key)
+    if bucket is None:
+        if len(DRAW_BUCKETS) >= MAX_DRAW_BUCKETS:
+            DRAW_BUCKETS.pop(next(iter(DRAW_BUCKETS)))
+        bucket = {'seq': 0, 'state': None, 'event': None, 'eventSeq': 0, 'events': []}
+        DRAW_BUCKETS[key] = bucket
+    return bucket
 SECRET = secrets.token_hex(24)
 MAX_DRAW_BODY_BYTES = 128 * 1024
 MAX_MANIFEST_BYTES = 2 * 1024 * 1024
@@ -161,8 +185,11 @@ def public_url(url):
     trusted = u.hostname in ('interactive-examples.mdn.mozilla.net','test-streams.mux.dev','live.douyin.com','v.douyin.com','api.live.bilibili.com') or u.hostname.endswith(DOUYIN_TRUSTED_CDNS)
     def allowed(address):
         ip=ipaddress.ip_address(address)
-        if ip.version==6 and ip in ipaddress.ip_network('::ffff:0:0:0/96'):
-            ip=ipaddress.IPv4Address(int(ip)&0xffffffff)
+        if ip.version==6:
+            if ip in ipaddress.ip_network('64:ff9b::/96') or ip in ipaddress.ip_network('64:ff9b:1::/48'):
+                return False
+            if ip in ipaddress.ip_network('::ffff:0:0:0/96') or ip in ipaddress.ip_network('::/96'):
+                ip=ipaddress.IPv4Address(int(ip)&0xffffffff)
         # Clash fake-IP DNS: exception restricted to named public media CDNs.
         return ip.is_global or (trusted and ip.version==4 and ip in ipaddress.ip_network('198.18.0.0/15'))
     if not addresses or any(not allowed(a[4][0]) for a in addresses):
@@ -173,7 +200,17 @@ def public_url(url):
 class PublicRedirect(HTTPRedirectHandler):
     def redirect_request(self,req,fp,code,msg,headers,newurl):
         public_url(newurl)
-        return super().redirect_request(req,fp,code,msg,headers,newurl)
+        new_req = super().redirect_request(req,fp,code,msg,headers,newurl)
+        if new_req is not None:
+            prev_u, next_u = urlsplit(req.full_url), urlsplit(newurl)
+            if (prev_u.scheme.lower(), prev_u.netloc.lower()) != (next_u.scheme.lower(), next_u.netloc.lower()):
+                for hdr in list(new_req.headers.keys()):
+                    if hdr.lower() in ('cookie', 'authorization'):
+                        del new_req.headers[hdr]
+                for hdr in list(new_req.unredirected_hdrs.keys()):
+                    if hdr.lower() in ('cookie', 'authorization'):
+                        del new_req.unredirected_hdrs[hdr]
+        return new_req
 
 
 def _is_trusted_live_cdn_host(hostname):
@@ -192,8 +229,11 @@ def _transport_addresses(validated):
     allow_fake_ip = _is_trusted_live_cdn_host(host)
     for answer in validated.addresses:
         ip = ipaddress.ip_address(answer[4][0])
-        if ip.version == 6 and ip in ipaddress.ip_network('::ffff:0:0:0/96'):
-            ip = ipaddress.IPv4Address(int(ip) & 0xffffffff)
+        if ip.version == 6:
+            if ip in ipaddress.ip_network('64:ff9b::/96') or ip in ipaddress.ip_network('64:ff9b:1::/48'):
+                raise ValueError('禁止代理 NAT64 地址')
+            if ip in ipaddress.ip_network('::ffff:0:0:0/96') or ip in ipaddress.ip_network('::/96'):
+                ip = ipaddress.IPv4Address(int(ip) & 0xffffffff)
         if ip.is_global:
             continue
         if allow_fake_ip and ip.version == 4 and ip in ipaddress.ip_network('198.18.0.0/15'):
@@ -451,7 +491,7 @@ def _pick_douyin_hls(stream_url):
 
 
 def _api_opener():
-    return build_opener(PublicRedirect())
+    return build_opener(PinnedProxyHandler(), PublicRedirect(), PinnedHTTPHandler(), PinnedHTTPSHandler())
 
 
 def _extract_douyin_room(url):
@@ -947,28 +987,79 @@ class Handler(SimpleHTTPRequestHandler):
         body=json.dumps(data,ensure_ascii=False).encode();self.send_response(code)
         self.send_header('Content-Type','application/json; charset=utf-8');self.send_header('Content-Length',str(len(body)));self.end_headers();self.wfile.write(body)
 
+    def log_message(self, format, *args):
+        # Quiet high-frequency loopback polling logs on 200 OK to prevent multi-hour log bloat.
+        try:
+            req_line = str(args[0]) if args else ''
+            status = str(args[1]) if len(args) > 1 else ''
+            if status in ('200', '204', '304') and ('/api/draw-state' in req_line or '/api/health' in req_line):
+                return
+        except Exception:
+            pass
+        super().log_message(format, *args)
+
     def local_request(self):
         if self.headers.get('Sec-Fetch-Site') not in (None, 'same-origin', 'none'):
             return False
-        host=self.headers.get('Host','')
-        if host.split(':')[0] not in ('127.0.0.1','localhost'):
+        hosts = self.headers.get_all('Host') or []
+        if len(hosts) != 1:
             return False
-        origin=self.headers.get('Origin')
-        return not origin or origin in ('http://'+host,'https://'+host)
+        host = hosts[0].strip().lower()
+        m = re.fullmatch(r'(127\.0\.0\.1|localhost)(?::(\d{1,5}))?', host)
+        if not m:
+            return False
+        if m.group(2) and not (1 <= int(m.group(2)) <= 65535):
+            return False
+        origin = self.headers.get('Origin')
+        return not origin or origin.strip().lower() == 'http://' + host
+
+    def _is_json_content_type(self):
+        ct = self.headers.get('Content-Type', '')
+        media_type = ct.split(';', 1)[0].strip().lower()
+        return media_type == 'application/json'
+
+    def _reject_413(self, message, length):
+        # Drain a bounded unread request body with a short deadline so clients get HTTP 413 without pinning threads.
+        if 0 < length <= 512 * 1024:
+            deadline = time.monotonic() + 0.5
+            timer = threading.Timer(0.5, self._interrupt_request)
+            timer.daemon = True
+            timer.start()
+            remaining = length
+            try:
+                while remaining > 0 and time.monotonic() < deadline:
+                    chunk = self.rfile.read1(min(65536, remaining)) if hasattr(self.rfile, 'read1') else self.rfile.read(min(65536, remaining))
+                    if not chunk:
+                        break
+                    remaining -= len(chunk)
+            except (TimeoutError, socket.timeout, OSError):
+                self.close_connection = True
+                return
+            finally:
+                timer.cancel()
+            if remaining > 0:
+                self.close_connection = True
+                return
+        self.close_connection = True
+        self.json_response(413, {'error': message})
 
     def do_POST(self):
         if not self.local_request():self.json_response(403,{'error':'本机服务只接受同来源操作'});return
-        if self.path == '/api/shutdown':
+        req_path = urlsplit(self.path).path
+        if req_path == '/api/shutdown':
             self.json_response(200,{'ok':True,'stopping':True})
             threading.Thread(target=self.server.shutdown,daemon=True).start()
             return
-        if self.path == '/api/draw-state':
+        if req_path == '/api/draw-state':
             try:
-                length = int(self.headers.get('Content-Length', '0'))
-                if not 0 < length <= MAX_DRAW_BODY_BYTES:
-                    raise ValueError('抽签同步数据大小无效')
-                if 'application/json' not in self.headers.get('Content-Type', ''):
+                if not self._is_json_content_type():
                     raise ValueError('请使用 JSON 请求')
+                length = int(self.headers.get('Content-Length', '0'))
+                if length <= 0:
+                    raise ValueError('抽签同步数据大小无效')
+                if length > MAX_DRAW_BODY_BYTES:
+                    self._reject_413('抽签同步数据过大', length)
+                    return
                 timer = threading.Timer(REQUEST_BODY_TIMEOUT, self._interrupt_request)
                 timer.daemon = True; timer.start()
                 try:
@@ -978,28 +1069,34 @@ class Handler(SimpleHTTPRequestHandler):
                 if len(body) != length:
                     self.close_connection = True
                     return
-                payload = json.loads(body)
+                payload = json.loads(body.decode('utf-8'))
                 if not isinstance(payload, dict):
                     raise ValueError('抽签数据格式无效')
                 with LOCK:
+                    bkey = _draw_bucket_key(self.path, payload)
+                    bucket = _get_draw_bucket(bkey)
                     if isinstance(payload.get('state'), dict):
-                        DRAW_STATE['state'] = payload['state']
-                        DRAW_STATE['seq'] += 1
+                        bucket['state'] = payload['state']
+                        bucket['seq'] += 1
                     if isinstance(payload.get('event'), dict):
-                        DRAW_STATE['event'] = payload['event']
-                        DRAW_STATE['eventSeq'] += 1
-                    res = {'ok': True, 'seq': DRAW_STATE['seq'], 'eventSeq': DRAW_STATE['eventSeq']}
+                        bucket['event'] = payload['event']
+                        bucket['eventSeq'] += 1
+                        bucket['events'].append({'seq': bucket['eventSeq'], 'event': payload['event']})
+                        if len(bucket['events']) > MAX_DRAW_EVENTS:
+                            del bucket['events'][:-MAX_DRAW_EVENTS]
+                    res = {'ok': True, 'seq': bucket['seq'], 'eventSeq': bucket['eventSeq']}
                 self.json_response(200, res)
             except (TimeoutError, socket.timeout, BrokenPipeError, ConnectionResetError):
                 self.close_connection = True
             except (ValueError, TypeError, json.JSONDecodeError) as exc:
                 self.json_response(400, {'error': str(exc)})
             return
-        if self.path not in ('/api/resolve','/api/media'):self.json_response(404,{'error':'接口不存在'});return
+        if req_path not in ('/api/resolve','/api/media'):self.json_response(404,{'error':'接口不存在'});return
         try:
+            if not self._is_json_content_type():raise ValueError('请使用 JSON 请求')
             length=int(self.headers.get('Content-Length','0'))
-            if not 0<length<10000:raise ValueError('请求大小无效')
-            if 'application/json' not in self.headers.get('Content-Type',''):raise ValueError('请使用 JSON 请求')
+            if length<=0:raise ValueError('请求大小无效')
+            if length>=10000:self._reject_413('请求体过大', length);return
             timer=threading.Timer(REQUEST_BODY_TIMEOUT,self._interrupt_request)
             timer.daemon=True;timer.start()
             try:
@@ -1009,8 +1106,10 @@ class Handler(SimpleHTTPRequestHandler):
             if len(body)!=length:
                 self.close_connection=True
                 return
-            data=json.loads(body);url=data.get('url','')
-            if self.path=='/api/resolve':result=resolve_room(url, force_refresh=bool(data.get('refresh')))
+            data=json.loads(body.decode('utf-8'))
+            if not isinstance(data,dict):raise ValueError('请求体必须为 JSON 对象')
+            url=data.get('url','')
+            if req_path=='/api/resolve':result=resolve_room(url, force_refresh=bool(data.get('refresh')))
             else:
                 if not isinstance(url,str) or len(url)>4000 or not re.search(r'\.(?:m3u8|mp4|webm)$',urlsplit(url).path,re.I):raise ValueError('请输入 HLS、MP4 或 WebM 视频直链')
                 public_url(url);result={'playback':register_media(url),'title':'视频直链'}
@@ -1031,8 +1130,16 @@ class Handler(SimpleHTTPRequestHandler):
         req_path = urlsplit(self.path).path
         if req_path=='/api/health':self.json_response(200,{'service':'jiuyu-live','project_id':PROJECT_ID,'server_version':SERVER_VERSION,'runtime_id':RUNTIME_ID,'supports':['douyin','bilibili','hls','mp4','webm']});return
         if req_path=='/api/draw-state':
+            qs = parse_qs(urlsplit(self.path).query)
+            try:
+                after_seq = int((qs.get('afterEventSeq') or ['0'])[0])
+            except ValueError:
+                after_seq = 0
             with LOCK:
-                snap = {'seq': DRAW_STATE['seq'], 'state': DRAW_STATE['state'], 'event': DRAW_STATE['event'], 'eventSeq': DRAW_STATE['eventSeq']}
+                bkey = _draw_bucket_key(self.path)
+                bucket = DRAW_BUCKETS.get(bkey) or {'seq': 0, 'state': None, 'event': None, 'eventSeq': 0, 'events': []}
+                evs = [it for it in bucket['events'] if it['seq'] > after_seq] if after_seq > 0 else list(bucket['events'])
+                snap = {'seq': bucket['seq'], 'state': bucket['state'], 'event': bucket['event'], 'eventSeq': bucket['eventSeq'], 'events': evs}
             self.json_response(200, snap)
             return
         if req_path=='/api/player-avatars':
@@ -1083,25 +1190,30 @@ class Handler(SimpleHTTPRequestHandler):
                 return
             ext_dir = Path(ext_raw).resolve()
             raw_name = unquote(req_path[len('/api/external-avatar/'):])
-            if not raw_name or '/' in raw_name or '\\' in raw_name or raw_name.startswith('.') or '..' in raw_name:
+            if not raw_name or '\x00' in raw_name or '/' in raw_name or '\\' in raw_name or raw_name.startswith('.') or '..' in raw_name:
                 self.send_error(403)
                 return
-            candidate = (ext_dir / raw_name).resolve()
-            if candidate.suffix.lower() not in ('.png', '.jpg', '.jpeg', '.webp') or not candidate.is_relative_to(ext_dir) or not candidate.is_file():
-                self.send_error(404)
-                return
             try:
-                data = candidate.read_bytes()
-                if len(data) > 12 * 1024 * 1024:
+                candidate = (ext_dir / raw_name).resolve()
+                if candidate.suffix.lower() not in ('.png', '.jpg', '.jpeg', '.webp') or not candidate.is_relative_to(ext_dir) or not candidate.is_file():
+                    self.send_error(404)
+                    return
+                size = candidate.stat().st_size
+                if size > 12 * 1024 * 1024:
                     self.send_error(413)
                     return
                 ctype = mimetypes.guess_type(candidate.name)[0] or 'application/octet-stream'
                 self.send_response(200)
                 self.send_header('Content-Type', ctype)
-                self.send_header('Content-Length', str(len(data)))
+                self.send_header('Content-Length', str(size))
                 self.end_headers()
-                self.wfile.write(data)
-            except OSError:
+                with candidate.open('rb') as fh:
+                    while True:
+                        chunk = fh.read(65536)
+                        if not chunk:
+                            break
+                        self.wfile.write(chunk)
+            except (ValueError, OSError):
                 self.send_error(404)
             return
         match=re.fullmatch(r'/api/video/([a-f0-9]{40})\.(?:m3u8|bin)',req_path)

@@ -35,7 +35,7 @@
     const enqueue=serial(),send=options.send,createPeer=options.createPeer||makePeer;
     let stream=null,pc=null,sessionId='',epoch=0,candidates=[],videoEnc=null;
     const notify=()=>options.onState?.(pc?.connectionState||'closed',pc);
-    function close(){if(pc){const old=pc;pc=null;old.close();}candidates=[];}
+    function close(){if(pc){const old=pc;pc=null;old.onicecandidate=null;old.onconnectionstatechange=null;old.close();}candidates=[];}
     async function applyVideoParams(peer){
       const cfg=typeof options.getVideoConfig==='function'?options.getVideoConfig():videoEnc;
       if(!cfg||typeof peer.getSenders!=='function')return;
@@ -127,7 +127,7 @@
     let pc=null,sessionId='',epoch=0;
     const pending=new Map(),retired=new Set();
     function retire(id){if(id){retired.add(id);if(retired.size>32)retired.delete(retired.values().next().value);}}
-    function close(){if(pc){const old=pc;pc=null;old.close();}}
+    function close(){if(pc){const old=pc;pc=null;old.onicecandidate=null;old.ontrack=null;old.onconnectionstatechange=null;old.close();}}
     function queue(id,candidate){
       if(retired.has(id))return;
       if(!pending.has(id)){if(pending.size>=8)pending.delete(pending.keys().next().value);pending.set(id,[]);}
@@ -150,20 +150,28 @@
           }
           if(data.type!=='offer'||typeof data.sdp!=='string')return;
           if(pc&&id&&id===sessionId)return;
-          if(sessionId!==id)retire(sessionId);close();sessionId=id;
-          const peer=createPeer();pc=peer;const current=()=>pc===peer&&expected===epoch;
-          peer.onicecandidate=e=>{if(current()&&e.candidate)send({type:'ice',sessionId:id,candidate:e.candidate.toJSON()});};
-          peer.ontrack=e=>{if(current())options.onTrack?.(e,peer);};
-          peer.onconnectionstatechange=()=>{if(current())options.onState?.(peer.connectionState,peer);};
-          options.onConnecting?.();
+          // Validate the incoming offer on a candidate PC first so a malformed SDP never tears down a healthy stream.
+          const candidate=createPeer();
+          let swapped=false;
+          const isStale=()=>expected!==epoch||(swapped&&pc!==candidate);
+          candidate.onicecandidate=e=>{if(swapped&&pc===candidate&&expected===epoch&&e.candidate)send({type:'ice',sessionId:id,candidate:e.candidate.toJSON()});};
+          candidate.ontrack=e=>{if(swapped&&pc===candidate&&expected===epoch)options.onTrack?.(e,candidate);};
+          candidate.onconnectionstatechange=()=>{if(swapped&&pc===candidate&&expected===epoch)options.onState?.(candidate.connectionState,candidate);};
           try{
-            await peer.setRemoteDescription({type:'offer',sdp:data.sdp});if(!current())return;
-            for(const candidate of pending.get(id)||[]){try{await peer.addIceCandidate(candidate);}catch(_){}if(!current())return;}pending.delete(id);
-            const answer=await peer.createAnswer();if(!current())return;
-            await peer.setLocalDescription(answer);if(!current())return;
-            send({type:'answer',sessionId:id,sdp:peer.localDescription.sdp});
+            await candidate.setRemoteDescription({type:'offer',sdp:data.sdp});
+            if(isStale()){candidate.onicecandidate=null;candidate.ontrack=null;candidate.onconnectionstatechange=null;candidate.close();return;}
+            if(sessionId!==id)retire(sessionId);
+            close();
+            pc=candidate;sessionId=id;swapped=true;
+            options.onConnecting?.();
+            for(const ice of pending.get(id)||[]){try{await candidate.addIceCandidate(ice);}catch(_){}if(isStale())return;}pending.delete(id);
+            const answer=await candidate.createAnswer();if(isStale())return;
+            await candidate.setLocalDescription(answer);if(isStale())return;
+            send({type:'answer',sessionId:id,sdp:candidate.localDescription.sdp});
           }catch(err){
-            if(current()){close();sessionId='';}
+            candidate.onicecandidate=null;candidate.ontrack=null;candidate.onconnectionstatechange=null;
+            candidate.close();
+            if(swapped&&pc===candidate){pc=null;sessionId='';}
             throw err;
           }
         });

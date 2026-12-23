@@ -421,8 +421,8 @@
 <script>
 (function(){
   'use strict';
-  const STORAGE_KEY = 'jiuyu_draw16_state::' + (window.SYNC_CHANNEL || 'local');
-  const BUS_NAME = 'jiuyu_draw16_bus::' + (window.SYNC_CHANNEL || 'local');
+  const STORAGE_KEY = 'jiuyu_draw16_state' + (window.SYNC_STORAGE_SCOPE || '__v3::local');
+  const BUS_NAME = 'jiuyu_draw16_bus' + (window.SYNC_STORAGE_SCOPE || '__v3::local');
   let bus = null;
   try { if (typeof BroadcastChannel === 'function') bus = new BroadcastChannel(BUS_NAME); } catch (_) {}
 
@@ -591,10 +591,11 @@
   function pushLocalHttpSync(payload) {
     if (!hasLocalHttpSync || typeof fetch !== 'function') return;
     try {
-      fetch('/api/draw-state', {
+      const ch = (window.SYNC_CHANNEL && !String(window.SYNC_CHANNEL).includes('填入')) ? String(window.SYNC_CHANNEL) : 'default';
+      fetch('/api/draw-state?channel=' + encodeURIComponent(ch) + '&group=16', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(payload),
+        body: JSON.stringify(Object.assign({ channel: ch, group: '16' }, payload)),
         keepalive: true,
       }).catch(() => {});
     } catch (_) {}
@@ -1211,25 +1212,57 @@
     const bKey = window.BROADCAST_STATE_KEY || 'jiuyu_broadcast_v2';
     try {
       const raw = localStorage.getItem(bKey);
-      if (raw || window.SYNC_CHANNEL) {
-        const cur = raw ? JSON.parse(raw) : { schemaVersion: 2, revision: 0, prematchData: {} };
-        const pm = cur.prematchData && typeof cur.prematchData === 'object' ? { ...cur.prematchData } : {};
-        const br = pm.bracket && typeof pm.bracket === 'object' ? { ...pm.bracket } : {};
+      const isLocalFile = location.protocol === 'file:';
+      if (!isLocalFile || raw) {
+        let cur = null;
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) cur = parsed;
+        }
+        if (!cur) cur = { schemaVersion: 2, scene: 'bp', revision: 0, prematchData: {} };
+        const validScenes = new Set(['prematch','bp','versus','warmup','predict','ready','result','schedule_today','schedule_future','promotion']);
+        if (typeof cur.scene !== 'string' || !validScenes.has(cur.scene)) cur.scene = 'bp';
+        const pm = cur.prematchData && typeof cur.prematchData === 'object' && !Array.isArray(cur.prematchData) ? { ...cur.prematchData } : {};
+        const br = pm.bracket && typeof pm.bracket === 'object' && !Array.isArray(pm.bracket) ? { ...pm.bracket } : {};
         br.r16 = first16;
-        br.wqf = Array(8).fill('待定');
-        br.wsf = Array(4).fill('待定');
-        br.wf = Array(2).fill('待定');
-        br.gf = Array(2).fill('待定');
-        br.champ = '待定';
+        br.qf = Array(8).fill('TBD');
+        br.sf = Array(4).fill('TBD');
+        br.final = Array(2).fill('TBD');
+        br.ub2 = Array(8).fill('TBD');
+        br.ub3 = Array(4).fill('TBD');
+        br.ub4 = Array(2).fill('TBD');
+        br.lb1 = Array(8).fill('TBD');
+        br.lb2 = Array(8).fill('TBD');
+        br.lb3 = Array(4).fill('TBD');
+        br.lb4 = Array(4).fill('TBD');
+        br.lb5 = Array(2).fill('TBD');
+        br.lb6 = Array(2).fill('TBD');
+        br.gf = Array(2).fill('TBD');
+        br.champion = '待定冠军';
         pm.bracket = br;
         pm.poster = '';
         cur.prematchData = pm;
-        cur.revision = (Number(cur.revision) || 0) + 1;
-        cur.updatedAt = Date.now();
-        if (!cur._sync || typeof cur._sync !== 'object') cur._sync = { versions: {} };
-        if (!cur._sync.versions || typeof cur._sync.versions !== 'object') cur._sync.versions = {};
-        cur._sync.versions.prematchData = [Date.now(), 'draw16'];
-        cur._sync.pending = true;
+        const prevRev = Number.isInteger(cur.revision) && cur.revision >= 0 ? cur.revision : 0;
+        const prevSync = cur._sync && typeof cur._sync === 'object' && !Array.isArray(cur._sync) ? cur._sync : {};
+        const prevVers = prevSync.versions && typeof prevSync.versions === 'object' && !Array.isArray(prevSync.versions) ? { ...prevSync.versions } : {};
+        const oldPmTs = Array.isArray(prevVers.prematchData) ? (Number(prevVers.prematchData[0]) || 0) : 0;
+        const oldUpdTs = Number(cur.updatedAt) || 0;
+        const nextTs = Math.max(Date.now(), oldPmTs + 1, oldUpdTs + 1, prevRev + 1);
+        cur.revision = prevRev + 1;
+        cur.updatedAt = nextTs;
+        prevSync.schema = 2;
+        if (!prevSync.counters || typeof prevSync.counters !== 'object' || Array.isArray(prevSync.counters)) prevSync.counters = {};
+        if (!prevSync.versions) {
+          for (const k of Object.keys(cur)) {
+            if (k !== '_sync' && k !== 'prematchData' && k !== 'schemaVersion' && k !== 'revision' && k !== 'updatedAt') {
+              prevVers[k] = [oldUpdTs || 1, 'legacy'];
+            }
+          }
+        }
+        prevVers.prematchData = [nextTs, 'draw16'];
+        prevSync.versions = prevVers;
+        prevSync.pending = true;
+        cur._sync = prevSync;
         localStorage.setItem(bKey, JSON.stringify(cur));
         showToast('已一键同步 16 强对阵到赛前候场大屏（导播台与 OBS 实时更新）');
         return;

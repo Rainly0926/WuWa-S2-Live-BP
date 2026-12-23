@@ -1,5 +1,5 @@
 /* 旧雨杯 · 鸣潮式深邃主题（全局设计令牌） */
-@import url('https://fonts.googleapis.com/css2?family=Noto+Sans+SC:wght@300;400;500;700;900&family=Oswald:wght@400;500;600;700&display=swap');
+/* 本地系统字体栈（移除外部 Google Fonts 以避免离线/弱网现场首屏阻塞） */
 
 :root {
   --p1: #ff8a5c;

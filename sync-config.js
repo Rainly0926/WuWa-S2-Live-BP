@@ -1,7 +1,17 @@
 // 源码默认离线。正式角色包由 delivery/build_handoff.py 写入新频道和本角色密钥。
 // 频道是比赛分组；角色包中的签名密钥负责验证消息权限，请勿混用旧包。
 window.SYNC_CHANNEL = '';
-window.MQTT_BROKER = (new URLSearchParams(location.search).get('broker')) || window.MQTT_BROKER || 'wss://broker.emqx.io:8084/mqtt';
+(function(){
+ let safeBroker='';
+ try{
+  const rawBroker=new URLSearchParams(location.search).get('broker');
+  if(rawBroker){
+   const u=new URL(rawBroker);
+   if(u.protocol==='wss:'&&u.hostname&&!u.username&&!u.password)safeBroker=u.href;
+  }
+ }catch(_){}
+ window.MQTT_BROKER=safeBroker||window.MQTT_BROKER||'wss://broker.emqx.io:8084/mqtt';
+})();
 
 // 可选的 STUN/TURN 配置由部署方提供。
 window.ICE_SERVERS = window.ICE_SERVERS || null;
@@ -30,15 +40,33 @@ window.ICE_SERVERS = window.ICE_SERVERS || null;
    const rawToken=hp.get('auth');
    if(rawToken&&rawToken.length<8000){
     const parsed=JSON.parse(decodeBase64Url(rawToken));
-    if(validAuth(parsed)){
+    if(validAuth(parsed)&&(!parsed.channel||parsed.channel===channel)){
      window['SYNC_AUTH']=parsed;
-     try{if(typeof sessionStorage!=='undefined')sessionStorage.setItem(authKey,JSON.stringify(parsed));}catch(_){}
+     let storedOk=false;
+     try{
+      if(typeof sessionStorage!=='undefined'){
+       const curSess=JSON.parse(sessionStorage.getItem(authKey)||'null');
+       if(!validAuth(curSess)||curSess.role!=='director'||parsed.role==='director'){
+        sessionStorage.setItem(authKey,JSON.stringify(parsed));
+       }
+       storedOk=true;
+      }
+     }catch(_){}
      try{
       if(typeof localStorage!=='undefined'){
        const existing=JSON.parse(localStorage.getItem(authKey)||'null');
        if(!validAuth(existing)||existing.role!=='director'||parsed.role==='director'){
         localStorage.setItem(authKey,JSON.stringify(parsed));
        }
+       storedOk=true;
+      }
+     }catch(_){}
+     try{
+      const isBroadcastHost=/\/broadcast\.html$/i.test(location.pathname||'');
+      if(storedOk&&!isBroadcastHost&&typeof history!=='undefined'&&typeof history.replaceState==='function'){
+       hp.delete('auth');
+       const nextHash=hp.toString();
+       history.replaceState(null,'',location.pathname+location.search+(nextHash?'#'+nextHash:''));
       }
      }catch(_){}
      return;
@@ -66,7 +94,7 @@ window.ICE_SERVERS = window.ICE_SERVERS || null;
  if(channel&&channel!=='local'&&channel!=='wuwa_bp_114514'){
   try{
    bases.forEach(base=>{
-    for(const extra of ['', '__conflict_snapshot','__conflict_backup','__conflict_id','__conflict_step']){
+    for(const extra of ['', '__conflict_snapshot','__conflict_snapshot_p1','__conflict_snapshot_p2','__conflict_backup','__conflict_id','__conflict_step']){
      const target=base+scope+extra,old=localStorage.getItem(base+'__'+channel+extra);
      if(old!==null&&localStorage.getItem(target)===null)localStorage.setItem(target,old);
     }
@@ -76,7 +104,10 @@ window.ICE_SERVERS = window.ICE_SERVERS || null;
  window.SyncConfig={
   url:function(file,current){
    const target=new URL(file,current||location.href),params=new URL(current||location.href).searchParams;
-   for(const key of ['local','channel','broker'])if(params.has(key))target.searchParams.set(key,params.get(key));
+   for(const key of ['local','channel'])if(params.has(key))target.searchParams.set(key,params.get(key));
+   if(params.has('broker')){
+    try{const bu=new URL(params.get('broker'));if(bu.protocol==='wss:'&&bu.hostname&&!bu.username&&!bu.password)target.searchParams.set('broker',bu.href);}catch(_){}
+   }
    if(!params.has('channel')&&channel)target.searchParams.set('channel',channel);
    return target.href;
   }

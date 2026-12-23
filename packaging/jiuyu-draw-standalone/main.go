@@ -26,17 +26,86 @@ var appVersion = "2026.12.08-wuwa63"
 
 const maxDrawBodyBytes = 128 * 1024
 
-type drawStore struct {
-	mu       sync.RWMutex
+type drawEventItem struct {
+	Seq   int64           `json:"seq"`
+	Event json.RawMessage `json:"event"`
+}
+
+type drawBucket struct {
 	seq      int64
 	eventSeq int64
 	state    json.RawMessage
 	event    json.RawMessage
+	events   []drawEventItem
+}
+
+type drawStore struct {
+	mu      sync.RWMutex
+	buckets map[string]*drawBucket
+	order   []string
 }
 
 type drawPostBody struct {
-	State json.RawMessage `json:"state"`
-	Event json.RawMessage `json:"event"`
+	Channel string          `json:"channel"`
+	Group   string          `json:"group"`
+	State   json.RawMessage `json:"state"`
+	Event   json.RawMessage `json:"event"`
+}
+
+const maxDrawBuckets = 32
+const maxDrawEvents = 32
+
+func isValidChannelName(s string) bool {
+	if len(s) < 1 || len(s) > 100 {
+		return false
+	}
+	for i := 0; i < len(s); i++ {
+		c := s[i]
+		if !((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_' || c == '-') {
+			return false
+		}
+	}
+	return true
+}
+
+func drawBucketKey(r *http.Request, body *drawPostBody) string {
+	rawCh := ""
+	rawGrp := ""
+	if body != nil {
+		rawCh = strings.TrimSpace(body.Channel)
+		rawGrp = strings.TrimSpace(body.Group)
+	}
+	if rawCh == "" {
+		rawCh = strings.TrimSpace(r.URL.Query().Get("channel"))
+	}
+	if rawGrp == "" {
+		rawGrp = strings.TrimSpace(r.URL.Query().Get("group"))
+	}
+	if !isValidChannelName(rawCh) {
+		rawCh = "default"
+	}
+	if rawGrp != "16" && rawGrp != "A" && rawGrp != "B" {
+		rawGrp = "16"
+	}
+	return rawCh + "::" + rawGrp
+}
+
+func (s *drawStore) getOrCreate(key string) *drawBucket {
+	if s.buckets == nil {
+		s.buckets = make(map[string]*drawBucket)
+	}
+	if b, ok := s.buckets[key]; ok {
+		return b
+	}
+	if len(s.buckets) >= maxDrawBuckets && len(s.order) > 0 {
+		oldest := s.order[0]
+		s.order = s.order[1:]
+		delete(s.buckets, oldest)
+	}
+	b := &drawBucket{}
+	s.buckets[key] = b
+	s.order = append(s.order, key)
+	return b
 }
 
 func isLocalRequest(r *http.Request) bool {
@@ -104,20 +173,39 @@ func newDrawHandler(assets fs.FS) http.Handler {
 			return
 		case "/api/draw-state":
 			if r.Method == http.MethodGet {
+				bkey := drawBucketKey(r, nil)
+				var afterSeq int64
+				if rawAfter := strings.TrimSpace(r.URL.Query().Get("afterEventSeq")); rawAfter != "" {
+					fmt.Sscanf(rawAfter, "%d", &afterSeq)
+				}
 				store.mu.RLock()
-				resp := map[string]any{
-					"seq":      store.seq,
-					"eventSeq": store.eventSeq,
-					"state":    nil,
-					"event":    nil,
-				}
-				if len(store.state) > 0 {
-					resp["state"] = store.state
-				}
-				if len(store.event) > 0 {
-					resp["event"] = store.event
+				b := store.buckets[bkey]
+				var seq, evSeq int64
+				var stateRaw, eventRaw json.RawMessage
+				evs := make([]drawEventItem, 0)
+				if b != nil {
+					seq, evSeq = b.seq, b.eventSeq
+					stateRaw, eventRaw = b.state, b.event
+					for _, it := range b.events {
+						if afterSeq <= 0 || it.Seq > afterSeq {
+							evs = append(evs, it)
+						}
+					}
 				}
 				store.mu.RUnlock()
+				resp := map[string]any{
+					"seq":      seq,
+					"eventSeq": evSeq,
+					"state":    nil,
+					"event":    nil,
+					"events":   evs,
+				}
+				if len(stateRaw) > 0 {
+					resp["state"] = stateRaw
+				}
+				if len(eventRaw) > 0 {
+					resp["event"] = eventRaw
+				}
 				writeJSON(w, http.StatusOK, resp)
 				return
 			}
@@ -132,20 +220,26 @@ func newDrawHandler(assets fs.FS) http.Handler {
 					writeJSON(w, http.StatusBadRequest, map[string]any{"error": "invalid json"})
 					return
 				}
+				bkey := drawBucketKey(r, &body)
 				store.mu.Lock()
+				b := store.getOrCreate(bkey)
 				if len(body.State) > 0 && string(body.State) != "null" {
 					cp := make(json.RawMessage, len(body.State))
 					copy(cp, body.State)
-					store.state = cp
-					store.seq++
+					b.state = cp
+					b.seq++
 				}
 				if len(body.Event) > 0 && string(body.Event) != "null" {
 					cp := make(json.RawMessage, len(body.Event))
 					copy(cp, body.Event)
-					store.event = cp
-					store.eventSeq++
+					b.event = cp
+					b.eventSeq++
+					b.events = append(b.events, drawEventItem{Seq: b.eventSeq, Event: cp})
+					if len(b.events) > maxDrawEvents {
+						b.events = append([]drawEventItem(nil), b.events[len(b.events)-maxDrawEvents:]...)
+					}
 				}
-				seq, evSeq := store.seq, store.eventSeq
+				seq, evSeq := b.seq, b.eventSeq
 				store.mu.Unlock()
 				writeJSON(w, http.StatusOK, map[string]any{"ok": true, "seq": seq, "eventSeq": evSeq})
 				return
@@ -227,6 +321,9 @@ func main() {
 	srv := &http.Server{
 		Handler:           newDrawHandler(sub),
 		ReadHeaderTimeout: 10 * time.Second,
+		ReadTimeout:       15 * time.Second,
+		WriteTimeout:      15 * time.Second,
+		IdleTimeout:       60 * time.Second,
 	}
 
 	ctrlURL := fmt.Sprintf("http://127.0.0.1:%d/draw.html", port)

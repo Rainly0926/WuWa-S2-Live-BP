@@ -278,14 +278,24 @@ func extractZipReader(zr *zip.Reader, destDir, fp string) error {
 		}
 		_ = os.RemoveAll(destDir)
 	}
-	if err := os.Rename(tmpDir, destDir); err != nil {
+	var renameErr error
+	for attempt := 0; attempt < 5; attempt++ {
+		if _, err := os.Stat(destDir); err == nil {
+			if isExtractedValid(destDir, fp, zr) {
+				return nil
+			}
+			_ = os.RemoveAll(destDir)
+		}
+		if renameErr = os.Rename(tmpDir, destDir); renameErr == nil {
+			keepTmp = true
+			return nil
+		}
 		if isExtractedValid(destDir, fp, zr) {
 			return nil
 		}
-		return fmt.Errorf("准备运行环境失败: %w", err)
+		time.Sleep(time.Duration(attempt+1) * 120 * time.Millisecond)
 	}
-	keepTmp = true
-	return nil
+	return fmt.Errorf("准备运行环境失败（目录可能被杀毒软件或旧进程占用）: %w", renameErr)
 }
 
 func cleanupOldVersions(roleDir, keepDirName string) {
@@ -302,6 +312,12 @@ func cleanupOldVersions(roleDir, keepDirName string) {
 			continue
 		}
 		if strings.HasPrefix(name, "v-") {
+			if strings.Contains(name, ".tmp-") {
+				if info, err := entry.Info(); err == nil && time.Since(info.ModTime()) > 24*time.Hour {
+					_ = os.RemoveAll(filepath.Join(roleDir, name))
+				}
+				continue
+			}
 			_ = os.RemoveAll(filepath.Join(roleDir, name))
 		}
 	}
@@ -358,7 +374,7 @@ func syncExternalChannel(exeDir, extractDir string, zr *zip.Reader) error {
 
 func prepareExternalAvatarsDir(exeDir, role string) string {
 	avatarsDir := filepath.Join(exeDir, avatarsDirName)
-	if role == "director" || role == "obs" {
+	if role == "director" {
 		_ = os.MkdirAll(avatarsDir, 0o755)
 	}
 	return avatarsDir

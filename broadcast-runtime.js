@@ -629,9 +629,8 @@
     });
     const clrLoginBtn=document.getElementById('btn-native-clear-login');
     if(clrLoginBtn)clrLoginBtn.onclick=async()=>{
-      if(typeof confirm==='function'&&!confirm('确定清除本机抖音/快手/B站登录缓存？'))return;
-      await window.JiuyuDesktop.liveView.clearLogin();
-      msg('已清除本机直播间登录缓存');
+      const res=await window.JiuyuDesktop.liveView.clearLogin();
+      msg(res&&res.ok?'已清除本机直播间登录缓存':'已取消清除登录缓存');
     };
   }
   const msg = text=>document.getElementById('show-message').textContent=text;
@@ -908,6 +907,7 @@
     // 直接使用命名窗口 window.open 导航，避免跨域 old.location.href 抛 SecurityError 静默不跳转
     const win = window.open(url, 'jiuyu_room_' + p, `left=0,top=0,width=${w},height=${h},menubar=no,toolbar=no,location=yes,status=no,resizable=yes,scrollbars=yes`);
     if(!win){quickState(p,'浏览器拦截了弹窗：请允许本页弹窗后再点一次“打开直播间”','err');quickSteps(p,true,'弹窗被拦截：请点地址栏右侧允许弹出窗口，再点“① 打开直播间”。');return;}
+    try{win.opener=null;}catch(_){}
     roomWins[p]=win;roomWinUrl[p]=url;
     try{win.focus();}catch(e){}
     quickState(p,'直播间窗口已打开 → 点播放器“网页全屏”，再点“② 采集上台”','warn');
@@ -1787,7 +1787,8 @@
       }
       if(!d&&typeof fetch==='function'&&/^https?:$/i.test(location.protocol)){
         try{
-          const resp=await fetch('/api/draw-state',{cache:'no-store'});
+          const ch=(window.SYNC_CHANNEL&&!String(window.SYNC_CHANNEL).includes('填入'))?String(window.SYNC_CHANNEL):'default';
+          const resp=await fetch('/api/draw-state?channel='+encodeURIComponent(ch)+'&group=16',{cache:'no-store'});
           if(resp.ok){const j=await resp.json();if(Array.isArray(j?.state?.slots)&&j.state.slots.some(x=>x&&x.name))d=j.state;}
         }catch(_){}
       }
@@ -2028,6 +2029,7 @@
   window.BPLiveLayout.configureOutput(bp,params.get('output')==='1');
   for(const key of ['local','channel','broker'])if(params.has(key))url.searchParams.set(key,params.get(key));
   url.searchParams.set('embedded','1');if(params.get('output')==='1')url.searchParams.set('output','1');if(location.hash)url.hash=location.hash;bp.src=url.href;
+  try{if(location.hash&&/(?:^|[#&])auth=/.test(location.hash)&&typeof history!=='undefined'&&typeof history.replaceState==='function'){const hp=new URLSearchParams(location.hash.replace(/^#/,''));if(hp.has('auth')){hp.delete('auth');const nh=hp.toString();history.replaceState(null,'',location.pathname+location.search+(nh?'#'+nh:''));}}}catch(_){}
   const liveLayout=window.BPLiveLayout.create(document.querySelector('.feed-stack'),document.getElementById('bp-live-host'),document.getElementById('warmup-host'));
   let reveal=null;
   let current=null,desired='bp',timer=null,swapTimer=null,lastBP='',state=window.BroadcastSession.get();
@@ -2345,7 +2347,7 @@
       }
       host.append(tag,list);
     });
-    const bScoreTs=Number(s.matchScoreAt)||0,bpScoreTs=Number(bp.scoreUpdatedAt)||0;
+    const bScoreTs=Math.max(Number(s.matchScoreAt)||0,Number(s._sync?.versions?.matchScore1?.[0])||0,Number(s._sync?.versions?.matchScore2?.[0])||0),bpScoreTs=Number(bp.scoreUpdatedAt)||0;
     const bpScoreWins=bpScoreTs>bScoreTs;
     const touchedScore=!bpScoreWins&&(s.matchScoreTouched===true||(Number(s.matchScore1)||0)>0||(Number(s.matchScore2)||0)>0);
     const ms1=touchedScore?s.matchScore1:(Number(bp.scoreP1)||0);
@@ -2641,7 +2643,7 @@
     unlockBP();
     try{
       const ok=await reveal.unlock();
-      if(ok){const tip=document.getElementById('voice-unlock-tip');if(tip)tip.hidden=true;}
+      if(ok){const tip=document.getElementById('voice-unlock-tip');if(tip){tip.hidden=true;notifyStageLayout();}}
     }catch(_){}
   }
   addEventListener('jiuyu-audio-unlock',unlockAllAudio);
@@ -2655,7 +2657,7 @@
       tip.onclick=unlockAllAudio;
       document.body.appendChild(tip);
     }
-    if(tip)tip.hidden=false;
+    if(tip){tip.hidden=false;try{window.dispatchEvent(new Event('jiuyu-stage-layout-change'));}catch(_){}}
   });
   addEventListener('message',e=>{
     if(!originOK(e.origin)||e.source!==bp.contentWindow)return;
@@ -2669,6 +2671,7 @@
         document.getElementById('stage')?.appendChild(alertEl);
       }
       alertEl.hidden=!bpConflictActive;
+      try{window.dispatchEvent(new Event('jiuyu-stage-layout-change'));}catch(_){}
       if(bpConflictActive&&reveal)reveal.stop();
       return;
     }
@@ -2737,7 +2740,7 @@
     const enqueue=serial(),send=options.send,createPeer=options.createPeer||makePeer;
     let stream=null,pc=null,sessionId='',epoch=0,candidates=[],videoEnc=null;
     const notify=()=>options.onState?.(pc?.connectionState||'closed',pc);
-    function close(){if(pc){const old=pc;pc=null;old.close();}candidates=[];}
+    function close(){if(pc){const old=pc;pc=null;old.onicecandidate=null;old.onconnectionstatechange=null;old.close();}candidates=[];}
     async function applyVideoParams(peer){
       const cfg=typeof options.getVideoConfig==='function'?options.getVideoConfig():videoEnc;
       if(!cfg||typeof peer.getSenders!=='function')return;
@@ -2829,7 +2832,7 @@
     let pc=null,sessionId='',epoch=0;
     const pending=new Map(),retired=new Set();
     function retire(id){if(id){retired.add(id);if(retired.size>32)retired.delete(retired.values().next().value);}}
-    function close(){if(pc){const old=pc;pc=null;old.close();}}
+    function close(){if(pc){const old=pc;pc=null;old.onicecandidate=null;old.ontrack=null;old.onconnectionstatechange=null;old.close();}}
     function queue(id,candidate){
       if(retired.has(id))return;
       if(!pending.has(id)){if(pending.size>=8)pending.delete(pending.keys().next().value);pending.set(id,[]);}
@@ -2852,20 +2855,28 @@
           }
           if(data.type!=='offer'||typeof data.sdp!=='string')return;
           if(pc&&id&&id===sessionId)return;
-          if(sessionId!==id)retire(sessionId);close();sessionId=id;
-          const peer=createPeer();pc=peer;const current=()=>pc===peer&&expected===epoch;
-          peer.onicecandidate=e=>{if(current()&&e.candidate)send({type:'ice',sessionId:id,candidate:e.candidate.toJSON()});};
-          peer.ontrack=e=>{if(current())options.onTrack?.(e,peer);};
-          peer.onconnectionstatechange=()=>{if(current())options.onState?.(peer.connectionState,peer);};
-          options.onConnecting?.();
+          // Validate the incoming offer on a candidate PC first so a malformed SDP never tears down a healthy stream.
+          const candidate=createPeer();
+          let swapped=false;
+          const isStale=()=>expected!==epoch||(swapped&&pc!==candidate);
+          candidate.onicecandidate=e=>{if(swapped&&pc===candidate&&expected===epoch&&e.candidate)send({type:'ice',sessionId:id,candidate:e.candidate.toJSON()});};
+          candidate.ontrack=e=>{if(swapped&&pc===candidate&&expected===epoch)options.onTrack?.(e,candidate);};
+          candidate.onconnectionstatechange=()=>{if(swapped&&pc===candidate&&expected===epoch)options.onState?.(candidate.connectionState,candidate);};
           try{
-            await peer.setRemoteDescription({type:'offer',sdp:data.sdp});if(!current())return;
-            for(const candidate of pending.get(id)||[]){try{await peer.addIceCandidate(candidate);}catch(_){}if(!current())return;}pending.delete(id);
-            const answer=await peer.createAnswer();if(!current())return;
-            await peer.setLocalDescription(answer);if(!current())return;
-            send({type:'answer',sessionId:id,sdp:peer.localDescription.sdp});
+            await candidate.setRemoteDescription({type:'offer',sdp:data.sdp});
+            if(isStale()){candidate.onicecandidate=null;candidate.ontrack=null;candidate.onconnectionstatechange=null;candidate.close();return;}
+            if(sessionId!==id)retire(sessionId);
+            close();
+            pc=candidate;sessionId=id;swapped=true;
+            options.onConnecting?.();
+            for(const ice of pending.get(id)||[]){try{await candidate.addIceCandidate(ice);}catch(_){}if(isStale())return;}pending.delete(id);
+            const answer=await candidate.createAnswer();if(isStale())return;
+            await candidate.setLocalDescription(answer);if(isStale())return;
+            send({type:'answer',sessionId:id,sdp:candidate.localDescription.sdp});
           }catch(err){
-            if(current()){close();sessionId='';}
+            candidate.onicecandidate=null;candidate.ontrack=null;candidate.onconnectionstatechange=null;
+            candidate.close();
+            if(swapped&&pc===candidate){pc=null;sessionId='';}
             throw err;
           }
         });
@@ -2884,8 +2895,8 @@
   let locked=false;
   function tip(){let t=document.getElementById('sound-unlock-tip');if(!t&&document.body){t=document.createElement('button');t.id='sound-unlock-tip';t.type='button';t.textContent='🔊 点一下开启直播声音';
     t.style.cssText='position:fixed;left:50%;bottom:24px;transform:translateX(-50%);z-index:99998;padding:10px 22px;border-radius:999px;border:1px solid #fff0bc;background:#ffe08a;color:#142032;font-weight:800;font-size:15px;box-shadow:0 4px 18px #0007;cursor:pointer';document.body.appendChild(t);}return t;}
-  function unlock(){if(!locked)return;locked=false;const t=document.getElementById('sound-unlock-tip');if(t)t.hidden=true;window.dispatchEvent(new Event('jiuyu-sound-unlocked'));}
-  window.JiuyuSoundLock={get locked(){return locked;},blocked(video){locked=true;video.muted=true;video.play().catch(()=>{});const t=tip();if(t)t.hidden=false;}};
+  function unlock(){if(!locked)return;locked=false;const t=document.getElementById('sound-unlock-tip');if(t)t.hidden=true;window.dispatchEvent(new Event('jiuyu-sound-unlocked'));window.dispatchEvent(new Event('jiuyu-stage-layout-change'));}
+  window.JiuyuSoundLock={get locked(){return locked;},blocked(video){locked=true;video.muted=true;video.play().catch(()=>{});const t=tip();if(t)t.hidden=false;window.dispatchEvent(new Event('jiuyu-stage-layout-change'));}};
   ['pointerdown','keydown'].forEach(ev=>addEventListener(ev,unlock,{capture:true}));
 })();
 (function(){
@@ -3044,6 +3055,10 @@
     if(cover&&cover.classList.contains('active'))return true;
     const alert=document.getElementById('bp-stage-conflict-alert')||document.getElementById('bp-conflict-alert');
     if(alert&&!alert.hidden)return true;
+    const soundTip=document.getElementById('sound-unlock-tip');
+    if(soundTip&&!soundTip.hidden)return true;
+    const voiceTip=document.getElementById('voice-unlock-tip');
+    if(voiceTip&&!voiceTip.hidden)return true;
     return false;
   }
   function syncNativeViews(force=false){

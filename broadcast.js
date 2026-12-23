@@ -34,6 +34,7 @@
   window.BPLiveLayout.configureOutput(bp,params.get('output')==='1');
   for(const key of ['local','channel','broker'])if(params.has(key))url.searchParams.set(key,params.get(key));
   url.searchParams.set('embedded','1');if(params.get('output')==='1')url.searchParams.set('output','1');if(location.hash)url.hash=location.hash;bp.src=url.href;
+  try{if(location.hash&&/(?:^|[#&])auth=/.test(location.hash)&&typeof history!=='undefined'&&typeof history.replaceState==='function'){const hp=new URLSearchParams(location.hash.replace(/^#/,''));if(hp.has('auth')){hp.delete('auth');const nh=hp.toString();history.replaceState(null,'',location.pathname+location.search+(nh?'#'+nh:''));}}}catch(_){}
   const liveLayout=window.BPLiveLayout.create(document.querySelector('.feed-stack'),document.getElementById('bp-live-host'),document.getElementById('warmup-host'));
   let reveal=null;
   let current=null,desired='bp',timer=null,swapTimer=null,lastBP='',state=window.BroadcastSession.get();
@@ -351,7 +352,7 @@
       }
       host.append(tag,list);
     });
-    const bScoreTs=Number(s.matchScoreAt)||0,bpScoreTs=Number(bp.scoreUpdatedAt)||0;
+    const bScoreTs=Math.max(Number(s.matchScoreAt)||0,Number(s._sync?.versions?.matchScore1?.[0])||0,Number(s._sync?.versions?.matchScore2?.[0])||0),bpScoreTs=Number(bp.scoreUpdatedAt)||0;
     const bpScoreWins=bpScoreTs>bScoreTs;
     const touchedScore=!bpScoreWins&&(s.matchScoreTouched===true||(Number(s.matchScore1)||0)>0||(Number(s.matchScore2)||0)>0);
     const ms1=touchedScore?s.matchScore1:(Number(bp.scoreP1)||0);
@@ -647,7 +648,7 @@
     unlockBP();
     try{
       const ok=await reveal.unlock();
-      if(ok){const tip=document.getElementById('voice-unlock-tip');if(tip)tip.hidden=true;}
+      if(ok){const tip=document.getElementById('voice-unlock-tip');if(tip){tip.hidden=true;notifyStageLayout();}}
     }catch(_){}
   }
   addEventListener('jiuyu-audio-unlock',unlockAllAudio);
@@ -661,7 +662,7 @@
       tip.onclick=unlockAllAudio;
       document.body.appendChild(tip);
     }
-    if(tip)tip.hidden=false;
+    if(tip){tip.hidden=false;try{window.dispatchEvent(new Event('jiuyu-stage-layout-change'));}catch(_){}}
   });
   addEventListener('message',e=>{
     if(!originOK(e.origin)||e.source!==bp.contentWindow)return;
@@ -675,6 +676,7 @@
         document.getElementById('stage')?.appendChild(alertEl);
       }
       alertEl.hidden=!bpConflictActive;
+      try{window.dispatchEvent(new Event('jiuyu-stage-layout-change'));}catch(_){}
       if(bpConflictActive&&reveal)reveal.stop();
       return;
     }

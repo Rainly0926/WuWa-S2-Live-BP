@@ -30,7 +30,7 @@ async function loadResedit() {
   throw new Error('找不到 resedit 模块，请通过 RESEDIT_PATH 指定或安装 resedit');
 }
 
-async function patchWindowsExe({ exePath, icoPath, productName, fileDescription, companyName, version }) {
+async function patchWindowsExe({ exePath, icoPath, productName, fileDescription, companyName, version, originalFilename }) {
   const ResEdit = await loadResedit();
   const data = fs.readFileSync(exePath);
   const exe = ResEdit.NtExecutable.from(data);
@@ -61,7 +61,7 @@ async function patchWindowsExe({ exePath, icoPath, productName, fileDescription,
       ProductName: productName || '旧雨杯 S2 赛事客户端',
       FileDescription: fileDescription || '旧雨杯 S2 · 鸣潮竞速赛独立桌面客户端',
       CompanyName: companyName || '旧雨杯 · 蓝桉互娱',
-      OriginalFilename: path.basename(exePath),
+      OriginalFilename: originalFilename || path.basename(exePath),
       InternalName: 'jiuyu-cup-s2',
       LegalCopyright: '旧雨杯 S2 赛事组委会',
     });
@@ -75,9 +75,9 @@ async function patchWindowsExe({ exePath, icoPath, productName, fileDescription,
 }
 
 if (require.main === module) {
-  const [, , exePath, icoPath, productNameArg, fileDescArg] = process.argv;
+  const [, , exePath, icoPath, productNameArg, fileDescArg, originalFilenameArg, versionArg] = process.argv;
   if (!exePath) {
-    console.error('Usage: node patch_exe_meta.js <exePath> [icoPath] [productName] [fileDescription]');
+    console.error('Usage: node patch_exe_meta.js <exePath> [icoPath] [productName] [fileDescription] [originalFilename] [version]');
     process.exit(1);
   }
   patchWindowsExe({
@@ -86,7 +86,8 @@ if (require.main === module) {
     productName: productNameArg || '旧雨杯 S2 赛事客户端',
     fileDescription: fileDescArg || '旧雨杯 S2 · 鸣潮竞速赛独立桌面客户端',
     companyName: '旧雨杯 · 蓝桉互娱',
-    version: '2.0.0.0',
+    version: versionArg || '2.0.0.0',
+    originalFilename: originalFilenameArg || undefined,
   }).then(result => {
     console.log('PATCH_EXE_OK', JSON.stringify(result));
   }).catch(err => {

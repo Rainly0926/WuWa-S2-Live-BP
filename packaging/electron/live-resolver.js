@@ -23,30 +23,103 @@ const MAX_MANIFEST_BYTES = 2 * 1024 * 1024;
 const IDLE_TTL_MS = 2 * 3600 * 1000;
 const ROOM_CACHE_MS = 90 * 1000;
 
+function parseIpv6ToBytes(addr) {
+  let raw = String(addr || '').trim().toLowerCase();
+  const zoneIdx = raw.indexOf('%');
+  if (zoneIdx >= 0) raw = raw.slice(0, zoneIdx);
+  if (!raw || raw.includes(':::')) return null;
+  const halves = raw.split('::');
+  if (halves.length > 2) return null;
+  const parseSide = side => {
+    if (!side) return [];
+    const parts = side.split(':');
+    const groups = [];
+    for (let i = 0; i < parts.length; i++) {
+      const part = parts[i];
+      if (part.includes('.')) {
+        if (i !== parts.length - 1 || !net.isIPv4(part)) return null;
+        const o = part.split('.').map(Number);
+        groups.push((o[0] << 8) | o[1], (o[2] << 8) | o[3]);
+      } else {
+        if (!/^[0-9a-f]{1,4}$/.test(part)) return null;
+        groups.push(parseInt(part, 16));
+      }
+    }
+    return groups;
+  };
+  const left = parseSide(halves[0]);
+  if (!left) return null;
+  let groups;
+  if (halves.length === 2) {
+    const right = parseSide(halves[1]);
+    if (!right || left.length + right.length >= 8) return null;
+    groups = [...left, ...Array(8 - left.length - right.length).fill(0), ...right];
+  } else {
+    if (left.length !== 8) return null;
+    groups = left;
+  }
+  const bytes = Buffer.alloc(16);
+  for (let i = 0; i < 8; i++) bytes.writeUInt16BE(groups[i], i * 2);
+  return bytes;
+}
+
+function isPrivateIpv4Octets(p) {
+  if (p[0] === 0 || p[0] === 10 || p[0] === 127) return true;
+  if (p[0] === 169 && p[1] === 254) return true;
+  if (p[0] === 172 && p[1] >= 16 && p[1] <= 31) return true;
+  if (p[0] === 192 && p[1] === 168) return true;
+  if (p[0] === 192 && p[1] === 88 && p[2] === 99) return true; // 6to4 relay anycast
+  if (p[0] === 100 && p[1] >= 64 && p[1] <= 127) return true;
+  if (p[0] === 192 && p[1] === 0 && (p[2] === 0 || p[2] === 2)) return true;
+  if (p[0] === 198 && (p[1] === 18 || p[1] === 19 || (p[1] === 51 && p[2] === 100))) return true;
+  if (p[0] === 203 && p[1] === 0 && p[2] === 113) return true;
+  if (p[0] >= 224) return true;
+  return false;
+}
+
+function extractEmbeddedIpv4(ip) {
+  const s = String(ip || '').trim().toLowerCase();
+  if (net.isIPv4(s)) return s.split('.').map(Number);
+  if (net.isIPv6(s)) {
+    const b = parseIpv6ToBytes(s);
+    if (!b) return null;
+    const isZeroPrefix = b.subarray(0, 10).every(v => v === 0);
+    // ::ffff:0:0/96 (IPv4-mapped) and ::/96 (deprecated IPv4-compatible)
+    if (isZeroPrefix && ((b[10] === 0xff && b[11] === 0xff) || (b[10] === 0 && b[11] === 0))) {
+      return [b[12], b[13], b[14], b[15]];
+    }
+  }
+  return null;
+}
+
 function isPrivateIp(ip) {
   if (!ip) return true;
-  if (ip.startsWith('::ffff:')) ip = ip.slice(7);
-  if (net.isIPv4(ip)) {
-    const p = ip.split('.').map(Number);
-    if (p[0] === 0 || p[0] === 10 || p[0] === 127) return true;
-    if (p[0] === 169 && p[1] === 254) return true;
-    if (p[0] === 172 && p[1] >= 16 && p[1] <= 31) return true;
-    if (p[0] === 192 && p[1] === 168) return true;
-    if (p[0] === 100 && p[1] >= 64 && p[1] <= 127) return true;
-    if (p[0] >= 224) return true;
-    return false;
-  }
-  const low = ip.toLowerCase();
-  if (low === '::' || low === '::1' || low.startsWith('fc') || low.startsWith('fd') || low.startsWith('fe80:') || low.startsWith('ff')) {
-    return true;
-  }
+  const s = String(ip).trim();
+  const v4 = extractEmbeddedIpv4(s);
+  if (v4) return isPrivateIpv4Octets(v4);
+  if (!net.isIPv6(s)) return true;
+  const b = parseIpv6ToBytes(s);
+  if (!b) return true;
+  const allZero = b.every(v => v === 0);
+  if (allZero) return true; // ::
+  if (b.subarray(0, 15).every(v => v === 0) && b[15] === 1) return true; // ::1
+  if ((b[0] & 0xfe) === 0xfc) return true; // fc00::/7 (ULA)
+  if (b[0] === 0xfe && (b[1] & 0xc0) === 0x80) return true; // fe80::/10 (link-local)
+  if (b[0] === 0xfe && (b[1] & 0xc0) === 0xc0) return true; // fec0::/10 (deprecated site-local)
+  if (b[0] === 0xff) return true; // ff00::/8 (multicast)
+  if (b[0] === 0x01 && b[1] === 0x00 && b.subarray(2, 8).every(v => v === 0)) return true; // 100::/64 discard
+  if (b[0] === 0x20 && b[1] === 0x02) return true; // 2002::/16 (6to4)
+  if (b[0] === 0x20 && b[1] === 0x01 && b[2] === 0x00 && b[3] === 0x00) return true; // 2001::/32 (Teredo)
+  if (b[0] === 0x20 && b[1] === 0x01 && b[2] === 0x00 && b[3] === 0x02 && b[4] === 0x00 && b[5] === 0x00) return true; // 2001:2::/48 benchmarking
+  if (b[0] === 0x20 && b[1] === 0x01 && b[2] === 0x00 && ((b[3] & 0xf0) === 0x10 || (b[3] & 0xf0) === 0x20)) return true; // 2001:10::/28 & 2001:20::/28
+  if (b[0] === 0x20 && b[1] === 0x01 && b[2] === 0x0d && b[3] === 0xb8) return true; // 2001:db8::/32
+  if (b[0] === 0x00 && b[1] === 0x64 && b[2] === 0xff && b[3] === 0x9b) return true; // 64:ff9b::/96 & 64:ff9b:1::/48 (NAT64)
   return false;
 }
 
 function isFakeIp(ip) {
-  if (!net.isIPv4(ip)) return false;
-  const p = ip.split('.').map(Number);
-  return p[0] === 198 && (p[1] === 18 || p[1] === 19);
+  const p = extractEmbeddedIpv4(ip);
+  return !!p && p[0] === 198 && (p[1] === 18 || p[1] === 19);
 }
 
 function isTrustedMediaHost(hostname) {
@@ -57,23 +130,29 @@ function isTrustedMediaHost(hostname) {
   return TRUSTED_CDNS.some(suffix => h.endsWith(suffix));
 }
 
-async function assertPublicUrl(rawUrl, allowTrustedFakeIp = false) {
+async function assertPublicUrl(rawUrl) {
   let u;
   try { u = new URL(rawUrl); } catch (_) { throw new Error('视频源 URL 无效'); }
   if ((u.protocol !== 'http:' && u.protocol !== 'https:') || !u.hostname || u.username || u.password) {
     throw new Error('视频源必须是公开 HTTP/HTTPS 地址');
   }
-  if (u.hostname === 'localhost' || u.hostname.endsWith('.local')) {
+  const hostLow = u.hostname.toLowerCase().replace(/^\[|\]$/g, '').replace(/\.+$/, '');
+  if (hostLow === 'localhost' || hostLow.endsWith('.local')) {
     throw new Error('禁止代理本机或内网地址');
   }
   let addrs;
-  try {
-    addrs = await dns.lookup(u.hostname, { all: true, verbatim: true });
-  } catch (_) {
-    throw new Error('无法解析视频来源域名');
+  if (net.isIP(hostLow)) {
+    addrs = [{ address: hostLow, family: net.isIPv6(hostLow) ? 6 : 4 }];
+  } else {
+    try {
+      addrs = await dns.lookup(u.hostname, { all: true, verbatim: true });
+    } catch (_) {
+      throw new Error('无法解析视频来源域名');
+    }
   }
   if (!addrs || !addrs.length) throw new Error('无法解析视频来源域名');
-  const trusted = allowTrustedFakeIp || isTrustedMediaHost(u.hostname);
+  // Fake-IP (198.18.0.0/15) is only ever allowed when the current hop's own hostname is a trusted CDN/API.
+  const trusted = isTrustedMediaHost(u.hostname);
   for (const a of addrs) {
     const ip = a.address;
     if (isFakeIp(ip)) {
@@ -82,7 +161,27 @@ async function assertPublicUrl(rawUrl, allowTrustedFakeIp = false) {
     }
     if (isPrivateIp(ip)) throw new Error('禁止代理内网或本机地址');
   }
-  return u;
+  return { url: u, addrs };
+}
+
+function makePinnedLookup(addrs) {
+  let idx = 0;
+  return (_hostname, opts, cb) => {
+    const chosen = addrs[idx % addrs.length];
+    idx += 1;
+    if (opts && opts.all) cb(null, addrs);
+    else cb(null, chosen.address, chosen.family || (net.isIPv6(chosen.address) ? 6 : 4));
+  };
+}
+
+function stripCrossOriginHeaders(headers, prevOrigin, nextOrigin) {
+  if (prevOrigin === nextOrigin) return headers;
+  const clean = {};
+  for (const [k, v] of Object.entries(headers || {})) {
+    if (k.toLowerCase() === 'cookie' || k.toLowerCase() === 'authorization') continue;
+    clean[k] = v;
+  }
+  return clean;
 }
 
 function extractDouyinRid(rawUrl) {
@@ -126,46 +225,58 @@ function validateRoomUrl(rawUrl) {
   throw new Error('直连解析支持抖音与 B 站直播间；其他平台将自动使用桌面原生内嵌播放');
 }
 
-function httpGetBuffer(rawUrl, headers = {}, maxBytes = 4 * 1024 * 1024, maxRedirects = 5, allowTrustedFakeIp = false) {
+function httpGetBuffer(rawUrl, headers = {}, maxBytes = 4 * 1024 * 1024, maxRedirects = 5) {
   return new Promise((resolve, reject) => {
     (async () => {
       let currentUrl = rawUrl;
+      let currentHeaders = { ...headers };
       for (let hop = 0; hop <= maxRedirects; hop++) {
-        let u;
-        try { u = await assertPublicUrl(currentUrl, allowTrustedFakeIp); } catch (err) { reject(err); return; }
+        let resolved;
+        try { resolved = await assertPublicUrl(currentUrl); } catch (err) { reject(err); return; }
+        const { url: u, addrs } = resolved;
         const mod = u.protocol === 'https:' ? https : http;
         const result = await new Promise((res2, rej2) => {
           let settled = false;
           const ok = v => { if (!settled) { settled = true; res2(v); } };
           const fail = e => { if (!settled) { settled = true; rej2(e); } };
-          const req = mod.get(u.href, { headers, timeout: 12000 }, resp => {
+          const req = mod.get(u.href, { headers: currentHeaders, timeout: 12000, lookup: makePinnedLookup(addrs) }, resp => {
             const status = resp.statusCode || 0;
             if (status >= 300 && status < 400 && resp.headers.location) {
               resp.resume();
-              ok({ redirect: new URL(resp.headers.location, u.href).href });
+              try {
+                const next = new URL(resp.headers.location, u.href);
+                ok({ redirect: next.href, prevOrigin: u.origin, nextOrigin: next.origin });
+              } catch (_) {
+                fail(new Error('重定向地址无效'));
+              }
               return;
             }
             const chunks = [];
             let total = 0;
+            let endedCleanly = false;
             resp.on('data', chunk => {
               total += chunk.length;
-              if (total <= maxBytes) {
-                chunks.push(chunk);
-              } else {
-                const remain = maxBytes - (total - chunk.length);
-                if (remain > 0) chunks.push(chunk.subarray(0, remain));
-                ok({ status, headers: resp.headers, url: u.href, body: Buffer.concat(chunks) });
+              if (total > maxBytes) {
+                fail(new Error('上游响应过大'));
                 resp.destroy();
+                return;
               }
+              chunks.push(chunk);
             });
-            resp.on('end', () => ok({ status, headers: resp.headers, url: u.href, body: Buffer.concat(chunks) }));
-            resp.on('close', () => ok({ status, headers: resp.headers, url: u.href, body: Buffer.concat(chunks) }));
-            resp.on('error', err => { if (!settled) fail(err); });
+            resp.on('end', () => {
+              endedCleanly = true;
+              ok({ status, headers: resp.headers, url: u.href, body: Buffer.concat(chunks) });
+            });
+            resp.on('close', () => {
+              if (!endedCleanly) fail(new Error('上游连接提前中断'));
+            });
+            resp.on('error', err => fail(err));
           });
           req.on('timeout', () => { req.destroy(new Error('请求超时')); });
           req.on('error', fail);
         });
         if (result.redirect) {
+          currentHeaders = stripCrossOriginHeaders(currentHeaders, result.prevOrigin, result.nextOrigin);
           currentUrl = result.redirect;
           continue;
         }
@@ -206,16 +317,30 @@ function rewriteManifest(text, baseUrl, registerFn) {
   if (/^#EXT-X-DEFINE:/m.test(text) || text.includes('{$')) {
     throw new Error('暂不支持含变量的 HLS 播放列表');
   }
-  const rewriteUri = uri => {
-    if (/^data:/i.test(uri)) return uri;
-    const abs = new URL(uri, baseUrl).href;
+  const rewriteUri = (uri, allowAesKeyData = false) => {
+    const trimmed = String(uri || '').trim();
+    if (/^data:/i.test(trimmed)) {
+      if (!allowAesKeyData) throw new Error('不支持的 HLS 内联数据 URI');
+      const m = /^data:application\/octet-stream;base64,([A-Za-z0-9+/]{22}==)$/.exec(trimmed);
+      if (!m) throw new Error('不支持的 HLS 内联数据 URI');
+      const rawKey = Buffer.from(m[1], 'base64');
+      if (rawKey.length !== 16 || rawKey.toString('base64') !== m[1]) {
+        throw new Error('不支持的 HLS 内联数据 URI');
+      }
+      return trimmed;
+    }
+    const abs = new URL(trimmed, baseUrl).href;
     return registerFn(abs);
   };
   return text.split(/\r?\n/).map(line => {
     if (line.startsWith('#')) {
-      return line.replace(/URI="([^"]+)"/g, (_m, uri) => `URI="${rewriteUri(uri)}"`);
+      const isAesKeyLine = /^#EXT-X-(?:SESSION-)?KEY:/i.test(line) && /\bMETHOD=AES-128\b/i.test(line);
+      return line.replace(/URI=(?:"([^"]+)"|'([^']+)')/g, (_m, dq, sq) => {
+        const quote = dq !== undefined ? '"' : "'";
+        return `URI=${quote}${rewriteUri(dq !== undefined ? dq : sq, isAesKeyLine)}${quote}`;
+      });
     }
-    if (line.trim()) return rewriteUri(line.trim());
+    if (line.trim()) return rewriteUri(line.trim(), false);
     return line;
   }).join('\n') + '\n';
 }
@@ -237,7 +362,17 @@ function createLiveResolver() {
     }
   }
 
-  function registerMedia(rawUrl, headers = {}, trustedStream = false) {
+  function pruneRoomCache() {
+    const now = Date.now();
+    for (const [k, entry] of roomCache.entries()) {
+      if (entry.expires <= now) roomCache.delete(k);
+    }
+    while (roomCache.size > 256) {
+      roomCache.delete(roomCache.keys().next().value);
+    }
+  }
+
+  function registerMedia(rawUrl, headers = {}) {
     const u = new URL(rawUrl);
     if ((u.protocol !== 'http:' && u.protocol !== 'https:') || !u.hostname) {
       throw new Error('无效的媒体流地址');
@@ -249,7 +384,7 @@ function createLiveResolver() {
       }
     }
     const token = crypto.createHash('sha256').update(secret + rawUrl + JSON.stringify(cleanHeaders)).digest('hex').slice(0, 40);
-    records.set(token, { url: rawUrl, headers: cleanHeaders, trustedStream: Boolean(trustedStream), expires: Date.now() + IDLE_TTL_MS });
+    records.set(token, { url: rawUrl, headers: cleanHeaders, expires: Date.now() + IDLE_TTL_MS });
     pruneRecords();
     const ext = /\.m3u8$/i.test(u.pathname) ? '.m3u8' : '.bin';
     return `/api/video/${token}${ext}`;
@@ -311,11 +446,11 @@ function createLiveResolver() {
     if (room.status !== 2) throw new Error('该抖音直播间当前未开播，开播后重新保存或刷新即可接入');
     const hlsUrl = pickDouyinHls(room.stream_url);
     if (!hlsUrl) throw new Error('该抖音直播间暂未返回 H.264 HLS 流');
-    await assertPublicUrl(hlsUrl, true);
+    await assertPublicUrl(hlsUrl);
     const title = String(room.title || room.owner?.nickname || `抖音直播间 ${rid}`);
     return {
       title,
-      playback: registerMedia(hlsUrl, { 'User-Agent': DESKTOP_UA, 'Referer': 'https://live.douyin.com/' }, true),
+      playback: registerMedia(hlsUrl, { 'User-Agent': DESKTOP_UA, 'Referer': 'https://live.douyin.com/' }),
       source: 'douyin',
     };
   }
@@ -344,15 +479,16 @@ function createLiveResolver() {
       if (hlsUrl) break;
     }
     if (!hlsUrl) throw new Error('该 B 站直播间未提供 H.264 HLS 视频流');
-    await assertPublicUrl(hlsUrl, true);
+    await assertPublicUrl(hlsUrl);
     return {
       title: `B站直播间 ${info.roomId}`,
-      playback: registerMedia(hlsUrl, { 'User-Agent': DESKTOP_UA, 'Referer': 'https://live.bilibili.com/' }, true),
+      playback: registerMedia(hlsUrl, { 'User-Agent': DESKTOP_UA, 'Referer': 'https://live.bilibili.com/' }),
       source: 'bilibili',
     };
   }
 
   async function resolveRoom(rawUrl) {
+    pruneRoomCache();
     const info = validateRoomUrl(rawUrl);
     const cached = roomCache.get(info.url);
     if (cached && cached.expires > Date.now()) {
@@ -361,11 +497,12 @@ function createLiveResolver() {
     }
     const result = info.platform === 'douyin' ? await resolveDouyin(info) : await resolveBilibili(info);
     roomCache.set(info.url, { result, expires: Date.now() + ROOM_CACHE_MS });
+    pruneRoomCache();
     return result;
   }
 
   async function registerDirectMedia(rawUrl) {
-    const u = await assertPublicUrl(String(rawUrl || '').trim());
+    const { url: u } = await assertPublicUrl(String(rawUrl || '').trim());
     return { playback: registerMedia(u.href, { 'User-Agent': DESKTOP_UA }) };
   }
 
@@ -376,25 +513,26 @@ function createLiveResolver() {
       res.end('Source expired; reapply source');
       return;
     }
-    let u;
-    try { u = await assertPublicUrl(rec.url, rec.trustedStream); } catch (err) {
+    let resolved;
+    try { resolved = await assertPublicUrl(rec.url); } catch (err) {
       res.writeHead(403, { 'Content-Type': 'text/plain; charset=utf-8' });
       res.end(err.message);
       return;
     }
+    const { url: u, addrs } = resolved;
     const headers = { ...rec.headers };
     if (req.headers.range) headers.Range = req.headers.range;
     const isManifest = /\.m3u8$/i.test(u.pathname);
     if (isManifest) {
       try {
-        const fetched = await httpGetBuffer(u.href, headers, MAX_MANIFEST_BYTES, 5, rec.trustedStream);
+        const fetched = await httpGetBuffer(u.href, headers, MAX_MANIFEST_BYTES, 5);
         if (fetched.status >= 400) {
           res.writeHead(fetched.status === 404 || fetched.status === 410 ? 410 : 502, { 'Content-Type': 'text/plain; charset=utf-8' });
           res.end('Upstream manifest error');
           return;
         }
         const rewritten = Buffer.from(
-          rewriteManifest(fetched.body.toString('utf8'), fetched.url, childUrl => registerMedia(childUrl, rec.headers, rec.trustedStream)),
+          rewriteManifest(fetched.body.toString('utf8'), fetched.url, childUrl => registerMedia(childUrl, rec.headers)),
           'utf8'
         );
         res.writeHead(200, {
@@ -403,7 +541,7 @@ function createLiveResolver() {
           'Cache-Control': 'no-store',
           'Cross-Origin-Resource-Policy': 'same-origin',
         });
-        res.end(rewritten);
+        res.end(req.method === 'HEAD' ? undefined : rewritten);
       } catch (err) {
         if (!res.headersSent) {
           res.writeHead(502, { 'Content-Type': 'text/plain; charset=utf-8' });
@@ -415,17 +553,33 @@ function createLiveResolver() {
 
     // Stream binary video segment (.ts / .mp4 / .m4s) directly without buffering in RAM
     const mod = u.protocol === 'https:' ? https : http;
-    const upstreamReq = mod.get(u.href, { headers, timeout: 15000 }, upRes => {
+    const reqOpts = { headers, timeout: 15000, lookup: makePinnedLookup(addrs), method: req.method === 'HEAD' ? 'HEAD' : 'GET' };
+    const upstreamReq = mod.request(u.href, reqOpts, upRes => {
       if (upRes.statusCode >= 300 && upRes.statusCode < 400 && upRes.headers.location) {
         upRes.resume();
         if (depth >= 5) {
           if (!res.headersSent) { res.writeHead(502, { 'Content-Type': 'text/plain; charset=utf-8' }); res.end('Too many redirects'); }
           return;
         }
-        const nextUrl = new URL(upRes.headers.location, u.href).href;
-        const nextToken = registerMedia(nextUrl, rec.headers, rec.trustedStream).replace('/api/video/', '').split('.')[0];
-        serveProxy(req, res, nextToken, depth + 1).catch(() => {
-          if (!res.headersSent) { try { res.writeHead(502); res.end(); } catch (_) {} } else res.destroy();
+        let nextUrlObj;
+        try { nextUrlObj = new URL(upRes.headers.location, u.href); } catch (_) {
+          if (!res.headersSent) { res.writeHead(502, { 'Content-Type': 'text/plain; charset=utf-8' }); res.end('Bad redirect'); }
+          return;
+        }
+        assertPublicUrl(nextUrlObj.href).then(() => {
+          const nextHeaders = stripCrossOriginHeaders(rec.headers, u.origin, nextUrlObj.origin);
+          const nextToken = registerMedia(nextUrlObj.href, nextHeaders).replace('/api/video/', '').split('.')[0];
+          return serveProxy(req, res, nextToken, depth + 1);
+        }).catch(err => {
+          if (!res.headersSent) {
+            try {
+              const code = /内网|本机|禁止|协议|地址/.test(String(err?.message || '')) ? 403 : 502;
+              res.writeHead(code, { 'Content-Type': 'text/plain; charset=utf-8' });
+              res.end(err?.message || 'Forbidden');
+            } catch (_) {}
+          } else {
+            res.destroy();
+          }
         });
         return;
       }
@@ -438,6 +592,7 @@ function createLiveResolver() {
       if (upRes.headers['content-range']) outHeaders['Content-Range'] = upRes.headers['content-range'];
       if (upRes.headers['accept-ranges']) outHeaders['Accept-Ranges'] = upRes.headers['accept-ranges'];
       res.writeHead(upRes.statusCode || 200, outHeaders);
+      if (req.method === 'HEAD') { upRes.resume(); res.end(); return; }
       upRes.pipe(res);
     });
     upstreamReq.on('timeout', () => upstreamReq.destroy(new Error('Segment timeout')));
@@ -450,6 +605,7 @@ function createLiveResolver() {
       }
     });
     req.on('close', () => upstreamReq.destroy());
+    upstreamReq.end();
   }
 
   return {
@@ -469,4 +625,6 @@ module.exports = {
   pickDouyinHls,
   rewriteManifest,
   isPrivateIp,
+  isFakeIp,
+  isTrustedMediaHost,
 };

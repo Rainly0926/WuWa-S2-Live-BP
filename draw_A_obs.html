@@ -276,7 +276,7 @@
           <div class="vs-row anim-in">
             <div class="player">
               <div class="player-name">${esc(data.player.name)}</div>
-              <div class="player-seed">第 ${data.num} 号登场</div>
+              <div class="player-seed">第 ${esc(data.num)} 号登场</div>
             </div>
           </div>`;
         break;
@@ -286,7 +286,12 @@
   // ─────────────────────────────────────────
   //  全量状态：刷新后恢复 & 历史记录
   // ─────────────────────────────────────────
+  let lastUpdatedAt = 0;
   function renderState(state) {
+    if (!state || typeof state !== 'object') return;
+    const incomingTs = Number(state.updatedAt) || 0;
+    if (incomingTs > 0 && lastUpdatedAt > 0 && incomingTs < lastUpdatedAt) return;
+    if (incomingTs > lastUpdatedAt) lastUpdatedAt = incomingTs;
     lastState = state;
     const drawn    = state.drawn   || [];
     const complete = !!state.complete;

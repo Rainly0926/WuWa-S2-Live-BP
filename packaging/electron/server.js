@@ -70,8 +70,9 @@ function safeResolveUnder(baseDir, rawPath) {
   const stripped = decoded.replace(/^\/+/, '');
   if (hasHiddenSegment(stripped)) return null;
   const rootAbs = path.resolve(baseDir);
+  const rootPrefix = rootAbs.endsWith(path.sep) ? rootAbs : rootAbs + path.sep;
   const targetAbs = path.resolve(rootAbs, stripped);
-  if (targetAbs !== rootAbs && !targetAbs.startsWith(rootAbs + path.sep)) return null;
+  if (targetAbs !== rootAbs && !targetAbs.startsWith(rootPrefix)) return null;
   return targetAbs;
 }
 

@@ -535,4 +535,148 @@ test('Douyin/platform login hygiene: ASCII Chrome UA, Sec-CH-UA, storage-access 
   const mainSrc = fs.readFileSync(path.join(REPO, 'packaging', 'electron', 'main.js'), 'utf8');
   assert.match(mainSrc, /disable-blink-features.*AutomationControlled/, 'main.js must disable AutomationControlled blink feature');
   assert.match(mainSrc, /userAgentFallback/, 'main.js must sanitize app.userAgentFallback at startup');
+  assert.match(mainSrc, /ensureLoopbackProxyBypass/, 'main.js must detect and bypass loopback proxy hijacking');
+  assert.match(mainSrc, /computeInitialWindowSize/, 'main.js must clamp initial window size to DPI workArea');
+  assert.match(mainSrc, /setVisualZoomLevelLimits/, 'main.js must lock broadcast window zoom to 1');
+  assert.match(mainSrc, /render-process-gone/, 'main.js must auto-recover on mainWindow renderer crash');
+});
+
+test('05 checkout regression: no cookie reload loop, no cross-platform huya/douyu reload, no close-race double reload, crash recovery & orphan login cleanup', async () => {
+  const {
+    createLiveViewManager,
+    detectPlatformFromUrl,
+    isAllowedAuthPopupUrl,
+  } = require(path.join(REPO, 'packaging', 'electron', 'live-view-manager.js'));
+
+  assert.equal(detectPlatformFromUrl('https://www.huya.com/660000'), 'huya');
+  assert.equal(detectPlatformFromUrl('https://www.douyu.com/9999'), 'douyu');
+  assert.equal(isAllowedAuthPopupUrl('https://udblogin.yy.com/login'), true);
+  assert.equal(isAllowedAuthPopupUrl('https://api.weibo.com/oauth2/authorize'), true);
+  assert.equal(isAllowedAuthPopupUrl('https://static.geetest.com/verify'), true);
+  assert.equal(isAllowedAuthPopupUrl('https://passport.bytedance.net/login'), true);
+  assert.equal(isAllowedAuthPopupUrl('https://open.amemv.com/connect'), true);
+
+  let cookieChangedHandler = null;
+  let flushCount = 0;
+  const loadCalls = [];
+  const loginOpenUrls = [];
+  let closedLoginHandler = null;
+  let lastLoginWin = null;
+  let loginPopupHandler = null;
+  const slotEvents = new Map();
+
+  class FakeLoginWin {
+    constructor() {
+      this._destroyed = false;
+      this.webContents = {
+        setUserAgent() {},
+        setWindowOpenHandler: fn => { loginPopupHandler = fn; },
+        on() {},
+        toggleDevTools() {},
+        reload() {},
+      };
+      lastLoginWin = this;
+    }
+    isDestroyed() { return this._destroyed; }
+    destroy() { this._destroyed = true; }
+    isMinimized() { return false; }
+    restore() {}
+    focus() {}
+    setMenuBarVisibility() {}
+    on(ev, fn) { if (ev === 'closed') closedLoginHandler = fn; }
+    loadURL(u) { loginOpenUrls.push(u); return Promise.resolve(); }
+  }
+
+  let slotSeq = 0;
+  class FakeSlotView {
+    constructor() {
+      const id = ++slotSeq;
+      const listeners = {};
+      slotEvents.set(id, listeners);
+      this.webContents = {
+        _url: '',
+        isDestroyed: () => false,
+        setUserAgent() {},
+        setAudioMuted() {},
+        setZoomFactor() {},
+        setWindowOpenHandler() {},
+        on(ev, fn) { listeners[ev] = fn; },
+        getURL: () => this.webContents._url,
+        loadURL: u => { this.webContents._url = u; loadCalls.push({ id, u }); return Promise.resolve(); },
+        destroy() {},
+      };
+    }
+    setBounds() {}
+    setVisible() {}
+  }
+
+  const fakeSession = {
+    getUserAgent: () => 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.6723.191 Electron/33.4.11 Safari/537.36',
+    setUserAgent() {},
+    setPermissionRequestHandler() {},
+    webRequest: { onBeforeSendHeaders() {} },
+    cookies: {
+      on: (ev, fn) => { if (ev === 'changed') cookieChangedHandler = fn; },
+      flushStore: () => { flushCount++; return Promise.resolve(); },
+    },
+  };
+
+  const mgr = createLiveViewManager({
+    WebContentsView: FakeSlotView,
+    BrowserWindow: FakeLoginWin,
+    session: { fromPartition: () => fakeSession },
+  });
+
+  const hostWin = {
+    isDestroyed: () => false,
+    once() {},
+    contentView: { addChildView() {}, removeChildView() {} },
+    webContents: { send() {} },
+  };
+
+  // Mount slot 1 = Douyin, slot 2 = Huya
+  mgr.sync(hostWin, {
+    slots: {
+      1: { enabled: true, url: 'https://live.douyin.com/80017709309', visible: true, muted: false, bounds: { x: 0, y: 0, width: 800, height: 450 } },
+      2: { enabled: true, url: 'https://www.huya.com/660000', visible: true, muted: false, bounds: { x: 820, y: 0, width: 800, height: 450 } },
+    },
+  });
+  assert.equal(loadCalls.length, 2);
+
+  // P0: Background cookie heartbeat when login window is NOT open must NOT reload any slot (no reload loop!)
+  cookieChangedHandler({}, { name: 'passport_auth_status', domain: '.douyin.com', value: 'heartbeat_1' }, 'explicit', false);
+  cookieChangedHandler({}, { name: 'passport_auth_status', domain: '.douyin.com', value: 'heartbeat_1' }, 'explicit', false);
+  cookieChangedHandler({}, { name: 'passport_auth_status', domain: '.douyin.com', value: '0' }, 'explicit', false);
+  await new Promise(r => setTimeout(r, 900));
+  assert.equal(loadCalls.length, 2, 'Background cookies outside login window must never reload live slots');
+  assert.ok(flushCount >= 1, 'Background cookie change still flushes quietly');
+
+  // P1: Opening huya/douyu login targets real platform URLs and allows about:blank popup
+  mgr.openLoginWindow('huya');
+  assert.equal(loginOpenUrls.at(-1), 'https://www.huya.com/');
+  assert.equal(loginPopupHandler({ url: 'about:blank' }).action, 'allow');
+  mgr.openLoginWindow('douyu');
+  assert.equal(loginOpenUrls.at(-1), 'https://www.douyu.com/');
+
+  // P0 + P1: Douyin login cookie + immediate close within 800ms triggers EXACTLY 1 reload on Douyin slot only (never Huya)
+  mgr.openLoginWindow('douyin');
+  cookieChangedHandler({}, { name: 'sessionid', domain: '.douyin.com', value: 'real_token_1' }, 'explicit', false);
+  await new Promise(r => setTimeout(r, 150));
+  closedLoginHandler();
+  await new Promise(r => setTimeout(r, 850));
+  const afterLoginLoads = loadCalls.slice(2);
+  assert.equal(afterLoginLoads.length, 1, 'Close during 800ms debounce must consolidate into a single reload');
+  assert.equal(afterLoginLoads[0].u, 'https://live.douyin.com/80017709309', 'Douyin login must never reload Huya slot');
+
+  // P1: Single slot render-process-gone auto-recovers
+  const beforeCrash = loadCalls.length;
+  slotEvents.get(1)['render-process-gone']({}, { reason: 'oom' });
+  await new Promise(r => setTimeout(r, 1650));
+  assert.equal(loadCalls.length, beforeCrash + 1, 'Crashed live slot must auto-recover');
+
+  // P2: Closing host window destroys orphan loginWindow
+  mgr.openLoginWindow('douyin');
+  assert.equal(lastLoginWin.isDestroyed(), false);
+  mgr.destroyForWindow(hostWin);
+  assert.equal(lastLoginWin.isDestroyed(), true, 'Closing last host window must destroy orphan login window');
 });

@@ -390,7 +390,9 @@ function effectiveViewState(){
 }
 function syncSelectedForState(){
   const VS = effectiveViewState();
-  const key=`${VS.mode||'ban_pick'}|${VS.step}|${!!VS.done}`;
+  const isFreshReset = VS.step === 0 && !VS.done && !(VS.p1bans||[]).length && !(VS.p2bans||[]).length && !(VS.p1picks||[]).length && !(VS.p2picks||[]).length;
+  const resetTag = isFreshReset ? `|t:${VS.timerStart||0}|v:${VS._bpVersion||0}` : '';
+  const key=`${VS.mode||'ban_pick'}|${VS.step}|${!!VS.done}${resetTag}`;
   if(bpLastTurnKey!==null&&bpLastTurnKey!==key){selectedHero=null;}
   else if(selectedHero&&isCharUsed(selectedHero.name)){selectedHero=null;}
   bpLastTurnKey=key;
@@ -406,6 +408,12 @@ function bpWaitWatch(pending){
 function bpStatus(message){
   const node=document.getElementById('sync-dot'); if(node)node.textContent=message;
   const button=document.getElementById('bp-recover-remote');if(button)button.hidden=!(bpConflict && bpRemote);
+}
+function canSubmitNow(){
+  if(bpConflict) return false;
+  if(bpAuthoritySession) return bpAuthoritySession.canEdit();
+  if(BP_REMOTE_ENABLED && (!bpReady || !mqttClient?.connected)) return false;
+  return true;
 }
 function bpCanEdit(){
   if(bpConflict){
@@ -515,7 +523,7 @@ function publishPendingState(done = () => {}){
       character:name=>(window.ALL_CHARACTERS||[]).some(c=>c.name===name)?window.getCharInfo(name):null,
       onClient:client=>{mqttClient=client;},
       onState:(next,meta)=>{updateClockOffset(next,meta);S={...next};delete S._bpLocalPending;if(optimisticLock&&(S.done||S.step!==optimisticLock.step))optimisticLock=null;syncSelectedForState();bpAppliedRaw=JSON.stringify(next);bpRemote=JSON.stringify(next);renderAll();},
-      onStatus:(message,flags)=>{bpReady=flags.ready;const showPendingWarn=!!flags.pendingCommand&&!optimisticLock;bpStatus(optimisticLock&&flags.pendingCommand?('● 已锁定：'+optimisticLock.char.name):message);bpWaitWatch(!!flags.pendingCommand);const button=document.getElementById('bp-discard-command');if(button)button.hidden=!showPendingWarn;},
+      onStatus:(message,flags)=>{bpReady=flags.ready;const showPendingWarn=!!flags.pendingCommand&&!optimisticLock;const optAct=optimisticLock?.phase==='ban'?'已禁用':'已确认';bpStatus(optimisticLock&&flags.pendingCommand?('● '+optAct+'：'+optimisticLock.char.name):message);bpWaitWatch(!!flags.pendingCommand);const button=document.getElementById('bp-discard-command');if(button)button.hidden=!showPendingWarn;},
       onCommandResult:result=>{if(result.accepted){optimisticLock=null;selectedHero=null;renderAll();}else{optimisticLock=null;selectedHero=null;renderAll();showToast(result.reason);}},
       onResolved:()=>{optimisticLock=null;try{const key=window.BP_STATE_KEY||'wuwa_bp_state';localStorage.removeItem(key+'__conflict_snapshot');localStorage.removeItem(CONFLICT_ID_KEY);localStorage.removeItem(CONFLICT_STEP_KEY);bpConflict=false;bpConflictId=null;bpConflictStep=null;}catch(e){bpStatus('● 裁决已收到，冲突标记清理失败，请刷新核对');}},
       onConflict:incoming=>{optimisticLock=null;if(incoming)bpRemote=JSON.stringify(incoming);markBPConflict();}
@@ -635,10 +643,13 @@ function saveState(candidate=S){
   S=next;bpAppliedRaw=raw;publishPendingState();return true;
 }
 
+let playerToastTimer=null;
 function showToast(msg){
   const t = document.getElementById('toast');
+  if(!t)return;
   t.textContent = msg; t.classList.add('show');
-  setTimeout(() => t.classList.remove('show'), 2000);
+  if(playerToastTimer)clearTimeout(playerToastTimer);
+  playerToastTimer = setTimeout(() => { t.classList.remove('show'); playerToastTimer = null; }, 2000);
 }
 
 function choosePlayer(p){
@@ -691,22 +702,24 @@ function syncSelectedThumb(){
 }
 function selectHero(name){
   if(!bpCanEdit()) return;
+  if(bpAuthoritySession?.hasPendingCommand?.()) return;
   if(isCharUsed(name)) return;
-  const seq = seqFor(S.mode);
-  const isMyTurn = !S.done && S.step < seq.length && seq[S.step].player === myPlayer;
+  const VS = effectiveViewState();
+  const seq = seqFor(VS.mode);
+  const isMyTurn = !VS.done && VS.step < seq.length && seq[VS.step].player === myPlayer;
   if(!isMyTurn) return;
-  if(isTurnExpired(seq[S.step])){
+  if(isTurnExpired(seq[VS.step])){
     selectedHero=null;
     document.getElementById('lock-btn').disabled=true;
     syncSelectedThumb();
-    showToast(seq[S.step].phase==='pick'?'选择时间已到，等待后台随机选角':'禁用时间已到，等待后台随机禁用');
+    showToast(seq[VS.step].phase==='pick'?'选择时间已到，等待后台随机选角':'禁用时间已到，等待后台随机禁用');
     return;
   }
 
   const char = window.getCharInfo ? window.getCharInfo(name) : { name, img: './images/jx.jpg' };
   selectedHero = char;
   try{bpAuthoritySession?.preview?.(myPlayer,char);}catch(e){}// 点选即预览：让播出舞台先显示该角色
-  try{if(!bpAuthoritySession&&typeof BroadcastChannel==='function'){const ch='jiuyu_bp_bus::'+(window.BP_STATE_KEY||'wuwa_bp_state');if(!window._playerBpBus||window._playerBpBus.name!==ch)window._playerBpBus=new BroadcastChannel(ch);window._playerBpBus.postMessage({type:'jiuyu-bp-direct-preview',player:myPlayer,name:char.name,step:S.step,phase:seq[S.step].phase});}}catch(e){}
+  try{if(!bpAuthoritySession&&typeof BroadcastChannel==='function'){const ch='jiuyu_bp_bus::'+(window.BP_STATE_KEY||'wuwa_bp_state');if(!window._playerBpBus||window._playerBpBus.name!==ch)window._playerBpBus=new BroadcastChannel(ch);window._playerBpBus.postMessage({type:'jiuyu-bp-direct-preview',player:myPlayer,name:char.name,step:VS.step,phase:seq[VS.step].phase});}}catch(e){}
   document.getElementById('pab-selected-text').textContent = char.name;
   syncSelectedThumb();
   document.getElementById('lock-btn').disabled = false;
@@ -714,24 +727,32 @@ function selectHero(name){
 }
 
 function confirmLock(){
-  if(!bpCanEdit() || !selectedHero)return;
+  if(!selectedHero)return;
+  if(!bpCanEdit()){
+    showToast(bpConflict?'状态有冲突，请暂停并与主导播核对':(bpAuthoritySession?.hasPendingCommand?.()?'操作正在同步中，请稍候':'同步未就绪或主导播未上线，操作未提交'));
+    return;
+  }
   if(isCharUsed(selectedHero.name)){selectedHero=null;renderAll();showToast('角色已被使用，请重新选择');return;}
   const seq=seqFor(S.mode),cur=seq[S.step];
   if(S.done||!cur||cur.player!==myPlayer)return;
   if(isTurnExpired(cur)){document.getElementById('lock-btn').disabled=true;showToast(cur.phase==='pick'?'选择时间已到，等待后台随机选角':'禁用时间已到，等待后台随机禁用');return;}
   if(bpAuthoritySession){
     const locked = selectedHero;
+    const actLabel = cur.phase === 'ban' ? '已禁用' : '已确认';
+    // 先置乐观锁再 submit，避免 submit 同步触发 onStatus 时误把 #bp-discard-command 警告按钮显示出来
+    const prevOptimistic = optimisticLock;
+    optimisticLock = { step: S.step, player: myPlayer, phase: cur.phase, char: locked, lockedAt: bpNow() };
     if(bpAuthoritySession.submit(myPlayer,locked)){
-      const actLabel = cur.phase === 'ban' ? '已禁用' : '已确认';
-      optimisticLock = { step: S.step, player: myPlayer, phase: cur.phase, char: locked, lockedAt: bpNow() };
       selectedHero = null;
       syncSelectedThumb();
       document.getElementById('lock-btn').disabled=true;
       document.getElementById('pab-selected-text').textContent='— 未选择 —';
+      const discardBtn=document.getElementById('bp-discard-command');if(discardBtn)discardBtn.hidden=true;
       renderAll();
       bpStatus('● ' + actLabel + '：' + locked.name);
       showToast(actLabel + ': ' + locked.name);
     }else{
+      optimisticLock = prevOptimistic;
       showToast(bpAuthoritySession.hasPendingCommand?.()?'操作正在同步中，请稍候':'同步未就绪或主导播未上线，操作未提交');
     }
     return;
@@ -873,7 +894,7 @@ function renderTimer(){
       ? actName + '时间已到（已等待 ' + overdue + ' 秒），请等待主导播自动' + autoName + '；若长时间未动，请联系导播确认是否已点击「成为／接管主导播」或「重置整场 BP」。'
       : actName + '时间已到（已等待 ' + overdue + ' 秒），请等待后台自动' + autoName + '；若超过 10 秒仍无变化，请立即联系导播。';
   }else if(isMyTurn && lockBtn){
-    lockBtn.disabled = !selectedHero || !!bpAuthoritySession?.hasPendingCommand?.();
+    lockBtn.disabled = !selectedHero || !canSubmitNow() || !!bpAuthoritySession?.hasPendingCommand?.();
   }else if(lockBtn){
     lockBtn.disabled = true;
   }
@@ -914,7 +935,8 @@ function renderAll(){
     } else {
       badge.textContent = '等待对方操作...';
       badge.className = 'ph-state-badge wait';
-      document.getElementById('pab-phase-name').textContent = '正在轮到 玩家' + cur.player + ' 进行 ' + (isBan ? '【禁用】' : '【选择】');
+      const oppName = cur.player === 1 ? (VS.p1name || '玩家1') : (VS.p2name || '玩家2');
+      document.getElementById('pab-phase-name').textContent = '正在轮到 ' + oppName + ' 进行 ' + (isBan ? '【禁用】' : '【选择】');
       document.getElementById('pab-phase-hint').textContent = '请稍候，对方正在思考选择中';
     }
   }

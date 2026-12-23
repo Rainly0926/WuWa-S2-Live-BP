@@ -3,12 +3,23 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const electron = require('electron');
-const { app, BrowserWindow, Menu, clipboard, desktopCapturer, dialog, ipcMain, session, shell } = electron;
+const { app, BrowserWindow, Menu, clipboard, desktopCapturer, dialog, ipcMain, screen, session, shell } = electron;
 const { createDesktopServer } = require('./server');
 const { createLiveViewManager, isAllowedLiveEmbedUrl, sanitizeDesktopChromeUA } = require('./live-view-manager');
 
 const APP_TITLE = '旧雨杯 S2 · 赛事客户端';
 const BG_COLOR = '#06101c';
+const LOCAL_BYPASS_HOSTS = 'localhost,127.0.0.1,[::1],<local>';
+const PROXY_ERROR_CODES = new Set([-130, -127, -136, -111, -336]);
+
+try {
+  const existingNoProxy = String(process.env.NO_PROXY || process.env.no_proxy || '');
+  if (!/(^|,)\s*127\.0\.0\.1(\s*,|$)/.test(existingNoProxy)) {
+    const merged = existingNoProxy ? `${existingNoProxy},127.0.0.1,localhost,::1` : '127.0.0.1,localhost,::1';
+    process.env.NO_PROXY = merged;
+    process.env.no_proxy = merged;
+  }
+} catch (_) {}
 
 // 便携版将登录态与本地缓存保存在 EXE 同级「客户端数据」目录，删目录即清空，拷盘不丢原画登录态
 try {
@@ -133,6 +144,69 @@ function resolveIconPath() {
   return undefined;
 }
 
+function computeInitialWindowSize(desiredW, desiredH, minW, minH, keepAspect16x9) {
+  let width = desiredW;
+  let height = desiredH;
+  let effMinW = minW;
+  let effMinH = minH;
+  try {
+    const wa = screen && typeof screen.getPrimaryDisplay === 'function'
+      ? screen.getPrimaryDisplay()?.workAreaSize
+      : null;
+    if (wa && wa.width > 0 && wa.height > 0) {
+      const maxW = Math.max(640, wa.width - 32);
+      const maxH = Math.max(400, wa.height - 56);
+      if (keepAspect16x9) {
+        const scale = Math.min(1, maxW / desiredW, maxH / desiredH);
+        width = Math.max(640, Math.round(desiredW * scale));
+        height = Math.max(360, Math.round(desiredH * scale));
+      } else {
+        width = Math.min(desiredW, maxW);
+        height = Math.min(desiredH, maxH);
+      }
+      effMinW = Math.min(minW, width);
+      effMinH = Math.min(minH, height);
+    }
+  } catch (_) {}
+  return { width, height, minWidth: effMinW, minHeight: effMinH };
+}
+
+function lockWindowZoomToOne(win) {
+  const apply = () => {
+    try {
+      if (!win || win.isDestroyed()) return;
+      if (typeof win.webContents.setZoomFactor === 'function') win.webContents.setZoomFactor(1);
+      if (typeof win.webContents.setVisualZoomLevelLimits === 'function') {
+        win.webContents.setVisualZoomLevelLimits(1, 1).catch(() => {});
+      }
+    } catch (_) {}
+  };
+  apply();
+  win.webContents.on('did-finish-load', apply);
+  win.webContents.on('zoom-changed', () => apply());
+}
+
+async function ensureLoopbackProxyBypass(targetUrl) {
+  try {
+    const sess = session && session.defaultSession;
+    if (!sess || typeof sess.resolveProxy !== 'function' || typeof sess.setProxy !== 'function') return;
+    const localRule = String(await sess.resolveProxy(targetUrl) || '').trim();
+    if (!localRule || /^DIRECT\b/i.test(localRule)) return;
+    const extRule = String(await sess.resolveProxy('https://broker.emqx.io') || '').trim();
+    const m = extRule.match(/^(PROXY|HTTP|HTTPS|SOCKS|SOCKS4|SOCKS5)\s+([^\s;]+)/i);
+    if (m) {
+      const scheme = m[1].toUpperCase();
+      const addr = m[2];
+      const proxyRules = (scheme === 'PROXY' || scheme === 'HTTP')
+        ? `http=${addr};https=${addr}`
+        : `${scheme.toLowerCase()}://${addr}`;
+      await sess.setProxy({ mode: 'fixed_servers', proxyRules, proxyBypassRules: LOCAL_BYPASS_HOSTS });
+    } else {
+      await sess.setProxy({ mode: 'direct' });
+    }
+  } catch (_) {}
+}
+
 function isAllowedLocalUrl(rawUrl) {
   if (!serverBaseUrl || typeof rawUrl !== 'string') return false;
   try {
@@ -173,6 +247,8 @@ function attachWindowQoL(win, opts = {}) {
         { label: '登录抖音原画（扫码一次持久保存）', click: () => liveViewManager.openLoginWindow('douyin') },
         { label: '登录 B站原画', click: () => liveViewManager.openLoginWindow('bilibili') },
         { label: '登录快手原画', click: () => liveViewManager.openLoginWindow('kuaishou') },
+        { label: '登录虎牙原画', click: () => liveViewManager.openLoginWindow('huya') },
+        { label: '登录斗鱼原画', click: () => liveViewManager.openLoginWindow('douyu') },
         { label: '清除直播登录缓存', click: () => { liveViewManager.clearLoginData().catch(() => {}); } },
       );
     }
@@ -194,8 +270,11 @@ function attachWindowQoL(win, opts = {}) {
     } else if (input.key === 'F5' || ((input.control || input.meta) && input.key.toLowerCase() === 'r')) {
       win.webContents.reload();
       event.preventDefault();
+    } else if (isBroadcastChrome && (input.control || input.meta) && ['+', '=', '-', '_', '0'].includes(input.key)) {
+      event.preventDefault();
     }
   });
+  if (isBroadcastChrome) lockWindowZoomToOne(win);
 
   win.webContents.setWindowOpenHandler(({ url }) => {
     if (isAllowedLocalUrl(url)) {
@@ -235,11 +314,18 @@ function openChildWindow(opts = {}) {
 
   const isBroadcastPage = /\/broadcast\.html(?:\?|#|$)/i.test(url);
   const partition = typeof opts.partition === 'string' ? opts.partition : '';
+  const sized = computeInitialWindowSize(
+    Number(opts.width) || (isBroadcastPage ? 1600 : 1380),
+    Number(opts.height) || (isBroadcastPage ? 900 : 860),
+    960,
+    540,
+    isBroadcastPage
+  );
   const win = new BrowserWindow({
-    width: Number(opts.width) || (isBroadcastPage ? 1600 : 1380),
-    height: Number(opts.height) || (isBroadcastPage ? 900 : 860),
-    minWidth: 960,
-    minHeight: 540,
+    width: sized.width,
+    height: sized.height,
+    minWidth: sized.minWidth,
+    minHeight: sized.minHeight,
     useContentSize: isBroadcastPage,
     title: String(opts.title || APP_TITLE),
     icon: resolveIconPath(),
@@ -256,7 +342,7 @@ function openChildWindow(opts = {}) {
   });
   win._jiuyuPartition = partition;
   win.setMenuBarVisibility(false);
-  attachWindowQoL(win);
+  attachWindowQoL(win, { isBroadcastChrome: isBroadcastPage });
 
   childWindows.set(key, win);
   win.on('closed', () => {
@@ -270,11 +356,18 @@ function openChildWindow(opts = {}) {
 
 function createMainWindow(mode, baseDir) {
   const isDirectBroadcast = mode === 'broadcast';
+  const sized = computeInitialWindowSize(
+    isDirectBroadcast ? 1600 : 1260,
+    isDirectBroadcast ? 900 : 860,
+    isDirectBroadcast ? 960 : 980,
+    isDirectBroadcast ? 540 : 680,
+    isDirectBroadcast
+  );
   mainWindow = new BrowserWindow({
-    width: isDirectBroadcast ? 1600 : 1260,
-    height: isDirectBroadcast ? 900 : 860,
-    minWidth: isDirectBroadcast ? 960 : 980,
-    minHeight: isDirectBroadcast ? 540 : 680,
+    width: sized.width,
+    height: sized.height,
+    minWidth: sized.minWidth,
+    minHeight: sized.minHeight,
     useContentSize: isDirectBroadcast,
     title: isDirectBroadcast ? '旧雨杯 S2 · 原画网页播出窗' : APP_TITLE,
     icon: resolveIconPath(),
@@ -301,7 +394,7 @@ function createMainWindow(mode, baseDir) {
   mainWindow.on('close', event => {
     if (isQuitting || isDirectBroadcast || getCliArgValue('--smoke-test-out=')) {
       isQuitting = true;
-      liveViewManager.destroyForWindow(mainWindow);
+      liveViewManager.closeAll();
       for (const w of childWindows.values()) {
         if (!w.isDestroyed()) w.destroy();
       }
@@ -325,6 +418,7 @@ function createMainWindow(mode, baseDir) {
       }
     }
     isQuitting = true;
+    liveViewManager.closeAll();
     for (const w of childWindows.values()) {
       if (!w.isDestroyed()) w.destroy();
     }
@@ -344,7 +438,49 @@ function createMainWindow(mode, baseDir) {
     const extCh = readExternalChannelOverride(baseDir);
     startUrl = `${serverBaseUrl}/broadcast.html?output=1` + (extCh ? `&channel=${encodeURIComponent(extCh)}` : '');
   }
+
+  let proxyFallbackTried = false;
+  mainWindow.webContents.on('did-fail-load', (_ev, code, desc, validatedURL, isMainFrame) => {
+    if (!isMainFrame || code === -3) return;
+    if (!proxyFallbackTried && PROXY_ERROR_CODES.has(code) && isAllowedLocalUrl(validatedURL || startUrl)) {
+      proxyFallbackTried = true;
+      try {
+        session.defaultSession.setProxy({ mode: 'direct' })
+          .then(() => {
+            if (mainWindow && !mainWindow.isDestroyed()) mainWindow.loadURL(startUrl).catch(() => {});
+          })
+          .catch(() => {});
+      } catch (_) {}
+      return;
+    }
+    try { console.error('[mainWindow did-fail-load]', code, desc, validatedURL); } catch (_) {}
+  });
+
+  let mainCrashTimes = [];
+  mainWindow.webContents.on('render-process-gone', (_ev, details) => {
+    const reason = details && details.reason ? details.reason : 'crashed';
+    if (reason === 'clean-exit' || isQuitting) return;
+    try { console.error('[mainWindow render-process-gone]', reason); } catch (_) {}
+    if (mainWindow && !mainWindow.isDestroyed()) liveViewManager.destroyForWindow(mainWindow);
+    const now = Date.now();
+    mainCrashTimes = mainCrashTimes.filter(ts => now - ts < 60000);
+    if (mainCrashTimes.length >= 3) return;
+    mainCrashTimes.push(now);
+    setTimeout(() => {
+      if (!isQuitting && mainWindow && !mainWindow.isDestroyed()) {
+        mainWindow.loadURL(startUrl).catch(() => {});
+      }
+    }, 800);
+  });
+
   mainWindow.loadURL(startUrl).catch(err => {
+    if (!proxyFallbackTried) {
+      proxyFallbackTried = true;
+      session.defaultSession.setProxy({ mode: 'direct' })
+        .then(() => mainWindow && !mainWindow.isDestroyed() && mainWindow.loadURL(startUrl))
+        .catch(() => dialog.showErrorBox('旧雨杯 S2 启动失败', `无法加载播出界面：${err.message}`));
+      return;
+    }
     dialog.showErrorBox('旧雨杯 S2 启动失败', `无法加载播出界面：${err.message}`);
   });
 }
@@ -515,8 +651,12 @@ if (!gotLock) {
     serverHandle = await srv.start();
     serverPort = serverHandle.port;
     serverBaseUrl = serverHandle.baseUrl;
+    await ensureLoopbackProxyBypass(serverBaseUrl);
 
     registerIpc();
+    app.on('child-process-gone', (_ev, details) => {
+      try { console.error('[child-process-gone]', details && details.type, details && details.reason); } catch (_) {}
+    });
     try {
       session.defaultSession.setDisplayMediaRequestHandler(async (_request, callback) => {
         try {
@@ -536,6 +676,7 @@ if (!gotLock) {
 
   app.on('window-all-closed', async () => {
     isQuitting = true;
+    liveViewManager.closeAll();
     if (serverHandle) {
       try { await serverHandle.close(); } catch (_) {}
       serverHandle = null;
@@ -545,6 +686,7 @@ if (!gotLock) {
 
   app.on('before-quit', () => {
     isQuitting = true;
+    liveViewManager.closeAll();
     if (serverHandle) {
       serverHandle.close().catch(() => {});
       serverHandle = null;

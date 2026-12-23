@@ -10,6 +10,8 @@
     const s=String(raw||'').toLowerCase();
     if(/bilibili\.com|b23\.tv/.test(s))return 'bilibili';
     if(/kuaishou\.com|gifshow\.com|chenzhongtech\.com|kwai\.com/.test(s))return 'kuaishou';
+    if(/huya\.com/.test(s))return 'huya';
+    if(/douyu\.com/.test(s))return 'douyu';
     return 'douyin';
   }
   window.JiuyuNativeTools={
@@ -95,7 +97,7 @@
   function isNativeCoverBlocking(){
     const cover=document.getElementById('scene-cover');
     if(cover&&cover.classList.contains('active'))return true;
-    const alert=document.getElementById('bp-conflict-alert');
+    const alert=document.getElementById('bp-stage-conflict-alert')||document.getElementById('bp-conflict-alert');
     if(alert&&!alert.hidden)return true;
     return false;
   }

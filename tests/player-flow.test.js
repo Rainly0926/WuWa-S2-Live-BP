@@ -120,3 +120,86 @@ test('选手端操作按钮随阶段动态切换：禁用阶段显示「禁用�
  assert.equal(bDone.el('lock-btn').textContent,'已完成');
  assert.equal(bDone.el('lock-btn').disabled,true);
 });
+
+test('选手端远程联机边界：正常提交不闪现清除待确认告警、待确认窗口拦截误点、断网时置灰且点击给明确提示',()=>{
+ const makeEl=()=>{
+  const set=new Set();
+  return {
+   value:'',textContent:'',innerHTML:'',hidden:true,disabled:false,style:{},dataset:{},
+   classList:{
+    add(...xs){xs.forEach(x=>set.add(x));},
+    remove(...xs){xs.forEach(x=>set.delete(x));},
+    toggle(x,f){if(f===undefined){if(set.has(x))set.delete(x);else set.add(x);}else if(f)set.add(x);else set.delete(x);},
+    contains:x=>set.has(x),
+   }
+  };
+ };
+ const data=new Map([['player_remote_test',JSON.stringify({mode:'ban_pick',step:0,p1name:'甲',p2name:'乙'})]]);
+ const els=new Map();
+ const el=id=>{if(!els.has(id))els.set(id,makeEl());return els.get(id);};
+ let online=true,pending=false,onStatusCb=null;
+ const previews=[];
+ const toasts=[];
+ const fakeBpAuthority={
+  create(cfg){
+   onStatusCb=cfg.onStatus;
+   return {
+    canEdit:()=>online&&!pending,
+    hasPendingCommand:()=>pending,
+    setPlayer(){},
+    preview:(p,c)=>previews.push({p,name:c.name}),
+    submit:()=>{
+     pending=true;
+     // Simulate real bp-authority synchronous onStatus inside submit()
+     onStatusCb('● 已锁定，正在同步场内',{ready:online,pendingCommand:true});
+     return true;
+    },
+    send(){},
+   };
+  }
+ };
+ const context={
+  window:{
+   SYNC_CHANNEL:'test_chan',
+   SYNC_AUTH:{role:'a'},
+   BP_STATE_KEY:'player_remote_test',
+   ALL_CHARACTERS:[{name:'今汐',id:'jx'},{name:'吟霖',id:'yl'}],
+   getCharInfo:name=>({name,id:name,img:'images/test.jpg'}),
+   BpAuthority:fakeBpAuthority,
+   JiuyuBPRules:require('../bp-rules.js'),
+   getBPPortrait:q=>q?'images/test.jpg':'',
+   addEventListener(){},
+  },
+  mqtt:{},
+  document:{getElementById:el,querySelectorAll:()=>[]},
+  localStorage:{getItem:k=>data.get(k)||null,setItem:(k,v)=>data.set(k,v),removeItem:k=>data.delete(k)},
+  setTimeout:()=>1,clearTimeout(){},setInterval:()=>1,clearInterval(){},
+  Date,JSON,Math,console,
+ };
+ vm.createContext(context);
+ vm.runInContext(code,context);
+ const origToast=context.showToast;
+ context.showToast=msg=>{toasts.push(msg);origToast(msg);};
+
+ vm.runInContext("choosePlayer(1); selectHero('今汐');",context);
+ assert.equal(el('lock-btn').disabled,false);
+
+ // 1. Offline after selecting hero: renderTimer disables lock-btn and forced confirmLock shows explicit toast
+ online=false;
+ vm.runInContext('renderTimer();',context);
+ assert.equal(el('lock-btn').disabled,true,'Offline must disable lock button');
+ vm.runInContext('confirmLock();',context);
+ assert.ok(toasts.some(t=>t.includes('同步未就绪')),'Offline click must surface clear toast instead of silent no-op');
+
+ // 2. Back online -> normal confirmLock must NOT flash #bp-discard-command warning button
+ online=true;
+ vm.runInContext('renderTimer(); confirmLock();',context);
+ assert.equal(el('bp-discard-command').hidden,true,'Normal submit must never show discard-pending warning button');
+ assert.match(el('sync-dot').textContent,/已禁用：今汐/);
+
+ // 3. During pending command window -> selectHero must NOT emit stale preview or re-enable lock-btn
+ const previewsBefore=previews.length;
+ vm.runInContext("selectHero('吟霖');",context);
+ assert.equal(previews.length,previewsBefore,'Pending window must block stale preview');
+ assert.equal(el('lock-btn').disabled,true,'Pending window must keep lock button disabled');
+});

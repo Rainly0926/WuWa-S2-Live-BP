@@ -5,9 +5,11 @@ const LOGIN_URLS = {
   douyin: 'https://live.douyin.com/',
   kuaishou: 'https://live.kuaishou.com/',
   bilibili: 'https://live.bilibili.com/',
+  huya: 'https://www.huya.com/',
+  douyu: 'https://www.douyu.com/',
 };
 const ALLOWED_LIVE_HOST_RE = /(^|\.)(douyin\.com|iesdouyin\.com|kuaishou\.com|gifshow\.com|chenzhongtech\.com|kwai\.com|bilibili\.com|b23\.tv|huya\.com|douyu\.com|webcast\.amemv\.com)$/i;
-const ALLOWED_AUTH_POPUP_HOST_RE = /(^|\.)(douyin\.com|iesdouyin\.com|bytedance\.com|snssdk\.com|toutiao\.com|zijieapi\.com|kuaishou\.com|gifshow\.com|chenzhongtech\.com|kwai\.com|bilibili\.com|b23\.tv|huya\.com|douyu\.com|webcast\.amemv\.com|qq\.com|weixin\.qq\.com)$/i;
+const ALLOWED_AUTH_POPUP_HOST_RE = /(^|\.)(douyin\.com|iesdouyin\.com|bytedance\.com|bytedance\.net|snssdk\.com|toutiao\.com|zijieapi\.com|amemv\.com|kuaishou\.com|gifshow\.com|chenzhongtech\.com|kwai\.com|bilibili\.com|b23\.tv|geetest\.com|huya\.com|yy\.com|douyu\.com|qq\.com|weixin\.qq\.com|weibo\.com)$/i;
 const AUTH_COOKIE_PLATFORMS = {
   sessionid: 'douyin',
   sessionid_ss: 'douyin',
@@ -16,7 +18,22 @@ const AUTH_COOKIE_PLATFORMS = {
   bili_jct: 'bilibili',
   passToken: 'kuaishou',
   'kuaishou.live.bfb1s': 'kuaishou',
+  yyuid: 'huya',
+  udb_biztoken: 'huya',
+  acf_auth: 'douyu',
+  acf_uid: 'douyu',
 };
+const AUTH_COOKIE_DOMAIN_RE = {
+  douyin: /douyin\.com|iesdouyin\.com/,
+  bilibili: /bilibili\.com/,
+  kuaishou: /kuaishou\.com|gifshow\.com/,
+  huya: /huya\.com|yy\.com/,
+  douyu: /douyu\.com/,
+};
+const AUTH_LOGIN_GRACE_MS = 5000;
+const AUTH_PLATFORM_RELOAD_COOLDOWN_MS = 6000;
+const SLOT_CRASH_WINDOW_MS = 60000;
+const SLOT_CRASH_MAX_RETRIES = 3;
 const LIVE_ACCEPT_LANGUAGE = 'zh-CN,zh;q=0.9';
 const LIVE_ACCEPT_LANGUAGE_LIST = 'zh-CN,zh';
 const ALLOWED_LIVE_PERMISSIONS = new Set([
@@ -58,6 +75,8 @@ function detectPlatformFromUrl(rawUrl) {
   const s = String(rawUrl || '').toLowerCase();
   if (/bilibili\.com|b23\.tv/.test(s)) return 'bilibili';
   if (/kuaishou\.com|gifshow\.com|chenzhongtech\.com|kwai\.com/.test(s)) return 'kuaishou';
+  if (/huya\.com/.test(s)) return 'huya';
+  if (/douyu\.com/.test(s)) return 'douyu';
   if (/douyin\.com|iesdouyin\.com|amemv\.com/.test(s)) return 'douyin';
   return '';
 }
@@ -86,10 +105,13 @@ function createLiveViewManager(electronMod, opts = {}) {
   const hostWindows = new Set();
   let loginWindow = null;
   let loginOpenedAt = 0;
+  let loginClosedAt = 0;
   let loginPlatform = 'douyin';
   let authSyncedDuringLogin = false;
   let authReloadTimer = null;
   let pendingReloadPlatforms = new Set();
+  const lastAuthCookieValues = new Map();
+  const lastPlatformReloadAt = new Map();
   let sessionConfigured = false;
   let cleanUA = '';
   let chromeMajor = '130';
@@ -102,7 +124,20 @@ function createLiveViewManager(electronMod, opts = {}) {
     } catch (_) {}
   }
 
+  function isLoginWindowActiveOrRecent() {
+    if (loginWindow && !loginWindow.isDestroyed()) return true;
+    return loginClosedAt > 0 && (Date.now() - loginClosedAt) <= AUTH_LOGIN_GRACE_MS;
+  }
+
+  function isMeaningfulAuthCookieValue(name, value) {
+    const v = String(value || '').trim();
+    if (!v) return false;
+    if (name === 'passport_auth_status' && /^(0|false|null|undefined)$/i.test(v)) return false;
+    return true;
+  }
+
   function reloadActiveSlots(platformFilter) {
+    if (platformFilter) lastPlatformReloadAt.set(platformFilter, Date.now());
     for (const hostWin of Array.from(hostWindows)) {
       if (!hostWin || hostWin.isDestroyed()) {
         hostWindows.delete(hostWin);
@@ -114,7 +149,7 @@ function createLiveViewManager(electronMod, opts = {}) {
         if (!entry || !entry.url || !entry.webContents || entry.webContents.isDestroyed()) continue;
         if (platformFilter) {
           const p = detectPlatformFromUrl(entry.url);
-          if (p && p !== platformFilter) continue;
+          if (p !== platformFilter) continue;
         }
         emitStatus(hostWin, slotNum, 'loading', '');
         entry.webContents.loadURL(entry.url, cleanUA ? { userAgent: cleanUA } : undefined).catch(() => {});
@@ -132,10 +167,15 @@ function createLiveViewManager(electronMod, opts = {}) {
       const platforms = Array.from(pendingReloadPlatforms);
       pendingReloadPlatforms.clear();
       if (loginWindow && !loginWindow.isDestroyed()) authSyncedDuringLogin = true;
+      const now = Date.now();
       if (platforms.length === 0) {
         reloadActiveSlots('');
       } else {
-        for (const p of platforms) reloadActiveSlots(p);
+        for (const p of platforms) {
+          const prev = lastPlatformReloadAt.get(p) || 0;
+          if (now - prev < AUTH_PLATFORM_RELOAD_COOLDOWN_MS) continue;
+          reloadActiveSlots(p);
+        }
       }
     }, 800);
   }
@@ -163,6 +203,8 @@ function createLiveViewManager(electronMod, opts = {}) {
                 headers[k] = secChUaVal;
               } else if (low === 'sec-ch-ua-full-version-list') {
                 headers[k] = secChFullVal;
+              } else if (low === 'sec-ch-ua-full-version') {
+                headers[k] = `"${chromeMajor}.0.0.0"`;
               } else if (low === 'accept-language') {
                 sawAcceptLang = true;
                 if (!/zh-cn/i.test(String(headers[k] || ''))) headers[k] = LIVE_ACCEPT_LANGUAGE;
@@ -184,13 +226,26 @@ function createLiveViewManager(electronMod, opts = {}) {
       try {
         if (sess.cookies && typeof sess.cookies.on === 'function') {
           sess.cookies.on('changed', (_event, cookie, _cause, removed) => {
-            if (removed || !cookie || !cookie.name || !cookie.value) return;
+            if (!cookie || !cookie.name) return;
             const plat = AUTH_COOKIE_PLATFORMS[cookie.name];
             if (!plat) return;
             const dom = String(cookie.domain || '').toLowerCase();
-            if (plat === 'douyin' && !/douyin\.com|iesdouyin\.com/.test(dom)) return;
-            if (plat === 'bilibili' && !/bilibili\.com/.test(dom)) return;
-            if (plat === 'kuaishou' && !/kuaishou\.com|gifshow\.com/.test(dom)) return;
+            const domRe = AUTH_COOKIE_DOMAIN_RE[plat];
+            if (domRe && !domRe.test(dom)) return;
+            const cacheKey = `${dom}|${cookie.name}`;
+            if (removed || !isMeaningfulAuthCookieValue(cookie.name, cookie.value)) {
+              lastAuthCookieValues.delete(cacheKey);
+              return;
+            }
+            const nextVal = String(cookie.value);
+            const prevVal = lastAuthCookieValues.get(cacheKey);
+            if (prevVal === nextVal) return;
+            lastAuthCookieValues.set(cacheKey, nextVal);
+            // 非登录窗交互期间收到的后台 Cookie 续期只静默刷盘，绝不强刷正在直播的槽位，避免死循环或比赛黑屏
+            if (!isLoginWindowActiveOrRecent()) {
+              flushLiveCookies(sess);
+              return;
+            }
             scheduleAuthSyncReload(plat);
           });
         }
@@ -284,6 +339,25 @@ function createLiveViewManager(electronMod, opts = {}) {
     };
   }
 
+  function attachAuthPopupHandlers(childWin) {
+    try {
+      childWin.setMenuBarVisibility(false);
+      if (cleanUA && childWin.webContents && typeof childWin.webContents.setUserAgent === 'function') {
+        childWin.webContents.setUserAgent(cleanUA);
+      }
+      if (childWin.webContents && typeof childWin.webContents.setWindowOpenHandler === 'function') {
+        childWin.webContents.setWindowOpenHandler(({ url }) => {
+          if (!url || url === 'about:blank') return makeAuthPopupOptions();
+          if (/^https?:\/\//i.test(url) && isAllowedAuthPopupUrl(url)) return makeAuthPopupOptions();
+          return { action: 'deny' };
+        });
+      }
+      if (childWin.webContents && typeof childWin.webContents.on === 'function') {
+        childWin.webContents.on('did-create-window', grandChild => attachAuthPopupHandlers(grandChild));
+      }
+    } catch (_) {}
+  }
+
   function ensureSlot(hostWin, slotNum) {
     const slots = getHostSlots(hostWin);
     let entry = slots.get(slotNum);
@@ -308,10 +382,7 @@ function createLiveViewManager(electronMod, opts = {}) {
       return { action: 'deny' };
     });
     wc.on('did-create-window', childWin => {
-      try {
-        childWin.setMenuBarVisibility(false);
-        if (cleanUA) childWin.webContents.setUserAgent(cleanUA);
-      } catch (_) {}
+      attachAuthPopupHandlers(childWin);
     });
 
     wc.on('will-prevent-unload', event => event.preventDefault());
@@ -337,6 +408,8 @@ function createLiveViewManager(electronMod, opts = {}) {
         { label: '登录抖音账号（解锁原画）', click: () => openLoginWindow('douyin') },
         { label: '登录 B站账号（解锁原画）', click: () => openLoginWindow('bilibili') },
         { label: '登录快手账号（解锁原画）', click: () => openLoginWindow('kuaishou') },
+        { label: '登录虎牙账号（解锁原画）', click: () => openLoginWindow('huya') },
+        { label: '登录斗鱼账号（解锁原画）', click: () => openLoginWindow('douyu') },
         { label: '清除直播平台登录缓存', click: () => { clearLoginData().catch(() => {}); } },
       ]).popup({ window: hostWin });
     });
@@ -359,6 +432,26 @@ function createLiveViewManager(electronMod, opts = {}) {
       if (!isMainFrame || code === -3) return; // -3 = ERR_ABORTED on rapid switch
       emitStatus(hostWin, slotNum, 'error', `${desc || '加载失败'} (${code})`);
     });
+    wc.on('render-process-gone', (_ev, details) => {
+      const reason = details && details.reason ? details.reason : 'crashed';
+      if (reason === 'clean-exit') return;
+      emitStatus(hostWin, slotNum, 'error', `页面渲染异常 (${reason})，正在自动恢复…`);
+      if (!entry.url) return;
+      const now = Date.now();
+      entry.crashTimestamps = (entry.crashTimestamps || []).filter(ts => now - ts < SLOT_CRASH_WINDOW_MS);
+      if (entry.crashTimestamps.length >= SLOT_CRASH_MAX_RETRIES) {
+        emitStatus(hostWin, slotNum, 'error', '直播网页多次崩溃，请点右上角「刷新」重试');
+        return;
+      }
+      entry.crashTimestamps.push(now);
+      if (entry.crashTimer) clearTimeout(entry.crashTimer);
+      entry.crashTimer = setTimeout(() => {
+        entry.crashTimer = null;
+        if (!entry.url || !entry.webContents || entry.webContents.isDestroyed()) return;
+        emitStatus(hostWin, slotNum, 'loading', '');
+        entry.webContents.loadURL(entry.url, cleanUA ? { userAgent: cleanUA } : undefined).catch(() => {});
+      }, 1500);
+    });
 
     entry = {
       slot: slotNum,
@@ -371,6 +464,8 @@ function createLiveViewManager(electronMod, opts = {}) {
       muted: true,
       boundsKey: '',
       zoomFactor: 1.0,
+      crashTimestamps: [],
+      crashTimer: null,
     };
     attachView(hostWin, entry);
     setViewVisible(hostWin, entry, false);
@@ -380,6 +475,10 @@ function createLiveViewManager(electronMod, opts = {}) {
 
   function destroyEntry(hostWin, entry) {
     if (!entry) return;
+    if (entry.crashTimer) {
+      clearTimeout(entry.crashTimer);
+      entry.crashTimer = null;
+    }
     detachView(hostWin, entry);
     try {
       if (entry.webContents && !entry.webContents.isDestroyed()) {
@@ -392,10 +491,45 @@ function createLiveViewManager(electronMod, opts = {}) {
   function destroyForWindow(hostWin) {
     hostWindows.delete(hostWin);
     const slots = hostMap.get(hostWin);
-    if (!slots) return;
-    for (const entry of slots.values()) destroyEntry(hostWin, entry);
-    slots.clear();
-    hostMap.delete(hostWin);
+    if (slots) {
+      for (const entry of slots.values()) destroyEntry(hostWin, entry);
+      slots.clear();
+      hostMap.delete(hostWin);
+    }
+    if (hostWindows.size === 0) {
+      if (authReloadTimer) {
+        clearTimeout(authReloadTimer);
+        authReloadTimer = null;
+        pendingReloadPlatforms.clear();
+      }
+      if (loginWindow && !loginWindow.isDestroyed()) {
+        try { loginWindow.destroy(); } catch (_) {}
+        loginWindow = null;
+      }
+      if (sessionConfigured) flushLiveCookies(session.fromPartition(LIVE_PARTITION));
+    }
+  }
+
+  function closeAll() {
+    if (authReloadTimer) {
+      clearTimeout(authReloadTimer);
+      authReloadTimer = null;
+      pendingReloadPlatforms.clear();
+    }
+    for (const hostWin of Array.from(hostWindows)) {
+      const slots = hostMap.get(hostWin);
+      if (slots) {
+        for (const entry of slots.values()) destroyEntry(hostWin, entry);
+        slots.clear();
+        hostMap.delete(hostWin);
+      }
+    }
+    hostWindows.clear();
+    if (loginWindow && !loginWindow.isDestroyed()) {
+      try { loginWindow.destroy(); } catch (_) {}
+      loginWindow = null;
+    }
+    if (sessionConfigured) flushLiveCookies(session.fromPartition(LIVE_PARTITION));
   }
 
   function sync(hostWin, payload) {
@@ -519,6 +653,7 @@ function createLiveViewManager(electronMod, opts = {}) {
       try { loginWindow.webContents.setUserAgent(cleanUA); } catch (_) {}
     }
     loginWindow.webContents.setWindowOpenHandler(({ url }) => {
+      if (!url || url === 'about:blank') return makeAuthPopupOptions();
       if (!/^https?:\/\//i.test(url)) return { action: 'deny' };
       if (isAllowedAuthPopupUrl(url)) {
         return makeAuthPopupOptions();
@@ -526,10 +661,7 @@ function createLiveViewManager(electronMod, opts = {}) {
       return { action: 'deny' };
     });
     loginWindow.webContents.on('did-create-window', childWin => {
-      try {
-        childWin.setMenuBarVisibility(false);
-        if (cleanUA) childWin.webContents.setUserAgent(cleanUA);
-      } catch (_) {}
+      attachAuthPopupHandlers(childWin);
     });
     loginWindow.webContents.on('before-input-event', (event, input) => {
       if (input.type !== 'keyDown') return;
@@ -545,9 +677,20 @@ function createLiveViewManager(electronMod, opts = {}) {
       const plat = loginPlatform;
       const elapsed = Date.now() - loginOpenedAt;
       const alreadySynced = authSyncedDuringLogin;
+      const hadPendingTimer = Boolean(authReloadTimer);
+      if (authReloadTimer) {
+        clearTimeout(authReloadTimer);
+        authReloadTimer = null;
+      }
+      const pendingPlats = Array.from(pendingReloadPlatforms);
+      pendingReloadPlatforms.clear();
       loginWindow = null;
+      loginClosedAt = Date.now();
       flushLiveCookies(sess);
-      if (!alreadySynced && elapsed >= 2500) {
+      if (hadPendingTimer) {
+        const targets = pendingPlats.length ? pendingPlats : [plat];
+        for (const p of targets) reloadActiveSlots(p);
+      } else if (!alreadySynced && elapsed >= 2500) {
         reloadActiveSlots(plat);
       }
     });
@@ -557,6 +700,8 @@ function createLiveViewManager(electronMod, opts = {}) {
 
   async function clearLoginData() {
     const sess = getLiveSession();
+    lastAuthCookieValues.clear();
+    lastPlatformReloadAt.clear();
     await sess.clearStorageData();
     await sess.clearCache().catch(() => {});
     flushLiveCookies(sess);
@@ -568,6 +713,7 @@ function createLiveViewManager(electronMod, opts = {}) {
     LIVE_PARTITION,
     isAllowedLiveEmbedUrl,
     isAllowedAuthPopupUrl,
+    detectPlatformFromUrl,
     sanitizeDesktopChromeUA,
     sync,
     reload,
@@ -575,6 +721,7 @@ function createLiveViewManager(electronMod, opts = {}) {
     openLoginWindow,
     clearLoginData,
     destroyForWindow,
+    closeAll,
   };
 }
 
@@ -582,6 +729,7 @@ module.exports = {
   LIVE_PARTITION,
   isAllowedLiveEmbedUrl,
   isAllowedAuthPopupUrl,
+  detectPlatformFromUrl,
   sanitizeDesktopChromeUA,
   createLiveViewManager,
 };

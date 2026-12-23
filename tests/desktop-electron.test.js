@@ -212,3 +212,327 @@ test('Electron live-resolver: validates Douyin & Bilibili URLs, skips HEVC, bloc
   const out = rewriteManifest('#EXTM3U\nseg1.ts\n', 'http://pull-q5.douyincdn.com/live/index.m3u8', u => '/proxy?u=' + encodeURIComponent(u));
   assert.match(out, /\/proxy\?u=http%3A%2F%2Fpull-q5\.douyincdn\.com%2Flive%2Fseg1\.ts/);
 });
+
+test('Native live-media mode: directly embeds live webpages first, skips HLS bar, unmutes on-stage slots, and supports zoom', () => {
+  const vm = require('node:vm');
+  const { createLiveViewManager } = require(path.join(REPO, 'packaging', 'electron', 'live-view-manager.js'));
+
+  // 1. Test live-view-manager zoom clamping
+  let lastZoom = 1;
+  class FakeZoomView {
+    constructor() {
+      this.webContents = {
+        _url: '',
+        isDestroyed: () => false,
+        setUserAgent: () => {},
+        setAudioMuted: () => {},
+        setZoomFactor: f => { lastZoom = f; },
+        setWindowOpenHandler: () => {},
+        on: () => {},
+        getURL: () => this.webContents._url,
+        loadURL: u => { this.webContents._url = u; return Promise.resolve(); },
+        destroy: () => {},
+      };
+    }
+    setBounds() {}
+    setVisible() {}
+  }
+  const fakeElectron = {
+    WebContentsView: FakeZoomView,
+    BrowserWindow: class {},
+    session: { fromPartition: () => ({ getUserAgent: () => 'Mozilla/5.0 Chrome/130.0', setUserAgent: () => {}, setPermissionRequestHandler: () => {} }) },
+  };
+  const mgr = createLiveViewManager(fakeElectron);
+  const hostWin = { isDestroyed: () => false, once: () => {}, contentView: { addChildView: () => {}, removeChildView: () => {} }, webContents: { send: () => {} } };
+  mgr.sync(hostWin, { slots: { 1: { enabled: true, url: 'https://live.douyin.com/80017709309', visible: true, muted: false, bounds: { x: 0, y: 0, width: 800, height: 450 } } } });
+  assert.equal(mgr.zoom(hostWin, 1, -0.1).zoomFactor, 0.9);
+  assert.equal(lastZoom, 0.9);
+  assert.equal(mgr.zoom(hostWin, 1, -2.0).zoomFactor, 0.5);
+  assert.equal(mgr.zoom(hostWin, 1, 0).zoomFactor, 1.0);
+
+  // 2. Test live-media.js prefers nativeLive over fetch('/api/resolve') when desktop liveView is supported
+  const els = new Map();
+  const makeEl = id => {
+    const obj = {
+      id,
+      hidden: false,
+      style: {},
+      textContent: '',
+      classList: { toggle() {}, add() {}, remove() {}, contains: () => false },
+      addEventListener() {},
+      pause() {},
+      load() {},
+      removeAttribute() {},
+      getBoundingClientRect: () => ({ left: 10, top: 60, width: 880, height: 500 }),
+    };
+    els.set(id, obj);
+    return obj;
+  };
+  makeEl('stage');
+  for (const p of [1, 2]) {
+    const scr = makeEl('feed-screen-' + p);
+    const vid = makeEl('feed-video-' + p);
+    vid.parentElement = scr;
+    makeEl('feed-status-' + p);
+    makeEl('feed-placeholder-' + p);
+    makeEl('feed-player-bar-' + p);
+    makeEl('feed-iframe-' + p);
+  }
+  const syncCalls = [];
+  const loginCalls = [];
+  let fetchCalled = false;
+  let state = {
+    scene: 'warmup',
+    warmupCutout: false,
+    activeSource: 1,
+    muteLiveAudio: false,
+    liveMuted1: false,
+    liveMuted2: false,
+    source1: { kind: 'douyin', url: 'https://live.douyin.com/80017709309', revision: 1 },
+    source2: { kind: 'room', url: 'https://live.bilibili.com/22637261', revision: 1 },
+  };
+  let sub = null;
+  const ctx = {
+    document: {
+      body: { classList: { add() {}, toggle() {} } },
+      getElementById: id => els.get(id) || null,
+      addEventListener() {},
+    },
+    window: {
+      BroadcastSession: { get: () => state, subscribe(fn) { sub = fn; }, set() {} },
+      JiuyuDesktop: {
+        liveView: {
+          supported: true,
+          sync: payload => syncCalls.push(payload),
+          reload() {},
+          zoom() {},
+          openLogin: plat => loginCalls.push(plat),
+          onStatus() {},
+        },
+      },
+      addEventListener() {},
+    },
+    fetch: () => { fetchCalled = true; throw new Error('should not call /api/resolve in native webpage mode'); },
+    AbortController,
+    URL,
+    setTimeout,
+    clearTimeout,
+    requestAnimationFrame: fn => { fn(); return 1; },
+    cancelAnimationFrame() {},
+    location: { href: 'http://127.0.0.1:18975/broadcast.html?output=1', origin: 'http://127.0.0.1:18975' },
+    addEventListener() {},
+  };
+  vm.runInNewContext(fs.readFileSync(path.join(REPO, 'live-media.js'), 'utf8'), ctx);
+  sub(state);
+
+  assert.equal(fetchCalled, false, 'Native webpage broadcast window must embed live webpages directly without calling HLS /api/resolve');
+  const lastSync = syncCalls[syncCalls.length - 1];
+  assert.equal(lastSync.slots[1].enabled, true);
+  assert.equal(lastSync.slots[1].url, 'https://live.douyin.com/80017709309');
+  assert.equal(lastSync.slots[1].visible, true);
+  assert.equal(lastSync.slots[1].muted, false, 'On-stage A slot must allow native webpage volume control');
+  assert.equal(lastSync.slots[2].enabled, true);
+  assert.equal(lastSync.slots[2].url, 'https://live.bilibili.com/22637261');
+  assert.equal(lastSync.slots[2].visible, true);
+  assert.equal(lastSync.slots[2].muted, false, 'On-stage B slot in warmup must allow native webpage volume control');
+  assert.equal(els.get('feed-player-bar-1').hidden, true, 'Custom HLS control bar must stay hidden in native webpage mode');
+
+  // Switch to ready scene (only slot 1 active): slot 2 must hide and mute automatically
+  state = { ...state, scene: 'ready', activeSource: 1 };
+  sub(state);
+  const readySync = syncCalls[syncCalls.length - 1];
+  assert.equal(readySync.slots[1].visible, true);
+  assert.equal(readySync.slots[1].muted, false);
+  assert.equal(readySync.slots[2].visible, false);
+  assert.equal(readySync.slots[2].muted, true);
+
+  // Platform auto-detection on login button
+  ctx.window.JiuyuNativeTools.login(1);
+  ctx.window.JiuyuNativeTools.login(2);
+  assert.deepEqual(loginCalls, ['douyin', 'bilibili']);
+});
+
+test('Broadcast-only packaged layout (05): resolveWebRoot & server serve broadcast.html without studio.html', async () => {
+  const mainSrc = fs.readFileSync(path.join(REPO, 'packaging', 'electron', 'main.js'), 'utf8');
+  assert.match(mainSrc, /existsSync\(path\.join\(bundled,\s*'broadcast\.html'\)\)/, 'resolveWebRoot must recognize bundled web/ containing broadcast.html without studio.html');
+
+  const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'jiuyu-pkg05-'));
+  try {
+    const appDir = path.join(tmpRoot, 'resources', 'app');
+    const webDir = path.join(appDir, 'web');
+    fs.mkdirSync(webDir, { recursive: true });
+    fs.writeFileSync(path.join(webDir, 'broadcast.html'), '<!doctype html><div id="stage">OK</div>', 'utf8');
+    fs.writeFileSync(path.join(appDir, 'app-mode.json'), JSON.stringify({ mode: 'broadcast' }), 'utf8');
+
+    const srv = createDesktopServer({
+      webRoot: webDir,
+      appDir,
+      preferredPorts: [0],
+    });
+    const handle = await srv.start();
+    try {
+      const health = await httpRequest(handle.port, '/api/health');
+      assert.equal(health.status, 200);
+      assert.equal(JSON.parse(health.body.toString('utf8')).webRootReady, true);
+
+      const bc = await httpRequest(handle.port, '/broadcast.html?output=1');
+      assert.equal(bc.status, 200);
+      assert.match(bc.body.toString('utf8'), /id="stage"/);
+
+      const rootRes = await httpRequest(handle.port, '/');
+      assert.equal(rootRes.status, 200);
+      assert.match(rootRes.body.toString('utf8'), /id="stage"/);
+    } finally {
+      await handle.close();
+    }
+  } finally {
+    fs.rmSync(tmpRoot, { recursive: true, force: true });
+  }
+});
+
+test('Douyin/platform login hygiene: ASCII Chrome UA, Sec-CH-UA, storage-access permission, auth popups & auto-reload after login', async () => {
+  const {
+    createLiveViewManager,
+    sanitizeDesktopChromeUA,
+    isAllowedAuthPopupUrl,
+  } = require(path.join(REPO, 'packaging', 'electron', 'live-view-manager.js'));
+
+  // 1. Must strip Chinese productName (e.g. 旧雨杯S2赛事客户端/2.0.0), Electron token, and minor build number
+  const dirtyWinUA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) 旧雨杯S2赛事客户端/2.0.0 Chrome/130.0.6723.191 Electron/33.4.11 Safari/537.36';
+  const cleanWinUA = sanitizeDesktopChromeUA(dirtyWinUA);
+  assert.equal(cleanWinUA, 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36');
+  assert.equal(/[^\x20-\x7E]/.test(cleanWinUA), false, 'UA must be strictly printable ASCII');
+
+  const dirtyMacUA = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) 旧雨杯S2赛事客户端/2.0.0 Chrome/130.0.6723.191 Electron/33.4.11 Safari/537.36';
+  assert.equal(
+    sanitizeDesktopChromeUA(dirtyMacUA),
+    'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36'
+  );
+
+  // 2. Auth popup URL allowlist must permit ByteDance/WeChat/QQ verification & SSO popups, while rejecting unrelated origins
+  assert.equal(typeof isAllowedAuthPopupUrl, 'function');
+  assert.equal(isAllowedAuthPopupUrl('https://sso.douyin.com/login/'), true);
+  assert.equal(isAllowedAuthPopupUrl('https://open.weixin.qq.com/connect/qrconnect?appid=123'), true);
+  assert.equal(isAllowedAuthPopupUrl('https://verify.snssdk.com/captcha'), true);
+  assert.equal(isAllowedAuthPopupUrl('https://evil.example.com/phish'), false);
+
+  // 3. Session setup must configure Sec-CH-UA + zh-CN Accept-Language + storage-access permission + auto-reload on login cookie/close
+  let uaArgs = null;
+  let beforeSendHandler = null;
+  let permHandler = null;
+  let cookieChangedHandler = null;
+  let flushCount = 0;
+  const loadCalls = [];
+  let closedLoginHandler = null;
+
+  class FakeLoginWin {
+    constructor() {
+      this._destroyed = false;
+      this.webContents = {
+        setUserAgent() {},
+        setWindowOpenHandler() {},
+        on() {},
+        toggleDevTools() {},
+        reload() {},
+      };
+    }
+    isDestroyed() { return this._destroyed; }
+    isMinimized() { return false; }
+    restore() {}
+    focus() {}
+    setMenuBarVisibility() {}
+    on(ev, fn) { if (ev === 'closed') closedLoginHandler = fn; }
+    loadURL() { return Promise.resolve(); }
+  }
+
+  class FakeSlotView {
+    constructor() {
+      this.webContents = {
+        _url: '',
+        isDestroyed: () => false,
+        setUserAgent() {},
+        setAudioMuted() {},
+        setZoomFactor() {},
+        setWindowOpenHandler() {},
+        on() {},
+        getURL: () => this.webContents._url,
+        loadURL: u => { this.webContents._url = u; loadCalls.push(u); return Promise.resolve(); },
+        destroy() {},
+      };
+    }
+    setBounds() {}
+    setVisible() {}
+  }
+
+  const fakeSession = {
+    getUserAgent: () => dirtyWinUA,
+    setUserAgent: (ua, lang) => { uaArgs = { ua, lang }; },
+    setPermissionRequestHandler: fn => { permHandler = fn; },
+    webRequest: {
+      onBeforeSendHeaders: fn => { beforeSendHandler = fn; },
+    },
+    cookies: {
+      on: (ev, fn) => { if (ev === 'changed') cookieChangedHandler = fn; },
+      flushStore: () => { flushCount++; return Promise.resolve(); },
+    },
+  };
+
+  const mgr = createLiveViewManager({
+    WebContentsView: FakeSlotView,
+    BrowserWindow: FakeLoginWin,
+    session: { fromPartition: () => fakeSession },
+  });
+
+  const hostWin = {
+    isDestroyed: () => false,
+    once() {},
+    contentView: { addChildView() {}, removeChildView() {} },
+    webContents: { send() {} },
+  };
+
+  mgr.sync(hostWin, {
+    slots: {
+      1: { enabled: true, url: 'https://live.douyin.com/80017709309', visible: true, muted: false, bounds: { x: 0, y: 0, width: 800, height: 450 } },
+    },
+  });
+  assert.equal(loadCalls.length, 1);
+
+  // Verify session UA + Accept-Language + Sec-CH-UA header normalization
+  assert.equal(uaArgs.ua, cleanWinUA);
+  assert.match(String(uaArgs.lang || ''), /zh-CN/i);
+  assert.equal(typeof beforeSendHandler, 'function');
+  let modifiedHeaders = null;
+  beforeSendHandler({
+    url: 'https://live.douyin.com/passport/web/get_qrcode/',
+    requestHeaders: {
+      'User-Agent': 'Mozilla/5.0 ???S2?????/2.0.0 Chrome/130.0.6723.191',
+      'Sec-Ch-Ua': '"Not?A_Brand";v="99", "Chromium";v="130"',
+      'Accept-Language': 'en-US,en;q=0.9',
+    },
+  }, res => { modifiedHeaders = res.requestHeaders; });
+  assert.equal(modifiedHeaders['User-Agent'], cleanWinUA);
+  assert.match(modifiedHeaders['Sec-Ch-Ua'] || '', /Google Chrome/);
+  assert.match(modifiedHeaders['Accept-Language'] || '', /zh-CN/i);
+
+  // Verify storage-access permission is granted for Douyin storage-bridge iframe
+  let storageGranted = false;
+  permHandler(null, 'storage-access', ok => { storageGranted = ok; });
+  assert.equal(storageGranted, true);
+
+  // Verify opening login window + closing it flushes cookies and reloads active Douyin slot
+  mgr.openLoginWindow('douyin');
+  assert.equal(typeof cookieChangedHandler, 'function');
+  cookieChangedHandler({}, { name: 'sessionid', domain: '.douyin.com', value: 'tok123' }, 'explicit', false);
+  await new Promise(r => setTimeout(r, 950));
+  assert.ok(flushCount >= 1, 'Auth cookie arrival must flush cookie store');
+  assert.ok(loadCalls.length >= 2, 'Auth cookie arrival must auto-reload active Douyin slot');
+
+  const countBeforeClose = loadCalls.length;
+  closedLoginHandler();
+  assert.ok(flushCount >= 2, 'Closing login window must flush cookie store');
+  assert.ok(loadCalls.length >= countBeforeClose, 'Closing login window completes cleanly');
+
+  const mainSrc = fs.readFileSync(path.join(REPO, 'packaging', 'electron', 'main.js'), 'utf8');
+  assert.match(mainSrc, /disable-blink-features.*AutomationControlled/, 'main.js must disable AutomationControlled blink feature');
+  assert.match(mainSrc, /userAgentFallback/, 'main.js must sanitize app.userAgentFallback at startup');
+});

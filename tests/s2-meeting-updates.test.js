@@ -110,19 +110,19 @@ test('S2-Rule1b: 选角阶段超时在 control.html 自动随机选角（含决�
   session.takeControl();
   dirHandlers.connect();
   const st = session.get();
-  // Step 4 in new ban_pick rules is player 2 pick!
-  assert.equal(rules.sequenceFor('ban_pick')[4].player, 2);
+  // Step 4 in updated ban_pick rules is player 1 pick (A1)
+  assert.equal(rules.sequenceFor('ban_pick')[4].player, 1);
   assert.equal(rules.sequenceFor('ban_pick')[4].phase, 'pick');
   const cmd = {
-    _bpCommand: true, id: 'op_late_pick', player: 2,
+    _bpCommand: true, id: 'op_late_pick', player: 1,
     owner: st._authority.owner, term: st._authority.term,
     expectedStep: 4, expectedBpVersion: st._bpVersion, char: '安娜',
   };
-  dirHandlers.message(ch + '_bp_cmd_p2', Buffer.from(JSON.stringify(cmd)), { retain: false });
+  dirHandlers.message(ch + '_bp_cmd_p1', Buffer.from(JSON.stringify(cmd)), { retain: false });
   const after = session.get();
   assert.equal(after.step, 4, 'expired pick command must not advance step');
-  assert.equal(after._bpResults[2].accepted, false);
-  assert.match(after._bpResults[2].reason, /选择时间已到/);
+  assert.equal(after._bpResults[1].accepted, false);
+  assert.match(after._bpResults[1].reason, /选择时间已到/);
 
   // 2) control.html auto-random pick in decider mode allows mirror pick already picked by opponent
   const cHtml = read('control.html');
@@ -157,12 +157,12 @@ test('S2-Rule3: 仅保留常规 BP（新 4 禁 9 选）与决胜局（左侧先�
   assert.equal(seq.length, 26);
   // R1 Ban: A1 B1 A1 B1
   assert.deepEqual(seq.slice(0, 4).map(t => `${t.phase}:${t.player}`), ['ban:1', 'ban:2', 'ban:1', 'ban:2']);
-  // R1 Pick: B1 A2 B2 A2 B1
-  assert.deepEqual(seq.slice(4, 12).map(t => `${t.phase}:${t.player}`), ['pick:2', 'pick:1', 'pick:1', 'pick:2', 'pick:2', 'pick:1', 'pick:1', 'pick:2']);
-  // R2 Ban: B1 A1 B1 A1
-  assert.deepEqual(seq.slice(12, 16).map(t => `${t.phase}:${t.player}`), ['ban:2', 'ban:1', 'ban:2', 'ban:1']);
-  // R2 Pick: A1 B2 A2 B2 A2 B1
-  assert.deepEqual(seq.slice(16, 26).map(t => `${t.phase}:${t.player}`), ['pick:1', 'pick:2', 'pick:2', 'pick:1', 'pick:1', 'pick:2', 'pick:2', 'pick:1', 'pick:1', 'pick:2']);
+  // R1 Pick: A1 B2 A2 B2 A2 B1
+  assert.deepEqual(seq.slice(4, 14).map(t => `${t.phase}:${t.player}`), ['pick:1', 'pick:2', 'pick:2', 'pick:1', 'pick:1', 'pick:2', 'pick:2', 'pick:1', 'pick:1', 'pick:2']);
+  // R2 Ban: B1 A2 B1
+  assert.deepEqual(seq.slice(14, 18).map(t => `${t.phase}:${t.player}`), ['ban:2', 'ban:1', 'ban:1', 'ban:2']);
+  // R2 Pick: B1 A2 B2 A2 B1
+  assert.deepEqual(seq.slice(18, 26).map(t => `${t.phase}:${t.player}`), ['pick:2', 'pick:1', 'pick:1', 'pick:2', 'pick:2', 'pick:1', 'pick:1', 'pick:2']);
 
   const dec = rules.sequenceFor('decider_p1first');
   assert.equal(dec.length, 18);

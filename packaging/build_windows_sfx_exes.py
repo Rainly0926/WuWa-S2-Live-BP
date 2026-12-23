@@ -35,11 +35,14 @@ README_TEMPLATE = """旧雨杯 S2 Windows 四端单文件 EXE 版使用说明（
 版本：{version}
 默认比赛频道：{channel}
 
-一、4 个独立可执行文件（按角色分别发送，双击即用，无需安装环境，四端已自动绑定同一比赛频道）
+一、独立可执行文件（按角色分别发送，双击即用，无需安装环境，全端已自动绑定同一比赛频道）
 1. 01-导播与组织者-旧雨杯.exe  -> 发给导播 / 组织者（含 BP 控台、导播工作台、赛前双败候场、抽签、同机 OBS 与快速转场）
 2. 02-A方选手-旧雨杯.exe       -> 发给 A 方选手（锁定 P1 选角与 P1 投屏，双击即连，无需任何配置）
 3. 03-B方选手-旧雨杯.exe       -> 发给 B 方选手（锁定 P2 选角与 P2 投屏，双击即连，无需任何配置）
-4. 04-OBS单独电脑-旧雨杯.exe   -> 仅当 OBS 在单独电脑运行时使用（含纯净播出、抽签播出与动态转场）
+4. 04-OBS单独电脑-旧雨杯.exe   -> 仅当 OBS 在单独电脑使用浏览器源时使用（含纯净播出、抽签播出与动态转场）
+5. 05-导播原画网页播出窗\\旧雨杯S2-原画网页播出窗.exe -> 导播专用原生播出窗（双击直接弹出 16:9 主播出大屏，自动连同一比赛频道）：
+   - A/B 画面框内直接嵌入完整抖音 / 快手 / B站 / 虎牙 / 斗鱼真实直播网页，鼠标移进画面可直接操作平台自带的原画/蓝光、音量、关弹幕、网页全屏与扫码登录（登录态自动保存在本地 客户端数据\\ 目录）；
+   - 右键画面边缘或按 F11 可切全屏 / 1920×1080 / 1600×900 窗口尺寸，OBS 或抖音直播伴侣直接对该窗口做「窗口采集」即可推流。
 
 二、选手头像素材使用方法（已直接支持 EXE 同目录文件夹）
 1. 将选手头像图片（PNG / JPG / WebP）直接放进与 EXE 同级的「选手头像」文件夹中（文件名即显示名，如 千狐.png、旧雨.png）。
@@ -59,8 +62,8 @@ README_TEMPLATE = """旧雨杯 S2 Windows 四端单文件 EXE 版使用说明（
 2. 选手头像素材库：支持 EXE 同级「选手头像/」文件夹自动扫描与「批量导入素材」，一键设 A/B 并同步全场景与远端 OBS。
 3. 赛制精简与改正：仅保留「常规 BP（4禁9选）」与「决胜局（无禁9选·左先允许镜像）」两种模式：
    - 常规 BP（4禁9选，共 26 步）：
-     第 1 轮禁 A1→B1→A1→B1，选 B1→A2→B2→A2→B1；
-     第 2 轮禁 B1→A1→B1→A1，选 A1→B2→A2→B2→A2→B1。
+     第 1 轮禁 A1→B1→A1→B1，选 A1→B2→A2→B2→A2→B1；
+     第 2 轮禁 B1→A2→B1，选 B1→A2→B2→A2→B1。
    - 决胜局：无禁用，左方先选，3-3-3 交替各选 9 人（允许重复选角）。
 4. 独立 16 强抽签应用：已同步内置于导播端与 OBS 端，并额外提供单独的「旧雨杯S2-独立抽签应用.exe」（零联网也能与 OBS 浏览器源实时同步，支持拖拽/点选互换/上下顺延，无程序回避锁）。
 5. 导播工作台优化：清爽双栏 + 手动晋级名单可视化编辑 + 0.85s/1.0s 快节奏品牌转场 +「0 · 赛前候场」16 强双败淘汰赛对阵大屏。
@@ -139,7 +142,84 @@ def patch_stub_icon(stub_path: Path, ico_path: Path, resedit_path: Path, product
     return True
 
 
-def build_all(roles_root: Path, exe_root: Path, final_zip: Path, resedit_path: Path = None):
+def build_native_broadcast_window(obs_role_dir: Path, out_dir: Path, electron_zip: Path = None, resedit_path: Path = None, electron_dir: Path = None):
+    """Build standalone 05-导播原画网页播出窗/ bound to the exact same channel & OBS keys."""
+    electron_src = REPO / 'packaging' / 'electron'
+    ico_path = electron_src / 'assets' / 'icon.ico'
+    exe_name = '旧雨杯S2-原画网页播出窗.exe'
+    if out_dir.exists():
+        shutil.rmtree(out_dir)
+    out_dir.mkdir(parents=True, exist_ok=True)
+
+    if electron_dir is not None and electron_dir.is_dir():
+        shutil.copytree(electron_dir, out_dir, ignore=shutil.ignore_patterns('app', '.DS_Store', '__MACOSX', '._*'), dirs_exist_ok=True)
+    else:
+        with zipfile.ZipFile(electron_zip, 'r') as zf:
+            zf.extractall(out_dir)
+
+    default_asar = out_dir / 'resources' / 'default_app.asar'
+    if default_asar.exists():
+        default_asar.unlink()
+
+    # Keep Chinese & English Chromium locales only (~25 MB smaller, zero functional loss)
+    locales_dir = out_dir / 'locales'
+    if locales_dir.is_dir():
+        keep_locales = {'zh-CN.pak', 'zh-TW.pak', 'en-US.pak'}
+        for p in locales_dir.iterdir():
+            if p.is_file() and p.name not in keep_locales:
+                p.unlink()
+
+    target_exe = out_dir / exe_name
+    raw_exe = out_dir / 'electron.exe'
+    if raw_exe.is_file():
+        raw_exe.rename(target_exe)
+    assert target_exe.is_file(), f'electron exe missing inside {electron_dir or electron_zip}'
+
+    if resedit_path is not None and resedit_path.exists():
+        patch_stub_icon(
+            target_exe,
+            ico_path,
+            resedit_path,
+            '旧雨杯 · 原画网页播出窗',
+            '旧雨杯 S2 导播专用原画网页播出窗（支持抖音/快手/B站原网页直接内嵌操作）',
+        )
+    head = target_exe.read_bytes()[:4096]
+    assert head[:2] == b'MZ', 'Invalid PE header in broadcast window exe'
+
+    app_dir = out_dir / 'resources' / 'app'
+    app_dir.mkdir(parents=True, exist_ok=True)
+    for fname in ('package.json', 'main.js', 'preload.js', 'live-view-manager.js', 'live-resolver.js', 'server.js'):
+        shutil.copy2(electron_src / fname, app_dir / fname)
+    assets_src = electron_src / 'assets'
+    if assets_src.is_dir():
+        shutil.copytree(assets_src, app_dir / 'assets', ignore=shutil.ignore_patterns('.DS_Store', '__MACOSX', '._*'), dirs_exist_ok=True)
+    (app_dir / 'app-mode.json').write_text(json.dumps({'mode': 'broadcast'}, ensure_ascii=False, indent=2) + '\n', encoding='utf-8')
+
+    # Copy exact OBS web runtime (including freshly generated sync-config.js with shared channel + obs keys)
+    obs_app = obs_role_dir / '程序文件'
+    web_dest = app_dir / 'web'
+    web_dest.mkdir(parents=True, exist_ok=True)
+    skip_dirs = {'runtime', '交付资料', '__pycache__', '.runtime-live', '.git'}
+    skip_files = {'live_server.py', '启动本端.py', 'requirements-live.txt', '本端入口.html', '本端说明.html', '.DS_Store'}
+    for item in obs_app.iterdir():
+        if item.name.startswith('._') or item.name in skip_dirs or item.name in skip_files:
+            continue
+        if item.is_dir():
+            shutil.copytree(item, web_dest / item.name, ignore=shutil.ignore_patterns('.DS_Store', '__MACOSX', '._*', '*.pyc'), dirs_exist_ok=True)
+        elif item.is_file():
+            shutil.copy2(item, web_dest / item.name)
+    assert (web_dest / 'broadcast.html').is_file(), 'Missing broadcast.html in native broadcast window'
+    assert (web_dest / 'sync-config.js').is_file(), 'Missing sync-config.js in native broadcast window'
+    file_cnt = sum(1 for p in out_dir.rglob('*') if p.is_file())
+    print(f'[OK] 05-导播原画网页播出窗/{exe_name}: files={file_cnt}, exe={target_exe.stat().st_size:,}B')
+    return {
+        'exe': exe_name,
+        'files': file_cnt,
+        'exe_size': target_exe.stat().st_size,
+    }
+
+
+def build_all(roles_root: Path, exe_root: Path, final_zip: Path, resedit_path: Path = None, electron_zip: Path = None, electron_dir: Path = None):
     launcher_src = REPO / 'packaging' / 'jiuyu-launcher'
     ico_path = REPO / 'packaging' / 'electron' / 'assets' / 'icon.ico'
     exe_root.mkdir(parents=True, exist_ok=True)
@@ -211,6 +291,17 @@ def build_all(roles_root: Path, exe_root: Path, final_zip: Path, resedit_path: P
             }
             print(f'[OK] {exe_name}: build={binfo["id"]}, files={len(files_map)}, stub={len(stub)}B ({_sha256_bytes(stub)[:12]}), total={exe_path.stat().st_size:,}B')
 
+    # 5b. Optionally build 05-导播原画网页播出窗/ bound to exact same channel & OBS keys
+    native_dir_name = '05-导播原画网页播出窗'
+    native_dir = exe_root / native_dir_name
+    if (electron_dir is not None and electron_dir.is_dir()) or (electron_zip is not None and electron_zip.is_file()):
+        obs_role_dir = roles_root / ROLE_SPECS[3][0]
+        stub_report[native_dir_name] = build_native_broadcast_window(
+            obs_role_dir, native_dir, electron_zip=electron_zip, resedit_path=resedit_path, electron_dir=electron_dir
+        )
+    elif native_dir.exists():
+        shutil.rmtree(native_dir)
+
     # 6. Write updated Windows EXE README & top-level 选手头像 folder (CRLF + UTF-8 BOM for Windows Notepad)
     readme_path = exe_root / '使用说明-Windows-EXE版.txt'
     readme_text = README_TEMPLATE.format(version=VERSION, channel=default_channel)
@@ -257,6 +348,32 @@ def build_all(roles_root: Path, exe_root: Path, final_zip: Path, resedit_path: P
             av_tip_info.compress_type = zipfile.ZIP_DEFLATED
             av_tip_info.flag_bits |= 0x800
             zf.writestr(av_tip_info, avatars_tip.read_bytes())
+
+            if native_dir.is_dir():
+                nd_root = zipfile.ZipInfo(_nfc(f'{root_folder}/{native_dir_name}/'), date_time=_dos_time(native_dir))
+                nd_root.create_system = 0
+                nd_root.external_attr = 0x10
+                nd_root.compress_type = zipfile.ZIP_STORED
+                nd_root.flag_bits |= 0x800
+                zf.writestr(nd_root, b'')
+                for p in sorted(native_dir.rglob('*')):
+                    if any(part in EXCLUDE_NAMES or part.startswith('._') for part in p.parts):
+                        continue
+                    rel_p = _nfc(f'{root_folder}/{native_dir_name}/{p.relative_to(native_dir).as_posix()}')
+                    if p.is_dir():
+                        di = zipfile.ZipInfo(rel_p + '/', date_time=_dos_time(p))
+                        di.create_system = 0
+                        di.external_attr = 0x10
+                        di.compress_type = zipfile.ZIP_STORED
+                        di.flag_bits |= 0x800
+                        zf.writestr(di, b'')
+                    elif p.is_file():
+                        fi = zipfile.ZipInfo(rel_p, date_time=_dos_time(p))
+                        fi.create_system = 0
+                        fi.external_attr = 0x20
+                        fi.compress_type = zipfile.ZIP_DEFLATED
+                        fi.flag_bits |= 0x800
+                        zf.writestr(fi, p.read_bytes())
         os.chmod(tmp_zip, 0o644)
         os.replace(tmp_zip, final_zip)
     finally:
@@ -272,5 +389,7 @@ if __name__ == '__main__':
     parser.add_argument('--exe-root', type=Path, default=Path('/Users/macbook/Desktop/旧雨杯S2-最新正式版/03-Windows四端单文件EXE'))
     parser.add_argument('--output-zip', type=Path, default=Path('/Users/macbook/Desktop/旧雨杯S2-Windows四端EXE-正式版.zip'))
     parser.add_argument('--resedit-path', type=Path, default=None, help='可选：resedit 模块目录，用于写入自定义图标与版本信息')
+    parser.add_argument('--electron-zip', type=Path, default=None, help='可选：electron-v*-win32-x64.zip 路径，构建 05-导播原画网页播出窗')
+    parser.add_argument('--electron-dir', type=Path, default=None, help='可选：已解压的 Electron Win64 运行目录，快速复用构建 05-导播原画网页播出窗')
     args = parser.parse_args()
-    build_all(args.roles_root, args.exe_root, args.output_zip, resedit_path=args.resedit_path)
+    build_all(args.roles_root, args.exe_root, args.output_zip, resedit_path=args.resedit_path, electron_zip=args.electron_zip, electron_dir=args.electron_dir)

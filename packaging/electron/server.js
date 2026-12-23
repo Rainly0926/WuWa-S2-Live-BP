@@ -333,7 +333,7 @@ function createDesktopServer(options = {}) {
         service: 'jiuyu-desktop',
         port: boundPort,
         externalAvatarDir,
-        webRootReady: fs.existsSync(path.join(webRoot, 'studio.html')),
+        webRootReady: fs.existsSync(path.join(webRoot, 'broadcast.html')) || fs.existsSync(path.join(webRoot, 'studio.html')),
       });
       return;
     }
@@ -409,7 +409,8 @@ function createDesktopServer(options = {}) {
       }
     }
 
-    const staticTarget = safeResolveUnder(webRoot, reqPath === '/' ? 'start.html' : reqPath);
+    const fallbackEntry = fs.existsSync(path.join(webRoot, 'start.html')) ? 'start.html' : 'broadcast.html';
+    const staticTarget = safeResolveUnder(webRoot, reqPath === '/' ? fallbackEntry : reqPath);
     if (!staticTarget) {
       sendText(res, 403, 'Forbidden');
       return;

@@ -5,7 +5,7 @@ const path = require('node:path');
 const electron = require('electron');
 const { app, BrowserWindow, Menu, clipboard, desktopCapturer, dialog, ipcMain, session, shell } = electron;
 const { createDesktopServer } = require('./server');
-const { createLiveViewManager, isAllowedLiveEmbedUrl } = require('./live-view-manager');
+const { createLiveViewManager, isAllowedLiveEmbedUrl, sanitizeDesktopChromeUA } = require('./live-view-manager');
 
 const APP_TITLE = '旧雨杯 S2 · 赛事客户端';
 const BG_COLOR = '#06101c';
@@ -25,6 +25,10 @@ try {
   }
 } catch (_) {}
 app.commandLine.appendSwitch('autoplay-policy', 'no-user-gesture-required');
+app.commandLine.appendSwitch('disable-blink-features', 'AutomationControlled');
+try {
+  app.userAgentFallback = sanitizeDesktopChromeUA(app.userAgentFallback);
+} catch (_) {}
 // 比赛进行中主进程出现未捕获异常/未处理 Promise 拒绝时只记录，不弹错误框、不中断本机服务
 process.on('uncaughtException', err => { try { console.error('[uncaughtException]', err && err.stack || err); } catch (_) {} });
 process.on('unhandledRejection', err => { try { console.error('[unhandledRejection]', err && err.stack || err); } catch (_) {} });
@@ -43,9 +47,49 @@ function getCliArgValue(prefix) {
   return found ? found.slice(prefix.length) : '';
 }
 
+function readAppMode() {
+  const cliMode = getCliArgValue('--mode=').trim().toLowerCase();
+  if (cliMode === 'broadcast' || cliMode === 'launcher') return cliMode;
+  try {
+    const modeFile = path.join(__dirname, 'app-mode.json');
+    if (fs.existsSync(modeFile)) {
+      const parsed = JSON.parse(fs.readFileSync(modeFile, 'utf8'));
+      if (parsed && parsed.mode === 'broadcast') return 'broadcast';
+    }
+  } catch (_) {}
+  return 'launcher';
+}
+
+function readExternalChannelOverride(baseDir) {
+  const candidates = [
+    path.join(baseDir, '比赛频道.txt'),
+    path.join(path.dirname(baseDir), '比赛频道.txt'),
+  ];
+  for (const p of candidates) {
+    try {
+      if (!fs.existsSync(p)) continue;
+      const raw = fs.readFileSync(p, 'utf8').replace(/^\uFEFF/, '').trim();
+      if (/^[A-Za-z0-9_-]{3,100}$/.test(raw)) return raw;
+    } catch (_) {}
+  }
+  return '';
+}
+
+function resolveBroadcastAvatarDir(baseDir) {
+  const parentAv = path.join(path.dirname(baseDir), '选手头像');
+  try {
+    if (fs.existsSync(parentAv) && fs.statSync(parentAv).isDirectory()) return parentAv;
+  } catch (_) {}
+  const localAv = path.join(baseDir, '选手头像');
+  try {
+    if (fs.existsSync(localAv) && fs.statSync(localAv).isDirectory()) return localAv;
+  } catch (_) {}
+  return '';
+}
+
 function resolveWebRoot() {
   const bundled = path.join(__dirname, 'web');
-  if (fs.existsSync(path.join(bundled, 'studio.html'))) return bundled;
+  if (fs.existsSync(path.join(bundled, 'broadcast.html')) || fs.existsSync(path.join(bundled, 'studio.html'))) return bundled;
   return path.resolve(__dirname, '..', '..');
 }
 
@@ -100,7 +144,8 @@ function isAllowedLocalUrl(rawUrl) {
   }
 }
 
-function attachWindowQoL(win) {
+function attachWindowQoL(win, opts = {}) {
+  const isBroadcastChrome = Boolean(opts.isBroadcastChrome);
   win.webContents.on('context-menu', (_event, params) => {
     const template = [];
     if (params.isEditable) {
@@ -114,16 +159,36 @@ function attachWindowQoL(win) {
     } else if (params.selectionText) {
       template.push({ label: '复制', role: 'copy' });
     }
+    if (isBroadcastChrome) {
+      if (template.length) template.push({ type: 'separator' });
+      template.push(
+        { label: '窗口尺寸：1920×1080', click: () => { try { win.setFullScreen(false); win.setContentSize(1920, 1080); } catch (_) {} } },
+        { label: '窗口尺寸：1600×900', click: () => { try { win.setFullScreen(false); win.setContentSize(1600, 900); } catch (_) {} } },
+        { label: '窗口尺寸：1280×720', click: () => { try { win.setFullScreen(false); win.setContentSize(1280, 720); } catch (_) {} } },
+        { label: '全屏 / 退出全屏 (F11)', click: () => { try { win.setFullScreen(!win.isFullScreen()); } catch (_) {} } },
+        { type: 'separator' },
+        { label: '刷新 A 路直播网页', click: () => liveViewManager.reload(win, 1) },
+        { label: '刷新 B 路直播网页', click: () => liveViewManager.reload(win, 2) },
+        { type: 'separator' },
+        { label: '登录抖音原画（扫码一次持久保存）', click: () => liveViewManager.openLoginWindow('douyin') },
+        { label: '登录 B站原画', click: () => liveViewManager.openLoginWindow('bilibili') },
+        { label: '登录快手原画', click: () => liveViewManager.openLoginWindow('kuaishou') },
+        { label: '清除直播登录缓存', click: () => { liveViewManager.clearLoginData().catch(() => {}); } },
+      );
+    }
     template.push(
       { type: 'separator' },
-      { label: '刷新当前页面', click: () => win.webContents.reload() }
+      { label: '刷新播出画面 (F5)', click: () => win.webContents.reload() }
     );
     Menu.buildFromTemplate(template).popup({ window: win });
   });
 
   win.webContents.on('before-input-event', (event, input) => {
     if (input.type !== 'keyDown') return;
-    if (input.key === 'F12') {
+    if (input.key === 'F11') {
+      try { win.setFullScreen(!win.isFullScreen()); } catch (_) {}
+      event.preventDefault();
+    } else if (input.key === 'F12') {
       win.webContents.toggleDevTools();
       event.preventDefault();
     } else if (input.key === 'F5' || ((input.control || input.meta) && input.key.toLowerCase() === 'r')) {
@@ -203,13 +268,15 @@ function openChildWindow(opts = {}) {
   return { ok: true, reused: false };
 }
 
-function createMainWindow() {
+function createMainWindow(mode, baseDir) {
+  const isDirectBroadcast = mode === 'broadcast';
   mainWindow = new BrowserWindow({
-    width: 1260,
-    height: 860,
-    minWidth: 980,
-    minHeight: 680,
-    title: APP_TITLE,
+    width: isDirectBroadcast ? 1600 : 1260,
+    height: isDirectBroadcast ? 900 : 860,
+    minWidth: isDirectBroadcast ? 960 : 980,
+    minHeight: isDirectBroadcast ? 540 : 680,
+    useContentSize: isDirectBroadcast,
+    title: isDirectBroadcast ? '旧雨杯 S2 · 原画网页播出窗' : APP_TITLE,
     icon: resolveIconPath(),
     backgroundColor: BG_COLOR,
     autoHideMenuBar: true,
@@ -223,7 +290,7 @@ function createMainWindow() {
     },
   });
   mainWindow.setMenuBarVisibility(false);
-  attachWindowQoL(mainWindow);
+  attachWindowQoL(mainWindow, { isBroadcastChrome: isDirectBroadcast });
 
   mainWindow.once('ready-to-show', () => {
     if (!getCliArgValue('--smoke-test-out=')) {
@@ -232,7 +299,15 @@ function createMainWindow() {
   });
 
   mainWindow.on('close', event => {
-    if (isQuitting || getCliArgValue('--smoke-test-out=')) return;
+    if (isQuitting || isDirectBroadcast || getCliArgValue('--smoke-test-out=')) {
+      isQuitting = true;
+      liveViewManager.destroyForWindow(mainWindow);
+      for (const w of childWindows.values()) {
+        if (!w.isDestroyed()) w.destroy();
+      }
+      childWindows.clear();
+      return;
+    }
     const openCount = Array.from(childWindows.values()).filter(w => !w.isDestroyed()).length;
     if (openCount > 0) {
       const choice = dialog.showMessageBoxSync(mainWindow, {
@@ -257,11 +332,20 @@ function createMainWindow() {
   });
 
   mainWindow.on('closed', () => {
+    liveViewManager.destroyForWindow(mainWindow);
     mainWindow = null;
   });
 
-  mainWindow.loadURL(`${serverBaseUrl}/desktop-home.html`).catch(err => {
-    dialog.showErrorBox('旧雨杯 S2 启动失败', `无法加载主界面：${err.message}`);
+  const cliStart = getCliArgValue('--start-url=').trim();
+  let startUrl = `${serverBaseUrl}/desktop-home.html`;
+  if (cliStart && cliStart.startsWith('/')) {
+    startUrl = `${serverBaseUrl}${cliStart}`;
+  } else if (isDirectBroadcast) {
+    const extCh = readExternalChannelOverride(baseDir);
+    startUrl = `${serverBaseUrl}/broadcast.html?output=1` + (extCh ? `&channel=${encodeURIComponent(extCh)}` : '');
+  }
+  mainWindow.loadURL(startUrl).catch(err => {
+    dialog.showErrorBox('旧雨杯 S2 启动失败', `无法加载播出界面：${err.message}`);
   });
 }
 
@@ -323,6 +407,12 @@ function registerIpc() {
     if (!isAllowedLocalUrl(event.senderFrame?.url || '')) return { ok: false, error: '非法来源' };
     const win = BrowserWindow.fromWebContents(event.sender);
     return liveViewManager.reload(win, slot);
+  });
+
+  ipcMain.handle('jiuyu:live-view-zoom', (event, payload) => {
+    if (!isAllowedLocalUrl(event.senderFrame?.url || '')) return { ok: false, error: '非法来源' };
+    const win = BrowserWindow.fromWebContents(event.sender);
+    return liveViewManager.zoom(win, payload?.slot, payload?.delta);
   });
 
   ipcMain.handle('jiuyu:live-open-login', (event, platform) => {
@@ -400,14 +490,17 @@ if (!gotLock) {
 
   app.whenReady().then(async () => {
     Menu.setApplicationMenu(null);
+    const appMode = readAppMode();
     const webRoot = resolveWebRoot();
     const baseDir = resolveExternalBaseDir();
-    externalAvatarDir = ensureAvatarDir(baseDir);
+    externalAvatarDir = appMode === 'broadcast' ? resolveBroadcastAvatarDir(baseDir) : ensureAvatarDir(baseDir);
 
     const preferredPortArg = Number.parseInt(getCliArgValue('--port='), 10);
     const preferredPorts = Number.isInteger(preferredPortArg) && preferredPortArg >= 0
       ? [preferredPortArg]
-      : [18965, 18966, 18967, 18968, 18969, 18970, 0];
+      : (appMode === 'broadcast'
+        ? [18975, 18976, 18977, 18978, 18979, 0]
+        : [18965, 18966, 18967, 18968, 18969, 18970, 0]);
 
     const srv = createDesktopServer({
       webRoot,
@@ -434,7 +527,7 @@ if (!gotLock) {
         }
       });
     } catch (_) {}
-    createMainWindow();
+    createMainWindow(appMode, baseDir);
     runSmokeTestIfRequested();
   }).catch(err => {
     dialog.showErrorBox('旧雨杯 S2 启动失败', `无法启动内置本机服务：${err.message}`);

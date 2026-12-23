@@ -178,6 +178,9 @@
       }
     };
   }
+  const LIVE_QUALITIES=['auto','origin','uhd','hd','sd','ld','md'];
+  function normalizeLiveQuality(v){return LIVE_QUALITIES.includes(v)?v:'auto';}
+  function normalizeLiveVol(v){return Number.isFinite(v)?Math.max(0,Math.min(1,Math.round(v*100)/100)):0.8;}
   function normalize(value){
     const s = value && typeof value === 'object' && !Array.isArray(value) ? value : {};
     const squad1=teamNumber(s.squad1),squad2=teamNumber(s.squad2);
@@ -185,6 +188,9 @@
     return {scene:scenes.includes(s.scene) ? s.scene : 'bp', p1avatar:safeAvatar(s.p1avatar), p2avatar:safeAvatar(s.p2avatar),
       volume:Number.isFinite(s.volume) ? Math.max(0,Math.min(0.7,s.volume)) : 0.3,
       activeSource:s.activeSource===2?2:1,source1:sourceConfig(s.source1),source2:sourceConfig(s.source2),roomUrl1:roomUrl(s.roomUrl1),roomUrl2:roomUrl(s.roomUrl2),muteLiveAudio:s.muteLiveAudio===true,sourceAudio:s.muteLiveAudio!==true,
+      liveVol1:normalizeLiveVol(s.liveVol1),liveVol2:normalizeLiveVol(s.liveVol2),
+      liveMuted1:s.liveMuted1===true,liveMuted2:s.liveMuted2===true,
+      liveQuality1:normalizeLiveQuality(s.liveQuality1),liveQuality2:normalizeLiveQuality(s.liveQuality2),
       warmupCutout:s.warmupCutout===true,predictions:normalizePredictions(s.predictions),
       liveScore1:teamStats1[squad1-1].score,liveScore2:teamStats2[squad2-1].score,
       squad1,squad2,teamStats1,teamStats2,waitingClock:waitingClock(s.waitingClock),
@@ -220,7 +226,7 @@
   }
   // Merge independent edits per field. Counter use accumulates per actor in a
   // reset generation, so concurrent consumes count once and replays are safe.
-  const fields=['scene','p1avatar','p2avatar','volume','activeSource','source1','source2','roomUrl1','roomUrl2','muteLiveAudio','warmupCutout','predictions','squad1','squad2','waitingClock','casters','platformUrls1.douyin','platformUrls1.kuaishou','platformUrls1.bilibili','platformUrls2.douyin','platformUrls2.kuaishou','platformUrls2.bilibili','activePlatform','matchScore1','matchScore2','matchScoreTouched','matchScoreAt','resultWinner','scheduleData','promotionData','prematchData'];
+  const fields=['scene','p1avatar','p2avatar','volume','activeSource','source1','source2','roomUrl1','roomUrl2','muteLiveAudio','liveVol1','liveVol2','liveMuted1','liveMuted2','liveQuality1','liveQuality2','warmupCutout','predictions','squad1','squad2','waitingClock','casters','platformUrls1.douyin','platformUrls1.kuaishou','platformUrls1.bilibili','platformUrls2.douyin','platformUrls2.kuaishou','platformUrls2.bilibili','activePlatform','matchScore1','matchScore2','matchScoreTouched','matchScoreAt','resultWinner','scheduleData','promotionData','prematchData'];
   for(const p of [1,2])for(const t of [0,1,2])for(const f of ['score','restartsRemaining','scoreAttemptsRemaining'])fields.push('teamStats'+p+'.'+t+'.'+f);
   const at=(s,path)=>path.split('.').reduce((v,k)=>v[k],s);
   function put(s,path,value){const parts=path.split('.'),last=parts.pop();parts.reduce((v,k)=>v[k],s)[last]=value;}
@@ -491,19 +497,23 @@
         <label><input type="checkbox" id="quick-audio"> 🔊 播放当前直播间声音</label>
         <label id="quick-auto-open-wrap"><input type="checkbox" id="quick-auto-open"> 🚀 切直播/热身时顺便弹外窗（默认关闭）</label>
       </div>
-      <section class="stu-native-login-bar" id="stu-native-login-bar" hidden aria-label="桌面原画原生内嵌直出">
-        <div class="stu-cap-head"><strong>🖥 桌面客户端 · 原生原画直出模式（保存链接即可直接出画，无需采集窗）</strong><span>账号仅保存本机，扫码登录一次永久原画</span></div>
-        <div class="stu-native-login-btns">
-          <button type="button" class="stu-mini-btn is-primary" data-native-login="douyin">🔑 抖音原画登录</button>
-          <button type="button" class="stu-mini-btn" data-native-login="kuaishou">🔑 快手登录</button>
-          <button type="button" class="stu-mini-btn" data-native-login="bilibili">🔑 B站登录</button>
-          <button type="button" class="stu-mini-btn" id="btn-native-clear-login">🗑 清除本机登录态</button>
-        </div>
-      </section>
-      <section class="stu-cap-strip" id="stu-cap-strip" aria-label="抖音与快手快捷上台">
-        <div class="stu-cap-head"><strong>浏览器模式 · 抖音 / 快手快捷采集上台（不会自动弹走导播页）</strong><span>桌面原画版无需点这里</span></div>
-        <div class="stu-cap-grid">${[1,2].map(p=>`<div class="stu-cap-box ${p===1?'blue':'red'}"><div class="stu-cap-top"><b>${p===1?'A':'B'} 方 · <span data-plat-owner="${p}">玩家${p===1?'一':'二'}</span></b><span class="stu-cap-pill empty" id="stu-cap-pill-${p}">未填链接</span></div><div class="stu-cap-btns"><button type="button" class="stu-cap-open" data-quick-room="${p}">① 打开直播间</button><button type="button" class="stu-cap-go" data-quick-capture="${p}">② 采集上台</button></div></div>`).join('')}</div>
-      </section>
+      <div class="stu-av-controls" aria-label="直播画质与音量调节">
+        ${[1,2].map(p=>`<div class="stu-av-row">
+          <b class="stu-av-tag ${p===1?'is-a':'is-b'}">${p===1?'A':'B'}方</b>
+          <select id="stu-live-quality-${p}" class="stu-av-sel" aria-label="${p===1?'A':'B'}方直播画质">
+            <option value="auto">自动最高</option>
+            <option value="origin">原画</option>
+            <option value="uhd">蓝光</option>
+            <option value="hd">超清</option>
+            <option value="sd">高清</option>
+            <option value="ld">标清</option>
+          </select>
+          <button type="button" class="stu-av-mute" id="stu-live-mute-${p}" data-av-mute="${p}" title="静音 / 取消静音">🔊</button>
+          <input type="range" id="stu-live-vol-${p}" class="stu-av-vol" min="0" max="100" step="1" value="80" aria-label="${p===1?'A':'B'}方直播音量">
+          <span class="stu-av-pct" id="stu-live-pct-${p}">80%</span>
+          <button type="button" class="stu-mini-btn stu-av-reload" data-av-reload="${p}" title="重新拉取该路直播流">↻ 刷新</button>
+        </div>`).join('')}
+      </div>
 
       <h4 class="stu-section-label">当前队伍（<span id="stu-squad-target">当前 A 方</span>）</h4>
       <div class="stu-team-row">${[1,2,3].map(t=>`<button type="button" class="stu-team-btn" data-quick-squad="${t}">第${t}队</button>`).join('')}</div>
@@ -911,6 +921,39 @@
   }
   function enableSourceAudio(){window.BroadcastSession.set({muteLiveAudio:false});}
   document.getElementById('quick-audio').onchange=e=>window.BroadcastSession.set({muteLiveAudio:!e.target.checked});
+  for(const p of [1,2]){
+    const qSel=document.getElementById('stu-live-quality-'+p);
+    if(qSel)qSel.onchange=()=>{
+      window.BroadcastSession.set({['liveQuality'+p]:qSel.value});
+      msg((p===1?'A':'B')+' 方清晰度已切换为：'+qSel.options[qSel.selectedIndex].text);
+    };
+    const mBtn=document.getElementById('stu-live-mute-'+p);
+    if(mBtn)mBtn.onclick=()=>{
+      const s=window.BroadcastSession.get();
+      const wasMuted=s['liveMuted'+p]===true||s.muteLiveAudio===true;
+      if(wasMuted){
+        const nextVol=(Number.isFinite(s['liveVol'+p])&&s['liveVol'+p]>0.02)?s['liveVol'+p]:0.8;
+        window.BroadcastSession.set({muteLiveAudio:false,['liveMuted'+p]:false,['liveVol'+p]:nextVol});
+        msg((p===1?'A':'B')+' 方直播声音已开启');
+      }else{
+        window.BroadcastSession.set({['liveMuted'+p]:true});
+        msg((p===1?'A':'B')+' 方直播已静音');
+      }
+    };
+    const vIn=document.getElementById('stu-live-vol-'+p);
+    if(vIn)vIn.oninput=()=>{
+      const pct=Math.max(0,Math.min(100,Number(vIn.value)||0));
+      const pctEl=document.getElementById('stu-live-pct-'+p);if(pctEl)pctEl.textContent=pct+'%';
+      window.BroadcastSession.set({...(pct>0?{muteLiveAudio:false}:{}),['liveVol'+p]:pct/100,['liveMuted'+p]:pct===0});
+    };
+    const rBtn=host.querySelector('[data-av-reload="'+p+'"]');
+    if(rBtn)rBtn.onclick=()=>{
+      const s=window.BroadcastSession.get(),src=s['source'+p];
+      if(!src||src.kind==='webrtc'){msg((p===1?'A':'B')+' 方尚未保存直播间链接');return;}
+      window.BroadcastSession.set({['source'+p]:{...src,revision:Date.now()}});
+      msg('已向播出端发送 '+(p===1?'A':'B')+' 方直播流刷新指令');
+    };
+  }
   const autoOpenCb=document.getElementById('quick-auto-open');
   if(autoOpenCb){
     try{autoOpenCb.checked=localStorage.getItem('jiuyu_auto_open_room')==='1';}catch(_){autoOpenCb.checked=false;}
@@ -1902,6 +1945,15 @@
           capPill.textContent='未填链接';capPill.className='stu-cap-pill empty';
         }
       }
+      const qSel=document.getElementById('stu-live-quality-'+p);
+      if(qSel&&document.activeElement!==qSel)qSel.value=s['liveQuality'+p]||'auto';
+      const vIn=document.getElementById('stu-live-vol-'+p),vPct=document.getElementById('stu-live-pct-'+p),mBtn=document.getElementById('stu-live-mute-'+p);
+      const sideVol=Number.isFinite(s['liveVol'+p])?s['liveVol'+p]:0.8;
+      const sideMuted=s['liveMuted'+p]===true||s.muteLiveAudio===true||sideVol<=0.001;
+      const pct=Math.round(sideVol*100);
+      if(vIn&&document.activeElement!==vIn)vIn.value=String(sideMuted?0:pct);
+      if(vPct)vPct.textContent=(sideMuted?0:pct)+'%';
+      if(mBtn)mBtn.textContent=sideMuted?'🔇':(pct<45?'🔉':'🔊');
       for(const t of [1,2,3]){
         document.getElementById('team-'+p+'-'+t).setAttribute('aria-pressed',String(t===s['squad'+p]));
         const id='team-score-'+p+'-'+t,input=document.getElementById(id);
@@ -2210,7 +2262,16 @@
     for(const p of [1,2]){
       document.getElementById('feed-'+p).classList.toggle('is-active',p===s.activeSource);
       document.getElementById('feed-'+p).setAttribute('aria-hidden',String(p!==s.activeSource));
-      const v=document.getElementById('feed-video-'+p);v.muted=window.BPLiveLayout.shouldMute(s.scene,s.sourceAudio,s.activeSource,p)||!!window.JiuyuSoundLock?.locked;v.volume=voiceDucked ? .15 : .8;
+      const v=document.getElementById('feed-video-'+p);
+      const sideVol=Number.isFinite(s['liveVol'+p])?s['liveVol'+p]:0.8;
+      const sideMuted=s['liveMuted'+p]===true||sideVol<=0.001;
+      v.muted=window.BPLiveLayout.shouldMute(s.scene,s.sourceAudio,s.activeSource,p)||sideMuted||!!window.JiuyuSoundLock?.locked;
+      v.volume=voiceDucked ? Math.min(sideVol, .15) : sideVol;
+      const volSlider=document.getElementById('feed-vol-'+p),volVal=document.getElementById('feed-vol-val-'+p),muteBtn=document.getElementById('feed-mute-'+p);
+      const pct=Math.round(sideVol*100);
+      if(volSlider&&document.activeElement!==volSlider)volSlider.value=String(sideMuted?0:pct);
+      if(volVal)volVal.textContent=(sideMuted?0:pct)+'%';
+      if(muteBtn)muteBtn.textContent=(v.muted||sideMuted)?'🔇':(pct<45?'🔉':'🔊');
       // 顶部大比分与分数条的“总分”均为三队比分之和；三队都未录入时显示 —。
       const teamScores=s['teamStats'+p].map(t=>t.score).filter(v=>Number.isFinite(v)&&v>=0);
       const totalScore=teamScores.length?teamScores.reduce((sum,v)=>sum+v,0):null;
@@ -2885,11 +2946,97 @@
 (function(){
   if(!document.getElementById('stage'))return;
   const configs={},controllers={},players={},stableTimers={},retryTimers={},versions={1:0,2:0};
+  const slotQualities={1:[],2:[]},slotActiveQuality={1:'',2:''},lastWantedQuality={1:'auto',2:'auto'};
   const nativeLive=window.JiuyuDesktop?.liveView?.supported?window.JiuyuDesktop.liveView:null;
   const nativeSlotUrls={1:'',2:''};
-  let nativeSyncRaf=0,lastNativePayload='';
+  const nativeForceReload={1:false,2:false};
+  let nativeSyncRaf=0,nativeSyncPending=false,lastNativePayload='';
+  function detectLivePlatform(raw){
+    const s=String(raw||'').toLowerCase();
+    if(/bilibili\.com|b23\.tv/.test(s))return 'bilibili';
+    if(/kuaishou\.com|gifshow\.com|chenzhongtech\.com|kwai\.com/.test(s))return 'kuaishou';
+    return 'douyin';
+  }
+  window.JiuyuNativeTools={
+    reload(p){nativeLive?.reload?.(p);},
+    login(p){
+      const s=window.BroadcastSession.get?.()||{};
+      const u=nativeSlotUrls[p]||s['source'+p]?.url||s['roomUrl'+p]||'';
+      nativeLive?.openLogin?.(detectLivePlatform(u));
+    },
+    zoom(p,delta){nativeLive?.zoom?.(p,delta);},
+  };
   function status(p,text,error=false){const el=document.getElementById('feed-status-'+p);if(el){el.textContent=text;el.classList.toggle('source-error',error);}}
   function placeholder(p,hidden){const el=document.getElementById('feed-placeholder-'+p);if(el)el.hidden=hidden;}
+  function setBarVisible(p,visible){
+    const bar=document.getElementById('feed-player-bar-'+p);
+    if(!bar)return;
+    bar.hidden=!visible;
+    if(!visible){
+      bar.classList?.remove?.('menu-open');
+      const menu=document.getElementById('feed-quality-menu-'+p);
+      if(menu)menu.hidden=true;
+    }
+  }
+  function syncPlayButton(p){
+    const video=document.getElementById('feed-video-'+p),btn=document.getElementById('feed-play-'+p);
+    if(video&&btn)btn.textContent=video.paused?'▶':'⏸';
+  }
+  function pickQualityTier(list, wanted){
+    if(!Array.isArray(list)||!list.length)return null;
+    if(wanted&&wanted!=='auto'){
+      const exact=list.find(q=>q&&q.key===wanted);
+      if(exact)return exact;
+      const order=['origin','uhd','hd','sd','ld','md'];
+      const wantIdx=order.indexOf(wanted);
+      if(wantIdx>=0){
+        for(let i=wantIdx;i<order.length;i++){
+          const cand=list.find(q=>q&&q.key===order[i]);
+          if(cand)return cand;
+        }
+      }
+    }
+    return list[0];
+  }
+  function renderQualityMenu(p){
+    const wrap=document.getElementById('feed-quality-wrap-'+p);
+    const btn=document.getElementById('feed-quality-btn-'+p);
+    const menu=document.getElementById('feed-quality-menu-'+p);
+    const list=slotQualities[p]||[];
+    if(!wrap||!btn||!menu)return;
+    if(!list.length){wrap.hidden=true;menu.hidden=true;return;}
+    wrap.hidden=false;
+    const active=list.find(q=>q.key===slotActiveQuality[p])||list[0];
+    btn.textContent=active?.label||'原画';
+    if(typeof menu.replaceChildren!=='function'||typeof document.createElement!=='function')return;
+    menu.replaceChildren();
+    list.forEach(item=>{
+      const opt=document.createElement('button');
+      opt.type='button';
+      opt.className='fpb-qopt'+(item.key===active?.key?' is-active':'');
+      opt.textContent=item.label;
+      opt.onclick=e=>{
+        e.stopPropagation();
+        menu.hidden=true;
+        document.getElementById('feed-player-bar-'+p)?.classList.remove('menu-open');
+        if(item.key===slotActiveQuality[p])return;
+        window.BroadcastSession.set({['liveQuality'+p]:item.key});
+        applyQualityTier(p, item);
+      };
+      menu.appendChild(opt);
+    });
+  }
+  function applyQualityTier(p, tier){
+    if(!tier||!tier.playback)return;
+    const video=document.getElementById('feed-video-'+p);
+    if(!video)return;
+    slotActiveQuality[p]=tier.key;
+    renderQualityMenu(p);
+    const cfg=(window.BroadcastSession.get?.()||{})['source'+p]||{};
+    status(p,(cfg.kind==='douyin'?'抖音直播 · ':cfg.kind==='room'?'B站直播 · ':'直播流 · ')+'正在切换到'+tier.label+'…');
+    // 切换清晰度时重建全新 Hls 实例，避免不同清晰度分片 PTS/DTS 时间戳冲突导致缓冲卡死
+    start(p, cfg, {retryCount:0, forceRefresh:false, directPlayback:tier.playback, directTier:tier});
+  }
   function isNativeCoverBlocking(){
     const cover=document.getElementById('scene-cover');
     if(cover&&cover.classList.contains('active'))return true;
@@ -2905,15 +3052,21 @@
     const slots={};
     for(const p of [1,2]){
       const url=nativeSlotUrls[p]||'';
-      const screen=document.getElementById('feed-video-'+p)?.parentElement;
+      const screen=document.getElementById('feed-screen-'+p)||document.getElementById('feed-video-'+p)?.parentElement;
       const rect=screen?screen.getBoundingClientRect():null;
       const onStage=Boolean(url&&allowScene&&!blocking&&rect&&rect.width>=40&&rect.height>=40&&(s.scene==='warmup'||s.activeSource===p));
-      const muted=window.BPLiveLayout?.shouldMute?window.BPLiveLayout.shouldMute(s.scene,s.sourceAudio,s.activeSource,p):true;
+      // 画面在台前可见时放开网页自带声音，让导播直接在直播间原网页内调音量/静音；
+      // 仅当切走场景、隐藏某一路，或在导播台主动点了静音时才强制静音，避免后台串音。
+      const sideMuted=s['liveMuted'+p]===true||s.muteLiveAudio===true;
+      const muted=!onStage||sideMuted;
+      const forceReload=Boolean(nativeForceReload[p]);
+      nativeForceReload[p]=false;
       slots[p]={
         enabled:Boolean(url),
         url,
         visible:onStage,
-        muted:muted||!onStage,
+        muted,
+        ...(forceReload?{forceReload:true}:{}),
         bounds:rect?{x:Math.round(rect.left),y:Math.round(rect.top),width:Math.max(1,Math.round(rect.width)),height:Math.max(1,Math.round(rect.height))}:{x:0,y:0,width:0,height:0}
       };
     }
@@ -2924,18 +3077,19 @@
   }
   function scheduleNativeSync(force=false){
     if(!nativeLive)return;
-    if(force){cancelAnimationFrame(nativeSyncRaf);nativeSyncRaf=0;syncNativeViews(true);return;}
-    if(nativeSyncRaf)return;
-    nativeSyncRaf=requestAnimationFrame(()=>{nativeSyncRaf=0;syncNativeViews(false);});
+    if(force){cancelAnimationFrame(nativeSyncRaf);nativeSyncRaf=0;nativeSyncPending=false;syncNativeViews(true);return;}
+    if(nativeSyncPending)return;
+    nativeSyncPending=true;
+    nativeSyncRaf=requestAnimationFrame(()=>{nativeSyncRaf=0;nativeSyncPending=false;syncNativeViews(false);});
   }
   if(nativeLive){
     document.body.classList.add('native-live-embed');
     nativeLive.onStatus?.(ev=>{
       const p=Number(ev?.slot);if(p!==1&&p!==2)return;
       if(!nativeSlotUrls[p])return;
-      if(ev.state==='ready'){placeholder(p,true);status(p,'原生原画已接入（窗内可调原画/全屏）');}
-      else if(ev.state==='loading'){status(p,'正在加载原生直播间…');}
-      else if(ev.state==='error'){placeholder(p,false);status(p,'直播间加载失败：'+(ev.message||'请检查网络或点刷新'),true);}
+      if(ev.state==='ready'){placeholder(p,true);status(p,'直播间原网页已接入（画面内直接调画质/音量）');}
+      else if(ev.state==='loading'){status(p,'正在加载直播间原网页…');}
+      else if(ev.state==='error'){placeholder(p,false);status(p,'直播间网页加载失败：'+(ev.message||'请检查网络或点刷新'),true);}
     });
     window.addEventListener('resize',()=>scheduleNativeSync());
     window.addEventListener('jiuyu-stage-layout-change',()=>scheduleNativeSync(true));
@@ -2948,97 +3102,129 @@
       try{nativeLive.sync({slots:{1:{enabled:false,url:'',visible:false,muted:true,bounds:{x:0,y:0,width:0,height:0}},2:{enabled:false,url:'',visible:false,muted:true,bounds:{x:0,y:0,width:0,height:0}}}});}catch(_){}
     });
   }
-  async function start(p,config,budget={retryCount:0}){
+  async function start(p,config,budget={retryCount:0,forceRefresh:false}){
     const version=++versions[p],video=document.getElementById('feed-video-'+p);
+    const keepTiers=Boolean(budget.directPlayback&&Array.isArray(slotQualities[p])&&slotQualities[p].length);
     clearTimeout(stableTimers[p]);delete stableTimers[p];
     clearTimeout(retryTimers[p]);delete retryTimers[p];
     controllers[p]?.abort();controllers[p]=new AbortController();players[p]?.destroy();delete players[p];
-    video.pause();video.srcObject=null;video.removeAttribute('src');video.load();video.style.display='none';placeholder(p,false);
+    video.pause();video.srcObject=null;video.removeAttribute('src');video.load();
+    if(!keepTiers){video.style.display='none';placeholder(p,false);slotQualities[p]=[];slotActiveQuality[p]='';renderQualityMenu(p);}
     if(config.kind==='webrtc'){
       nativeSlotUrls[p]='';scheduleNativeSync(true);
+      setBarVisible(p,false);
       const iframe=document.getElementById('feed-iframe-'+p);
       if(iframe){iframe.style.display='none';iframe.src='about:blank';}
       status(p,'等待选手投屏');return;
     }
     {const iframe=document.getElementById('feed-iframe-'+p);if(iframe){iframe.style.display='none';iframe.src='about:blank';}}
-    nativeSlotUrls[p]='';scheduleNativeSync(true);
-    const signal=controllers[p].signal;
     const isLiveRoom=(config.kind==='room'||config.kind==='douyin');
+    // 原画网页播出窗：直播间链接直接嵌入平台原网页（抖音/快手/B站/虎牙/斗鱼），可在画面内直接操作原网页画质/音量/弹幕/登录
+    if(nativeLive&&isLiveRoom&&config.url){
+      video.style.display='none';
+      placeholder(p,true);
+      setBarVisible(p,false);
+      if(nativeSlotUrls[p]===config.url)nativeForceReload[p]=true;
+      nativeSlotUrls[p]=config.url;
+      status(p,'正在加载直播间原网页…');
+      scheduleNativeSync(true);
+      return;
+    }
+    nativeSlotUrls[p]='';scheduleNativeSync(true);
+    setBarVisible(p,true);
+    const signal=controllers[p].signal;
     // 重试额度用尽后不再永久放弃：每 15 秒后台重新解析并接入（覆盖主播断流重连、未开播后开播、网络恢复）
     function giveUp(){
       if(!isLiveRoom&&/^(?:\/|\.\/)/.test(config.url||''))return;
       clearTimeout(retryTimers[p]);
-      retryTimers[p]=setTimeout(()=>{delete retryTimers[p];if(version!==versions[p])return;budget.retryCount=0;start(p,config,budget);},15000);
+      retryTimers[p]=setTimeout(()=>{delete retryTimers[p];if(version!==versions[p])return;budget.retryCount=0;budget.forceRefresh=true;delete budget.directPlayback;delete budget.directTier;start(p,config,budget);},15000);
     }
-    status(p,isLiveRoom?'正在直连直播流…':'正在连接视频来源');
+    status(p,keepTiers&&budget.directTier?.label?('正在切换到'+budget.directTier.label+'…'):(isLiveRoom?'正在直连直播流…':'正在连接视频来源'));
     async function play(){
-      try{await video.play();}
+      try{await video.play();syncPlayButton(p);}
       catch(error){
+        syncPlayButton(p);
         if(version!==versions[p]||error.name==='AbortError')return;
         if(error.name==='NotAllowedError'){
           if(!video.muted&&window.JiuyuSoundLock){
             video.muted=true;
             window.JiuyuSoundLock.blocked(video);
             status(p,'画面已接入（静音）· 点一下页面开启声音');
-            try{await video.play();}catch(_){}
+            try{await video.play();syncPlayButton(p);}catch(_){}
           }else status(p,'点击页面启用视频播放');
         }
         else{placeholder(p,false);status(p,'视频播放失败，请检查来源后重新应用',true);}
       }
     }
     try{
-      let url=config.url;
+      let url=budget.directPlayback||config.url;
       const absolute=new URL(url,location.href),isLocal=absolute.origin===location.origin||['localhost','127.0.0.1','[::1]'].includes(absolute.hostname);
-      if(isLiveRoom||!isLocal){
-        const response=await fetch(isLiveRoom?'/api/resolve':'/api/media',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({url}),signal});
+      if(!budget.directPlayback&&(isLiveRoom||!isLocal)){
+        const reqBody=isLiveRoom?{url,refresh:Boolean(budget.forceRefresh)}:{url};
+        const response=await fetch(isLiveRoom?'/api/resolve':'/api/media',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(reqBody),signal});
         if([404,501].includes(response.status)){
           if(nativeLive&&isLiveRoom&&config.url){
-            nativeSlotUrls[p]=config.url;placeholder(p,true);status(p,'原生原画已接入（窗内可调原画/全屏）');scheduleNativeSync(true);return;
+            nativeSlotUrls[p]=config.url;placeholder(p,true);setBarVisible(p,false);status(p,'原生原画已接入（窗内可调原画/全屏）');scheduleNativeSync(true);return;
           }
-          throw Error('链接播放需要先启动本机赛事服务（旧雨杯S2.exe 或四端启动器）');
+          throw Error('链接播放需要先启动本机赛事服务（双击 01-导播或 04-OBS 启动）');
         }
         const data=await response.json();
         if(!response.ok){
           const errMsg=data.error||'直播解析失败';
-          // 桌面客户端遇到快手/虎牙/需登录抖音房等无法直连 HLS 的情况，自动无感切到原生内嵌窗口直出
           if(nativeLive&&isLiveRoom&&config.url&&!/未开播|不存在/.test(errMsg)){
-            nativeSlotUrls[p]=config.url;placeholder(p,true);status(p,'原生原画已接入（窗内可调原画/全屏）');scheduleNativeSync(true);return;
+            nativeSlotUrls[p]=config.url;placeholder(p,true);setBarVisible(p,false);status(p,'原生原画已接入（窗内可调原画/全屏）');scheduleNativeSync(true);return;
           }
           throw Error(errMsg);
         }
-        url=data.playback;
+        const tiers=Array.isArray(data.qualities)&&data.qualities.length?data.qualities:[{key:data.quality||'origin',label:'原画',playback:data.playback}];
+        slotQualities[p]=tiers;
+        const wanted=(window.BroadcastSession.get?.()||{})['liveQuality'+p]||'auto';
+        const chosen=pickQualityTier(tiers, wanted)||tiers[0];
+        slotActiveQuality[p]=chosen.key;
+        renderQualityMenu(p);
+        url=chosen.playback||data.playback;
       }
       if(version!==versions[p])return;
       const isHLS=isLiveRoom||/\.m3u8(?:\?|$)/i.test(url)||/\.m3u8(?:\?|$)/i.test(config.url);
-      video.onplaying=()=>{if(version!==versions[p])return;video.style.display='block';placeholder(p,true);status(p,config.kind==='douyin'?'抖音直播流已直连（原画/高清）':'画面已接入');clearTimeout(stableTimers[p]);stableTimers[p]=setTimeout(()=>{if(version===versions[p])budget.retryCount=0;},30000);};
-      video.onwaiting=()=>{if(version===versions[p]){clearTimeout(stableTimers[p]);status(p,'视频缓冲中');}};
+      video.onplaying=()=>{
+        if(version!==versions[p])return;
+        video.style.display='block';placeholder(p,true);setBarVisible(p,true);syncPlayButton(p);
+        const curTier=(slotQualities[p]||[]).find(q=>q.key===slotActiveQuality[p]);
+        const qLbl=curTier?.label?'（'+curTier.label+'）':'';
+        status(p,config.kind==='douyin'?'抖音直播已直连'+qLbl:config.kind==='room'?'B站直播已直连'+qLbl:'画面已接入');
+        clearTimeout(stableTimers[p]);stableTimers[p]=setTimeout(()=>{if(version===versions[p])budget.retryCount=0;},30000);
+      };
+      video.onpause=()=>{if(version===versions[p])syncPlayButton(p);};
+      video.onwaiting=()=>{if(version===versions[p]){clearTimeout(stableTimers[p]);status(p,'视频缓冲中…');}};
       video.onended=()=>{if(version===versions[p])status(p,'视频已结束');};
-      function renewSource(){
+      function renewSource(forceFresh=false){
         if(version!==versions[p]||budget.retryCount>=3)return false;
         budget.retryCount++;
+        budget.forceRefresh=forceFresh;
+        delete budget.directPlayback;
+        delete budget.directTier;
         start(p,config,budget);
         return true;
       }
       video.onerror=()=>{
         if(version!==versions[p])return;
         clearTimeout(stableTimers[p]);
-        // Native HLS does not expose HTTP status; retry source resolution with
-        // the same bounded budget when its proxied playlist becomes unusable.
-        if(isHLS&&(isLiveRoom||!isLocal)&&renewSource())return;
+        if(isHLS&&(isLiveRoom||!isLocal)&&renewSource(true))return;
         if(nativeLive&&isLiveRoom&&config.url){
-          nativeSlotUrls[p]=config.url;placeholder(p,true);status(p,'原生原画已接入（窗内可调原画/全屏）');scheduleNativeSync(true);return;
+          nativeSlotUrls[p]=config.url;placeholder(p,true);setBarVisible(p,false);status(p,'原生原画已接入（窗内可调原画/全屏）');scheduleNativeSync(true);return;
         }
-        video.style.display='none';placeholder(p,false);status(p,'视频播放失败，请检查来源后重新应用',true);giveUp();
+        video.style.display='none';placeholder(p,false);status(p,'视频播放失败，请检查来源后点刷新重连',true);giveUp();
       };
       if(isHLS&&window.Hls?.isSupported()){
         const hls=new Hls({lowLatencyMode:true,backBufferLength:20,maxBufferLength:15,abrEwmaDefaultEstimate:8000000,startLevel:-1});players[p]=hls;
         hls.on(Hls.Events.ERROR,(_,data)=>{
           if(version!==versions[p])return;
-          const expired=[data.response?.code,data.networkDetails?.status,data.response?.status].includes(410);
+          const code=data.response?.code||data.networkDetails?.status||data.response?.status;
+          const expired=[403,404,410].includes(code);
           if(expired){
             clearTimeout(stableTimers[p]);
-            if(renewSource())return;
-            video.style.display='none';status(p,'直播流已断开，请重新应用来源',true);placeholder(p,false);hls.destroy();delete players[p];giveUp();return;
+            if(renewSource(true))return;
+            video.style.display='none';status(p,'直播流已断开，正在后台重连…',true);placeholder(p,false);hls.destroy();delete players[p];giveUp();return;
           }
           if(data.fatal){
             clearTimeout(stableTimers[p]);
@@ -3057,9 +3243,9 @@
             }
             if(nativeLive&&isLiveRoom&&config.url){
               hls.destroy();delete players[p];
-              nativeSlotUrls[p]=config.url;placeholder(p,true);status(p,'原生原画已接入（窗内可调原画/全屏）');scheduleNativeSync(true);return;
+              nativeSlotUrls[p]=config.url;placeholder(p,true);setBarVisible(p,false);status(p,'原生原画已接入（窗内可调原画/全屏）');scheduleNativeSync(true);return;
             }
-            video.style.display='none';status(p,'直播流已断开，请重新应用来源',true);placeholder(p,false);hls.destroy();delete players[p];giveUp();
+            video.style.display='none';status(p,'直播流已断开，15秒后自动重连（或点刷新）',true);placeholder(p,false);hls.destroy();delete players[p];giveUp();
           }
         });
         hls.loadSource(url);hls.attachMedia(video);hls.on(Hls.Events.MANIFEST_PARSED,()=>{if(version===versions[p])play();});
@@ -3068,13 +3254,95 @@
     }catch(error){
       if(error.name!=='AbortError'&&version===versions[p]){
         if(nativeLive&&isLiveRoom&&config.url&&!/未开播|不存在/.test(error.message||'')){
-          nativeSlotUrls[p]=config.url;placeholder(p,true);status(p,'原生原画已接入（窗内可调原画/全屏）');scheduleNativeSync(true);return;
+          nativeSlotUrls[p]=config.url;placeholder(p,true);setBarVisible(p,false);status(p,'原生原画已接入（窗内可调原画/全屏）');scheduleNativeSync(true);return;
         }
         status(p,error.message,true);giveUp();
       }
     }
   }
-  window.BroadcastSession.subscribe(s=>{for(const p of [1,2]){const config=s['source'+p],serialized=JSON.stringify(config);if(configs[p]!==serialized){configs[p]=serialized;start(p,config);}}scheduleNativeSync();});
+  // ── 播控条交互（仿抖音原画播控条：播放/暂停、刷新、清晰度菜单、声音滑条、铺满/完整、全屏） ──
+  for(const p of [1,2]){
+    const bar=document.getElementById('feed-player-bar-'+p);
+    bar?.addEventListener?.('click',e=>e.stopPropagation());
+    const playBtn=document.getElementById('feed-play-'+p);
+    if(playBtn)playBtn.onclick=()=>{
+      const v=document.getElementById('feed-video-'+p);if(!v)return;
+      if(v.paused)v.play().catch(()=>{});else v.pause();
+      syncPlayButton(p);
+    };
+    const reloadBtn=document.getElementById('feed-reload-'+p);
+    if(reloadBtn)reloadBtn.onclick=()=>{
+      const cfg=(window.BroadcastSession.get?.()||{})['source'+p];
+      if(cfg&&cfg.kind!=='webrtc')start(p,cfg,{retryCount:0,forceRefresh:true});
+    };
+    const qBtn=document.getElementById('feed-quality-btn-'+p);
+    const qMenu=document.getElementById('feed-quality-menu-'+p);
+    if(qBtn&&qMenu)qBtn.onclick=e=>{
+      e.stopPropagation();
+      const willOpen=qMenu.hidden;
+      qMenu.hidden=!willOpen;
+      bar?.classList?.toggle?.('menu-open',willOpen);
+    };
+    const muteBtn=document.getElementById('feed-mute-'+p);
+    if(muteBtn)muteBtn.onclick=()=>{
+      const s=window.BroadcastSession.get?.()||{};
+      const curMuted=s['liveMuted'+p]===true||s.muteLiveAudio===true;
+      if(curMuted){
+        window.JiuyuSoundLock?.unlock?.();
+        const nextVol=(Number.isFinite(s['liveVol'+p])&&s['liveVol'+p]>0.02)?s['liveVol'+p]:0.8;
+        window.BroadcastSession.set?.({muteLiveAudio:false,['liveMuted'+p]:false,['liveVol'+p]:nextVol});
+      }else{
+        window.BroadcastSession.set?.({['liveMuted'+p]:true});
+      }
+    };
+    const volSlider=document.getElementById('feed-vol-'+p);
+    if(volSlider)volSlider.oninput=()=>{
+      const pct=Math.max(0,Math.min(100,Number(volSlider.value)||0));
+      const v=pct/100;
+      const lbl=document.getElementById('feed-vol-val-'+p);if(lbl)lbl.textContent=pct+'%';
+      if(pct>0)window.JiuyuSoundLock?.unlock?.();
+      window.BroadcastSession.set?.({
+        ...(pct>0?{muteLiveAudio:false}:{}),
+        ['liveVol'+p]:v,
+        ['liveMuted'+p]:pct===0
+      });
+    };
+    const fitBtn=document.getElementById('feed-fit-'+p);
+    if(fitBtn)fitBtn.onclick=()=>{
+      const scr=document.getElementById('feed-screen-'+p);if(!scr)return;
+      const contain=scr.classList?.toggle?.('is-fit-contain');
+      fitBtn.textContent=contain?'完整':'铺满';
+    };
+    const fsBtn=document.getElementById('feed-fs-'+p);
+    if(fsBtn)fsBtn.onclick=()=>{
+      const scr=document.getElementById('feed-screen-'+p);if(!scr)return;
+      if(document.fullscreenElement===scr)document.exitFullscreen?.().catch(()=>{});
+      else scr.requestFullscreen?.().catch(()=>{});
+    };
+  }
+  document.addEventListener?.('click',()=>{
+    for(const p of [1,2]){
+      const m=document.getElementById('feed-quality-menu-'+p);if(m)m.hidden=true;
+      document.getElementById('feed-player-bar-'+p)?.classList?.remove?.('menu-open');
+    }
+  });
+  window.BroadcastSession.subscribe(s=>{
+    for(const p of [1,2]){
+      const config=s['source'+p],serialized=JSON.stringify(config);
+      const wantedQ=s['liveQuality'+p]||'auto';
+      if(configs[p]!==serialized){
+        configs[p]=serialized;
+        lastWantedQuality[p]=wantedQ;
+        start(p,config,{retryCount:0,forceRefresh:false});
+      }else if(lastWantedQuality[p]!==wantedQ){
+        lastWantedQuality[p]=wantedQ;
+        const tiers=slotQualities[p]||[];
+        const chosen=pickQualityTier(tiers, wantedQ);
+        if(chosen&&chosen.key!==slotActiveQuality[p])applyQualityTier(p, chosen);
+      }
+    }
+    scheduleNativeSync();
+  });
   addEventListener('click',()=>{for(const p of [1,2]){const v=document.getElementById('feed-video-'+p);if(v.src||v.srcObject)v.play().catch(()=>{});}});
 })();
 

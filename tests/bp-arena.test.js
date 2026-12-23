@@ -3,25 +3,25 @@ const assert=require('node:assert/strict');
 const A=require('../bp-arena.js');
 const {sequenceFor,stageBoundaries}=require('../bp-rules.js');
 const seq=sequenceFor('ban_pick'),decider=sequenceFor('decider_p1first');
-test('两轮禁选按 A先禁B先选 / B先禁A先选 顺序进行，每方 9 选 4 禁',()=>{
- assert.deepEqual(stageBoundaries('ban_pick'),[4,12,16]);
- assert.deepEqual(seq.map(turn=>turn.player).join(''),'12122112211221211221122112');
+test('两轮禁选按最新 26 步顺序进行，每方 9 选 4 禁',()=>{
+ assert.deepEqual(stageBoundaries('ban_pick'),[4,14,18]);
+ assert.deepEqual(seq.map(turn=>turn.player).join(''),'12121221122112211221122112');
  for(const player of [1,2]){
   assert.equal(seq.filter(s=>s.player===player&&s.phase==='pick').length,9);
   assert.equal(seq.filter(s=>s.player===player&&s.phase==='ban').length,4);
  }
 });
 test('首轮次轮禁用显示真实选手与轮次，撤销后摘要回到上一操作',()=>{
- const input={p1name:'左方选手',p2name:'右方选手',step:12,mode:'ban_pick'};
+ const input={p1name:'左方选手',p2name:'右方选手',step:14,mode:'ban_pick'};
  const before=JSON.stringify(input),v=A.describe(input,seq);
  assert.equal(v.player,2);assert.equal(v.name,'右方选手');assert.equal(v.round,2);assert.equal(v.phase,'ban');
- assert.equal(A.describe({...input,step:11},seq).phase,'pick');
+ assert.equal(A.describe({...input,step:13},seq).phase,'pick');
  assert.equal(A.describe({...input,step:0},seq).round,1);
  assert.equal(JSON.stringify(input),before);
 });
 test('常规禁选为两轮，决胜局模式为三轮（左侧先选）',()=>{
  assert.equal(A.describe({step:4},seq).round,1);
- assert.equal(A.describe({step:16},seq).round,2);
+ assert.equal(A.describe({step:18},seq).round,2);
  assert.equal(A.describe({step:25},seq).round,2);
  assert.equal(A.describe({step:12,mode:'decider_p1first'},decider).round,3);
  assert.equal(A.describe({step:0,mode:'decider_p1first'},decider).player,1);
@@ -78,11 +78,11 @@ test('从已确认的时间线恢复最近选中角色，而不把禁用当作�
  assert.deepEqual(A.latestPick(wrong),{char:{name:'今汐'},type:'pick-p1'});
 });
 test('describe 省略 sequence 时使用对应赛制默认序列，第二轮禁用刷新恢复上一选中角色',()=>{
- const v=A.describe({step:13,p1name:'甲方',p2name:'乙方',mode:'ban_pick'});
+ const v=A.describe({step:15,p1name:'甲方',p2name:'乙方',mode:'ban_pick'});
  assert.equal(v.done,false);assert.equal(v.phase,'ban');assert.equal(v.round,2);assert.equal(v.player,1);assert.equal(v.name,'甲方');
- const phase2BanState={step:14,mode:'ban_pick',p1bans:[{name:'散华'},{name:'白芷'},{name:'安可'}],p2bans:[{name:'维里奈'},{name:'丹瑾'},{name:'桃祈'}],p1picks:[{name:'今汐'},{name:'长离'},{name:'折枝'}],p2picks:[{name:'忌炎'},{name:'吟霖'},{name:'相里要'}],bpTimeline:[
-  {step:5,player:1,phase:'pick',char:{name:'今汐'}},{step:11,player:2,phase:'pick',char:{name:'忌炎'}},
-  {step:12,player:2,phase:'ban',char:{name:'桃祈'}},{step:13,player:1,phase:'ban',char:{name:'安可'}}
+ const phase2BanState={step:16,mode:'ban_pick',p1bans:[{name:'散华'},{name:'白芷'},{name:'安可'}],p2bans:[{name:'维里奈'},{name:'丹瑾'},{name:'桃祈'}],p1picks:[{name:'今汐'},{name:'长离'},{name:'折枝'}],p2picks:[{name:'忌炎'},{name:'吟霖'},{name:'相里要'}],bpTimeline:[
+  {step:4,player:1,phase:'pick',char:{name:'今汐'}},{step:13,player:2,phase:'pick',char:{name:'忌炎'}},
+  {step:14,player:2,phase:'ban',char:{name:'桃祈'}},{step:15,player:1,phase:'ban',char:{name:'安可'}}
  ]};
  assert.deepEqual(A.latestPick(phase2BanState),{char:{name:'忌炎'},type:'pick-p2'});
 });

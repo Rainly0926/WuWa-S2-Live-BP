@@ -137,13 +137,19 @@ body::before {
 .pab-selected-img { width: 46px; height: 52px; object-fit: cover; border: 1px solid var(--gold-hex); border-radius: 3px; box-shadow: 0 0 12px var(--gold-glow); }
 .pab-selected-img[hidden] { display: none; }
 .pab-lock-btn {
-  padding: 10px 32px; border-radius: 4px; cursor: pointer;
-  font-family: var(--font-title); font-size: 14px; font-weight: 700; letter-spacing: 3px;
+  padding: 10px 36px; border-radius: 4px; cursor: pointer;
+  font-family: var(--font-title); font-size: 15px; font-weight: 700; letter-spacing: 6px; text-indent: 6px;
   border: 1px solid var(--blue-team); background: rgba(0, 210, 255, 0.2); color: var(--blue-team);
-  transition: all 0.2s;
+  transition: all 0.2s; min-width: 132px;
 }
 .pab-lock-btn:hover:not(:disabled) { background: var(--blue-team); color: #000; box-shadow: 0 0 20px var(--blue-glow); }
-.pab-lock-btn:disabled { opacity: 0.25; cursor: not-allowed; border-color: rgba(255, 255, 255, 0.15); color: var(--text-muted); }
+.pab-lock-btn.is-ban {
+  border-color: var(--ban-red); background: rgba(255, 34, 51, 0.22); color: #ff6b7a;
+}
+.pab-lock-btn.is-ban:hover:not(:disabled) {
+  background: var(--ban-red); color: #fff; box-shadow: 0 0 20px rgba(255, 34, 51, 0.6);
+}
+.pab-lock-btn:disabled { opacity: 0.28; cursor: not-allowed; border-color: rgba(255, 255, 255, 0.15); color: var(--text-muted); background: rgba(255, 255, 255, 0.04); }
 
 /* 双方实时阵容迷你概览 (Roster Mini Bar) */
 #roster-overview {
@@ -279,7 +285,7 @@ body::before {
     <div class="pab-right-ctrl">
       <img class="pab-selected-img" id="pab-selected-img" alt="" hidden>
       <div class="pab-selected-name" id="pab-selected-text">— 未选择 —</div>
-      <button class="pab-lock-btn" id="lock-btn" onclick="confirmLock()" disabled>锁 定 角 色</button>
+      <button class="pab-lock-btn" id="lock-btn" onclick="confirmLock()" disabled>禁用</button>
     </div>
   </div>
 
@@ -716,24 +722,26 @@ function confirmLock(){
   if(bpAuthoritySession){
     const locked = selectedHero;
     if(bpAuthoritySession.submit(myPlayer,locked)){
+      const actLabel = cur.phase === 'ban' ? '已禁用' : '已确认';
       optimisticLock = { step: S.step, player: myPlayer, phase: cur.phase, char: locked, lockedAt: bpNow() };
       selectedHero = null;
       syncSelectedThumb();
       document.getElementById('lock-btn').disabled=true;
       document.getElementById('pab-selected-text').textContent='— 未选择 —';
       renderAll();
-      bpStatus('● 已锁定：' + locked.name);
-      showToast('已锁定: ' + locked.name);
+      bpStatus('● ' + actLabel + '：' + locked.name);
+      showToast(actLabel + ': ' + locked.name);
     }else{
       showToast(bpAuthoritySession.hasPendingCommand?.()?'操作正在同步中，请稍候':'同步未就绪或主导播未上线，操作未提交');
     }
     return;
   }
   const next=JSON.parse(JSON.stringify(S)),arrKey='p'+cur.player+(cur.phase==='ban'?'bans':'picks'),locked=selectedHero;
+  const actLabel=cur.phase==='ban'?'已禁用':'已确认';
   next[arrKey]=[...(next[arrKey]||[]),locked];next.bpTimeline=[...(Array.isArray(next.bpTimeline)?next.bpTimeline:[]),{step:next.step,player:cur.player,phase:cur.phase,char:locked}];
   next.step++;next.done=next.step>=seq.length;delete next.preview;next.timerStart=Date.now();
   if(!saveState(next))return;
-  selectedHero=null;syncSelectedThumb();document.getElementById('lock-btn').disabled=true;document.getElementById('pab-selected-text').textContent='— 未选择 —';renderAll();showToast('已锁定: '+locked.name);
+  selectedHero=null;syncSelectedThumb();document.getElementById('lock-btn').disabled=true;document.getElementById('pab-selected-text').textContent='— 未选择 —';renderAll();showToast(actLabel+': '+locked.name);
 }
 function bpDiscardPending(){
   if(typeof confirm==='function'&&!confirm('请先暂停并与主导播核对当前回合。清除只移除本机待确认标记；已发出的请求仍可能被执行，也不会撤销已锁定角色。确定清除？'))return;
@@ -879,22 +887,36 @@ function renderAll(){
   const isMyTurn = !isDone && seq[VS.step].player === myPlayer;
 
   const badge = document.getElementById('ph-turn-badge');
+  const lockBtn = document.getElementById('lock-btn');
   if(isDone){
     badge.textContent = 'BP 完成'; badge.className = 'ph-state-badge done';
     document.getElementById('pab-phase-name').textContent = 'BP 环节已全部结束';
     document.getElementById('pab-phase-hint').textContent = '请准备进入游戏对局';
-  } else if(isMyTurn){
-    const cur = seq[VS.step];
-    badge.textContent = '你的回合 · ' + (cur.phase === 'ban' ? '禁用' : '选择');
-    badge.className = 'ph-state-badge your-turn';
-    document.getElementById('pab-phase-name').textContent = '正在轮到你进行 · ' + (cur.phase === 'ban' ? '【禁用】' : '【选择】');
-    document.getElementById('pab-phase-hint').textContent = '请在下方列表点击心仪的角色，然后点击右侧「锁定角色」';
+    if(lockBtn){
+      lockBtn.textContent = '已完成';
+      lockBtn.classList?.remove?.('is-ban', 'is-pick');
+    }
   } else {
     const cur = seq[VS.step];
-    badge.textContent = '等待对方操作...';
-    badge.className = 'ph-state-badge wait';
-    document.getElementById('pab-phase-name').textContent = '正在轮到 玩家' + cur.player + ' 进行 ' + (cur.phase === 'ban' ? '【禁用】' : '【选择】');
-    document.getElementById('pab-phase-hint').textContent = '请稍候，对方正在思考选择中';
+    const isBan = cur.phase === 'ban';
+    if(lockBtn){
+      lockBtn.textContent = isBan ? '禁用' : '确认';
+      lockBtn.classList?.toggle?.('is-ban', isBan);
+      lockBtn.classList?.toggle?.('is-pick', !isBan);
+    }
+    if(isMyTurn){
+      badge.textContent = '你的回合 · ' + (isBan ? '禁用' : '选择');
+      badge.className = 'ph-state-badge your-turn';
+      document.getElementById('pab-phase-name').textContent = '正在轮到你进行 · ' + (isBan ? '【禁用】' : '【选择】');
+      document.getElementById('pab-phase-hint').textContent = isBan
+        ? '请在下方列表点击要禁用的角色，然后点击右侧「禁用」'
+        : '请在下方列表点击心仪的角色，然后点击右侧「确认」';
+    } else {
+      badge.textContent = '等待对方操作...';
+      badge.className = 'ph-state-badge wait';
+      document.getElementById('pab-phase-name').textContent = '正在轮到 玩家' + cur.player + ' 进行 ' + (isBan ? '【禁用】' : '【选择】');
+      document.getElementById('pab-phase-hint').textContent = '请稍候，对方正在思考选择中';
+    }
   }
 
   renderTimer();

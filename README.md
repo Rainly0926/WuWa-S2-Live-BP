@@ -5,6 +5,15 @@
 
 ---
 
+## Windows 五端公开版
+
+[下载 Windows x64 五端公开版 ZIP（约 470 MB）](https://github.com/Rainly0926/WuWa-S2-Live-BP/releases/download/windows-s2-2026.12.08-wuwa63-public.1/JiuyuCup-S2-Windows-Five-Clients-Public.zip)
+
+1. **启动**。完整解压后双击对应的 EXE。01 是导播端，02 和 03 分别是 A 方和 B 方选手端，04 是独立 OBS 端，05 是原画播出窗。请保留 05 的整个文件夹。直接启动默认进入本机彩排。
+2. **联机**。由组织者用 Chrome 或 Edge 打开包内的 `生成联机配置.html`，生成一组配置并按角色分发。各端保留 JSON 文件名，放到对应 EXE 同一目录，然后重启客户端。
+
+---
+
 ## ✨ 核心特性（2026.12.08 正式版）
 
 1. **🎮 全角色 62 人池 + 双赛制实时同步 BP 对决**

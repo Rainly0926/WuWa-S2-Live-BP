@@ -10,22 +10,52 @@
   let netStatus=topic?'远程同步连接中':'本机同步模式',status=netStatus;
   function read(){try{const raw=localStorage.getItem(key);return raw?S.decode(JSON.parse(raw)):null;}catch(e){return null;}}
   env=read()||(()=>{try{return S.decode(JSON.parse(localStorage.getItem(legacyKey)||'{}'));}catch(e){return env;}})();
+  let blocked=null,writeFailed=false,sendFailed=false,confirmed=false;
+  const measured=new WeakMap();
+  function sizeOf(value){
+    if(!measured.has(value))measured.set(value,S.measure(value));
+    return measured.get(value);
+  }
+  function inspect(base,next){
+    const info=sizeOf(next);
+    if(!topic||info.bytes<=info.imageLimit)return {...info,blocked:null};
+    const old=sizeOf(base);
+    // Reserve room for score/scene changes. An already oversized older setup
+    // must be able to recover incrementally without losing any other field.
+    const hard=info.bytes>info.limit&&info.bytes>=old.bytes;
+    const reserve=info.images>old.images&&info.bytes>=old.bytes;
+    const reason=hard||reserve?{bytes:info.bytes,allowed:hard?info.limit:info.imageLimit,kind:hard?'limit':'reserve'}:null;
+    return {...info,blocked:reason};
+  }
+  function syncInfo(){
+    const info=sizeOf(env);
+    const phase=writeFailed?'storage':!topic?'local':info.bytes>info.limit?'oversize':
+      !ready||!client?.connected?'offline':env.pending&&writable?(sendFailed?'failed':'sending'):confirmed?'sent':'connected';
+    return {...info,groups:{...info.groups},blocked:blocked&&{...blocked},phase,remote:!!topic,
+      pending:!!(topic&&writable&&env.pending),ready:!!(ready&&client?.connected)};
+  }
   function notify(){listeners.forEach(fn=>fn(M.normalize(env.state),status));}
   function persist(next){
-    try{localStorage.setItem(key,JSON.stringify(S.encode(next,true)));return true;}
-    catch(e){status='保存失败：本地空间不足或存储不可用';notify();return false;}
+    try{localStorage.setItem(key,JSON.stringify(S.encode(next,true)));writeFailed=false;return true;}
+    catch(e){writeFailed=true;status='保存失败：本地空间不足或存储不可用';notify();return false;}
   }
   function send(){
     if(!writable||!ready||!client?.connected||!env.pending)return;
+    if(sizeOf(env).bytes>sizeOf(env).limit)return;
     const payload=S.fingerprint(env),transport=client;
     try{transport.publish(topic,payload,{qos:1,retain:true},error=>{
       if(transport!==client)return;
-      if(error){status='比分已保存，远程同步待重试';notify();return;}
       const stored=read();
-      if(stored&&S.fingerprint(stored)===payload&&S.fingerprint(env)===payload){
-        const confirmed={...env,pending:false};if(persist(confirmed)){env=confirmed;status=netStatus;notify();}
+      if(!stored||S.fingerprint(stored)!==payload||S.fingerprint(env)!==payload)return;
+      if(!env.pending){
+        // Another tab can have persisted the ACK before this callback.
+        if(!error&&!confirmed&&!stored.pending){confirmed=true;notify();}
+        return;
       }
-    });}catch(e){status='比分已保存，远程同步待重试';notify();}
+      if(error){sendFailed=true;status='本机已保存，发送失败，可手动重试';notify();return;}
+      const acked={...env,pending:false};
+      if(persist(acked)){env=acked;confirmed=true;sendFailed=false;status=netStatus;notify();}
+    });}catch(e){sendFailed=true;status='本机已保存，发送失败，可手动重试';notify();}
   }
   function accept(raw,fromStorage=false){
     if(typeof raw!=='string'||raw.length>260000)return;
@@ -34,21 +64,53 @@
     const incoming=S.decode(data),stored=read(),base=stored?S.merge(env,stored):env;
     const next=S.merge(base,incoming),wire=S.fingerprint(next),remoteWire=S.fingerprint(incoming);
     next.pending=writable&&(wire===remoteWire?(fromStorage?incoming.pending:false):true);
-    if(wire===S.fingerprint(env)&&next.pending===env.pending)return;
+    if(wire===S.fingerprint(env)&&next.pending===env.pending){
+      // Matching retained data after a reload confirms this exact snapshot
+      // even if no local content changed. Local storage alone proves no delivery.
+      if(!fromStorage&&!confirmed&&!next.pending&&wire===remoteWire){confirmed=true;notify();}
+      return;
+    }
+    sendFailed=false;
+    confirmed=!fromStorage&&!next.pending&&wire===remoteWire;
     if(fromStorage&&stored&&wire===S.fingerprint(stored)){env={...next,pending:writable&&stored.pending};status=netStatus;notify();send();return;}
     if(persist(next)){env=next;status=netStatus;notify();send();}
     else if(!fromStorage){syncBlocked=true;ready=false;netStatus='本地保存失败，暂停远程发布；修复存储后请刷新';status=netStatus;notify();}
   }
+  function currentBase(){
+    const stored=read();return stored?S.merge(env,stored):env;
+  }
+  function edited(base,patch){
+    const changes=typeof patch==='function'?patch(M.normalize(base.state)):patch;
+    return changes===null?null:S.edit(base,changes,actor,Date.now());
+  }
   function commit(makeNext){
     if(!writable){status='只读身份：比分与场景由主导播控制';notify();return false;}
-    const stored=read(),base=stored?S.merge(env,stored):env,next=makeNext(base);
+    const base=currentBase(),next=makeNext(base);
+    if(next===null)return false;
+    blocked=inspect(base,next).blocked;
+    if(blocked){
+      status='本次未保存，请先优化图片或换用更小的素材';
+      notify();return false;
+    }
     if(!persist(next))return false;
-    env=next;status=netStatus;notify();send();return true;
+    env=next;sendFailed=false;status=netStatus;notify();send();return true;
   }
   window.BroadcastSession={
     get:()=>M.normalize(env.state),
     subscribe(fn){listeners.add(fn);fn(M.normalize(env.state),status);return ()=>listeners.delete(fn);},
-    set(patch){return commit(base=>S.edit(base,typeof patch==='function'?patch(M.normalize(base.state)):patch,actor,Date.now()));},
+    syncInfo,
+    preview(patch){
+      const base=currentBase(),result=inspect(base,edited(base,patch)||base);
+      return {...result,groups:{...result.groups}};
+    },
+    retry(){
+      if(!writable||syncInfo().phase!=='failed')return false;
+      // Never replay an older tab's failed write over a more recent edit.
+      const latest=read();
+      if(!latest||S.fingerprint(latest)!==S.fingerprint(env)||!latest.pending)return false;
+      sendFailed=false;status=netStatus;notify();send();return true;
+    },
+    set(patch){return commit(base=>edited(base,patch));},
     counter(kind,action,player=env.state.activeSource,team=env.state['squad'+player]){return commit(base=>S.consume(base,kind,action,actor,Date.now(),player,team));}
   };
   addEventListener('storage',e=>{if(e.key===key)accept(e.newValue,true);});
@@ -60,7 +122,7 @@
     }
     function dropAndRetry(transport,msgText){
       if(transport!==client)return;
-      ready=false;probe=null;client=null;
+      ready=false;probe=null;client=null;confirmed=false;sendFailed=false;
       // Never let mqtt.js replay its old retained outgoingStore before our
       // application-level handshake on a reused connection.
       try{transport.end?.(true);}catch(_){}

@@ -2,16 +2,17 @@ const {test}=require('node:test');const assert=require('node:assert/strict');
 const vm=require('node:vm');const fs=require('node:fs');const M=require('../broadcast-model.js');
 function boot(overrides={}){
  const elements=new Map(),selectors=new Map(),listeners=[];let state=M.normalize({});
- const el=id=>{if(!elements.has(id))elements.set(id,{_value:'',get value(){return this._value;},set value(v){this._value=String(v);},textContent:'',dataset:{},attributes:{},validity:{badInput:false},setAttribute(k,v){this.attributes[k]=v;},classList:{toggle(){}},addEventListener(){}});return elements.get(id);};
+ const el=id=>{if(!elements.has(id))elements.set(id,{_value:'',get value(){return this._value;},set value(v){this._value=String(v);},textContent:'',dataset:{},attributes:{},validity:{badInput:false},setAttribute(k,v){this.attributes[k]=v;},classList:{toggle(){}},events:{},addEventListener(k,fn){this.events[k]=fn;}});return elements.get(id);};
  const rows=(selector,attr,values)=>{const result=values.map(v=>{const e=el(selector+v);e.dataset[attr]=v;return e;});selectors.set(selector,result);return result;};
  rows('[data-scene]','scene',['bp','versus','ready']);rows('[data-source]','source',['1','2']);rows('[data-clear]','clear',['1','2']);rows('[data-quick-go]','quickGo',['1','2']);
  selectors.get('[data-source]').forEach(e=>selectors.set('[data-source="'+e.dataset.source+'"]',[e]));
  selectors.get('[data-quick-go]').forEach(e=>selectors.set('[data-quick-go="'+e.dataset.quickGo+'"]',[e]));
  for(const p of [1,2])for(const a of ['save-source','save-score','save'])selectors.set(`[data-${a}="${p}"]`,[el(a+p)]);
+ rows('[data-plat-clear]','platClear',['1:douyin','2:bilibili']);
  const host=el('broadcast-controls');host.querySelectorAll=s=>selectors.get(s)||[];host.querySelector=s=>(selectors.get(s)||[])[0];
  const session={get:()=>state,subscribe:fn=>{listeners.push(fn);fn(state,'本机同步模式');},set:patch=>{state=M.update(state,typeof patch==='function'?patch(M.normalize(state)):patch,Date.now());listeners.forEach(fn=>fn(state,'本机同步模式'));return true;},counter:(kind,action)=>session.set(M.teamCounterPatch(state,state.activeSource,state['squad'+state.activeSource],kind,action))};
  const document={getElementById:el,activeElement:null};const window={BroadcastModel:M,BroadcastSession:session,screen:{availWidth:1920,availHeight:1080}};
- vm.runInNewContext(fs.readFileSync(require.resolve('../broadcast-controls.js'),'utf8'),{window,document,location:{search:'',href:'http://127.0.0.1:8765/studio.html'},URL,URLSearchParams,localStorage:{getItem:()=>null},addEventListener(){},setInterval(){},Date,JSON,Number,...overrides});
+ vm.runInNewContext(['broadcast-capacity.js','broadcast-controls.js'].map(f=>fs.readFileSync(require.resolve('../'+f),'utf8')).join('\n'),{window,document,location:{search:'',href:'http://127.0.0.1:8765/studio.html'},URL,URLSearchParams,localStorage:{getItem:()=>null},addEventListener(){},setInterval(){},Date,JSON,Number,...overrides});
  return {el,session,host,document,window,notify:(status='保存失败：本地空间不足或存储不可用')=>listeners.forEach(fn=>fn(state,status))};
 }
 test('未应用的视频来源草稿不会因切屏或远端同步状态通知而被清空',()=>{
@@ -257,4 +258,35 @@ test('重开/计分支持误扣+1撤回，且一键开下一局仅清6队分数�
  assert.equal(after.matchScore1,2);assert.equal(after.matchScore2,1);
  assert.equal(after.roomUrl1,'https://live.douyin.com/111');
  assert.equal(after.p1avatar,'./aw.jpg');
+});
+function typeLink(b,id,value,key){
+ const el=b.el('plat-url-'+id);
+ if(value!=null){el.value=value;el.events.input();}
+ if(key)el.events.keydown({key,preventDefault(){}});
+ return el;
+}
+test('直播间草稿可以按 Esc 恢复最新已保存链接，绝不再发一条消息',()=>{
+ const b=boot(),id='1-douyin',a='https://live.douyin.com/123',latest='https://live.douyin.com/456';
+ const input=typeLink(b,id,'复制这段分享口令 '+a+'。','Enter');
+ assert.equal(b.session.get().source1.url,a);
+ typeLink(b,id,'abc','Enter');
+ assert.equal(input.attributes['aria-invalid'],'true');
+ assert.equal(input.dataset.draft,'true');
+ b.session.set({source1:{kind:'douyin',url:latest},platformUrls1:{douyin:latest},roomUrl1:latest});
+ const saved=b.session.get();
+ assert.equal(input.value,'abc');
+ typeLink(b,id,null,'Escape');
+ assert.equal(input.value,latest);
+ assert.equal(input.dataset.draft,'false');assert.equal(input.attributes['aria-invalid'],'false');
+ assert.equal(b.session.get(),saved);
+});
+test('误粘到已用的输入框时，撤销只清掉草稿，已保存的直播间保持原样',()=>{
+ const b=boot(),id='2-bilibili',url='https://live.bilibili.com/9215';
+ const input=typeLink(b,id,'9215','Enter');const saved=b.session.get();
+ assert.equal(saved.source2.url,url);
+ typeLink(b,id,'6618');
+ assert.equal(input.dataset.draft,'true');
+ b.host.querySelectorAll('[data-plat-clear]')[1].onclick();
+ assert.equal(input.value,url);assert.equal(input.dataset.draft,'false');
+ assert.equal(b.session.get(),saved);
 });

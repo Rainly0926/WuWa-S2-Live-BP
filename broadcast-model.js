@@ -251,6 +251,23 @@
     return {...env.state,_sync:{schema:2,versions:env.versions,counters,...(local?{pending:env.pending}: {})}};
   }
   const fingerprint=env=>JSON.stringify(encode(env));
+  // Same unencrypted UTF-8 body that sync-security.js checks before packaging.
+  // Embedded images are ASCII data URLs. Everything else, including field clocks,
+  // escaped strings, relative image paths and room URLs, belongs to "other".
+  const encoder = typeof TextEncoder==='function'?new TextEncoder():null;
+  function measure(env,raw=fingerprint(env)){
+    const bytes=encoder?encoder.encode(raw).length:encodeURIComponent(raw).replace(/%../g,'x').length;
+    const s=env.state;
+    const image=v=>v?.startsWith('data:image/')?v.length:0;
+    const avatars=rows=>rows.reduce((total,row)=>total+image(row.avatar),0);
+    const groups={players:image(s.p1avatar)+image(s.p2avatar),casters:avatars(s.casters),
+      predictions:avatars(s.predictions),promotion:avatars(s.promotionData.slots),poster:image(s.prematchData.poster)};
+    const images=Object.values(groups).reduce((sum,n)=>sum+n,0);
+    groups.other=bytes-images;
+    const limit=200000,imageLimit=limit-10000;
+    const tone=bytes>limit?'over':bytes>=180000?'critical':bytes>=160000?'warn':'normal';
+    return {bytes,images,groups,limit,imageLimit,tone};
+  }
   function merge(a,b){
     const state=normalize(a.state),versions={},counters={};
     for(const path of fields){
@@ -294,7 +311,7 @@
     else c.used[actor]=(c.used[actor]||0)+1;
     next.versions[path]=[clock,actor];put(next.state,path,counterValue(c));next.state.revision=clock;next.pending=true;return next;
   }
-  const api = {waitingClock,waitingRemaining,waitingAction,scenes,safeAvatar,safePoster,sourceConfig,normalize,update,teamCounterPatch,formatScore,sync:{decode,encode,merge,edit,consume,fingerprint}};
+  const api = {waitingClock,waitingRemaining,waitingAction,scenes,safeAvatar,safePoster,sourceConfig,normalize,update,teamCounterPatch,formatScore,sync:{decode,encode,merge,edit,consume,fingerprint,measure}};
   if(typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.BroadcastModel = api;
 })(typeof window !== 'undefined' ? window : globalThis);

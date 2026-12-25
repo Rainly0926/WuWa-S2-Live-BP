@@ -565,4 +565,66 @@ function createDesktopServer(options = {}) {
   return { server, start };
 }
 
-module.exports = { createDesktopServer, safeResolveUnder, scanAvatarDir, guessMime };
+function parseValidBrokerUrl(rawText) {
+  const cleaned = String(rawText || '').replace(/^\uFEFF/, '');
+  for (const rawLine of cleaned.split(/\r?\n/)) {
+    const line = rawLine.trim();
+    if (!line || line.startsWith('#')) continue;
+    if (line.length > 300 || /\s/.test(line)) return '';
+    try {
+      const u = new URL(line);
+      if (u.protocol === 'wss:' && u.hostname && !u.username && !u.password) {
+        return u.href;
+      }
+    } catch (_) {}
+    return '';
+  }
+  return '';
+}
+
+function readExternalChannelOverride(baseDir) {
+  if (!baseDir) return '';
+  const candidates = [
+    path.join(baseDir, '比赛频道.txt'),
+    path.join(path.dirname(baseDir), '比赛频道.txt'),
+  ];
+  for (const p of candidates) {
+    try {
+      if (!fs.existsSync(p)) continue;
+      const cleaned = fs.readFileSync(p, 'utf8').replace(/^\uFEFF/, '');
+      for (const rawLine of cleaned.split(/\r?\n/)) {
+        const line = rawLine.trim();
+        if (!line || line.startsWith('#')) continue;
+        if (/^[A-Za-z0-9_-]{3,100}$/.test(line)) return line;
+        break;
+      }
+    } catch (_) {}
+  }
+  return '';
+}
+
+function readExternalBrokerOverride(baseDir) {
+  if (!baseDir) return '';
+  const candidates = [
+    path.join(baseDir, '同步服务器.txt'),
+    path.join(path.dirname(baseDir), '同步服务器.txt'),
+  ];
+  for (const p of candidates) {
+    try {
+      if (!fs.existsSync(p)) continue;
+      const parsed = parseValidBrokerUrl(fs.readFileSync(p, 'utf8'));
+      if (parsed) return parsed;
+    } catch (_) {}
+  }
+  return '';
+}
+
+module.exports = {
+  createDesktopServer,
+  safeResolveUnder,
+  scanAvatarDir,
+  guessMime,
+  parseValidBrokerUrl,
+  readExternalChannelOverride,
+  readExternalBrokerOverride,
+};

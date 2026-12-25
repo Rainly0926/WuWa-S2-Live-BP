@@ -290,3 +290,40 @@ test('误粘到已用的输入框时，撤销只清掉草稿，已保存的直�
  assert.equal(input.value,url);assert.equal(input.dataset.draft,'false');
  assert.equal(b.session.get(),saved);
 });
+test('赛前候场导入16强抽签：本机无缓存时可跨电脑从同频道 MQTT 保留态拉取8组对阵并关闭临时连接',async()=>{
+ const savedStore=new Map();
+ let ended=false,subscribedTopic='';
+ const fakeMqtt={
+  connect(){
+   const handlers={};
+   const client={
+    on(ev,fn){handlers[ev]=fn;if(ev==='connect')setTimeout(()=>fn(),0);return client;},
+    subscribe(topic){
+     subscribedTopic=topic;
+     setTimeout(()=>{
+      const slots=Array.from({length:16},(_,i)=>({id:'p'+i,name:'选手'+(i+1)}));
+      handlers.message?.(topic,JSON.stringify({version:1,group:'16',slots}));
+     },0);
+     return client;
+    },
+    end(){ended=true;return client;}
+   };
+   return client;
+  }
+ };
+ const b=boot({
+  setTimeout,clearTimeout,
+  location:{protocol:'http:',search:'',href:'http://127.0.0.1:8765/studio.html'},
+  fetch:async()=>({ok:true,json:async()=>({state:null})}),
+  localStorage:{getItem:k=>savedStore.get(k)||null,setItem:(k,v)=>savedStore.set(k,v)}
+ });
+ b.window.SYNC_CHANNEL='jiuyu_cross_pc_test';
+ b.window.SYNC_STORAGE_SCOPE='__v3::channel::jiuyu_cross_pc_test';
+ b.window.mqtt=fakeMqtt;
+ await b.el('pm-import-draw').onclick();
+ assert.equal(subscribedTopic,'jiuyu_cross_pc_test/draw_16');
+ assert.equal(ended,true,'temporary MQTT client must close cleanly after receiving retained draw_16');
+ assert.equal(b.session.get().prematchData.bracket.r16[0],'选手1');
+ assert.equal(b.session.get().prematchData.bracket.r16[15],'选手16');
+ assert.ok(savedStore.has('jiuyu_draw__v3::channel::jiuyu_cross_pc_test_16'));
+});

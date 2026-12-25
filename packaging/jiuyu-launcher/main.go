@@ -30,6 +30,7 @@ const (
 	extractedMarkerFile  = ".extracted-ok"
 	externalChannelMark  = ".external-channel-applied"
 	channelFileName      = "比赛频道.txt"
+	brokerFileName       = "同步服务器.txt"
 	avatarsDirName       = "选手头像"
 	appSubdirName        = "程序文件"
 	launcherScriptName   = "启动本端.py"
@@ -372,6 +373,42 @@ func syncExternalChannel(exeDir, extractDir string, zr *zip.Reader) error {
 	return nil
 }
 
+func firstConfigValueLine(raw []byte) string {
+	text := string(bytes.TrimPrefix(raw, []byte{0xEF, 0xBB, 0xBF}))
+	for _, line := range strings.Split(text, "\n") {
+		trimmed := strings.TrimSpace(line)
+		if trimmed == "" || strings.HasPrefix(trimmed, "#") {
+			continue
+		}
+		return trimmed
+	}
+	return ""
+}
+
+func syncExternalBroker(exeDir, extractDir string) error {
+	extPath := filepath.Join(exeDir, brokerFileName)
+	dstPath := filepath.Join(extractDir, brokerFileName)
+
+	raw, err := os.ReadFile(extPath)
+	if err == nil {
+		trimmed := firstConfigValueLine(raw)
+		if trimmed != "" {
+			if writeErr := os.WriteFile(dstPath, []byte(trimmed+"\n"), 0o644); writeErr != nil {
+				return fmt.Errorf("同步 同步服务器.txt 失败: %w", writeErr)
+			}
+			fmt.Println("已同步同级目录的 同步服务器.txt 配置。")
+			return nil
+		}
+	} else if !errors.Is(err, os.ErrNotExist) {
+		return fmt.Errorf("读取同级目录 同步服务器.txt 失败: %w", err)
+	}
+
+	if _, statErr := os.Stat(dstPath); statErr == nil {
+		_ = os.Remove(dstPath)
+	}
+	return nil
+}
+
 func prepareExternalAvatarsDir(exeDir, role string) string {
 	avatarsDir := filepath.Join(exeDir, avatarsDirName)
 	if role == "director" {
@@ -428,6 +465,9 @@ func runLauncherWithArchive(exePath string, opts cliOptions) error {
 
 	exeDir := filepath.Dir(exePath)
 	if err := syncExternalChannel(exeDir, extractDir, zr); err != nil {
+		fmt.Fprintf(os.Stderr, "警告：%v\n", err)
+	}
+	if err := syncExternalBroker(exeDir, extractDir); err != nil {
 		fmt.Fprintf(os.Stderr, "警告：%v\n", err)
 	}
 	avatarsDir := prepareExternalAvatarsDir(exeDir, roleKey)

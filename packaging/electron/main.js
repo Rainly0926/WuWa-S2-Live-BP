@@ -4,7 +4,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const electron = require('electron');
 const { app, BrowserWindow, Menu, clipboard, desktopCapturer, dialog, ipcMain, screen, session, shell } = electron;
-const { createDesktopServer } = require('./server');
+const { createDesktopServer, readExternalChannelOverride, readExternalBrokerOverride } = require('./server');
 const { createLiveViewManager, isAllowedLiveEmbedUrl, sanitizeDesktopChromeUA } = require('./live-view-manager');
 
 const APP_TITLE = '旧雨杯 S2 · 赛事客户端';
@@ -101,21 +101,6 @@ function readAppMode() {
     }
   } catch (_) {}
   return 'launcher';
-}
-
-function readExternalChannelOverride(baseDir) {
-  const candidates = [
-    path.join(baseDir, '比赛频道.txt'),
-    path.join(path.dirname(baseDir), '比赛频道.txt'),
-  ];
-  for (const p of candidates) {
-    try {
-      if (!fs.existsSync(p)) continue;
-      const raw = fs.readFileSync(p, 'utf8').replace(/^\uFEFF/, '').trim();
-      if (/^[A-Za-z0-9_-]{3,100}$/.test(raw)) return raw;
-    } catch (_) {}
-  }
-  return '';
 }
 
 function resolveBroadcastAvatarDir(baseDir) {
@@ -218,13 +203,20 @@ function lockWindowZoomToOne(win) {
   win.webContents.on('zoom-changed', () => apply());
 }
 
-async function ensureLoopbackProxyBypass(targetUrl) {
+async function ensureLoopbackProxyBypass(targetUrl, brokerWssUrl = '') {
   try {
     const sess = session && session.defaultSession;
     if (!sess || typeof sess.resolveProxy !== 'function' || typeof sess.setProxy !== 'function') return;
     const localRule = String(await sess.resolveProxy(targetUrl) || '').trim();
     if (!localRule || /^DIRECT\b/i.test(localRule)) return;
-    const extRule = String(await sess.resolveProxy('https://broker.emqx.io') || '').trim();
+    let probeUrl = 'https://broker.emqx.io';
+    if (brokerWssUrl) {
+      try {
+        const bu = new URL(brokerWssUrl);
+        if (bu.hostname) probeUrl = `https://${bu.host}`;
+      } catch (_) {}
+    }
+    const extRule = String(await sess.resolveProxy(probeUrl) || '').trim();
     const m = extRule.match(/^(PROXY|HTTP|HTTPS|SOCKS|SOCKS4|SOCKS5)\s+([^\s;]+)/i);
     if (m) {
       const scheme = m[1].toUpperCase();
@@ -513,12 +505,18 @@ function createMainWindow(mode, baseDir) {
   });
 
   const cliStart = getCliArgValue('--start-url=').trim();
+  const extCh = readExternalChannelOverride(baseDir);
+  const extBroker = readExternalBrokerOverride(baseDir);
   let startUrl = `${serverBaseUrl}/desktop-home.html`;
   if (cliStart && cliStart.startsWith('/')) {
     startUrl = `${serverBaseUrl}${cliStart}`;
   } else if (isDirectBroadcast) {
-    const extCh = readExternalChannelOverride(baseDir);
-    startUrl = `${serverBaseUrl}/broadcast.html?output=1` + (extCh ? `&channel=${encodeURIComponent(extCh)}` : '');
+    const qp = new URLSearchParams({ output: '1' });
+    if (extCh) qp.set('channel', extCh);
+    if (extBroker) qp.set('broker', extBroker);
+    startUrl = `${serverBaseUrl}/broadcast.html?${qp.toString()}`;
+  } else if (extBroker) {
+    startUrl = `${serverBaseUrl}/desktop-home.html?broker=${encodeURIComponent(extBroker)}`;
   }
 
   let proxyFallbackTried = false;
@@ -732,7 +730,7 @@ if (!gotLock) {
     serverHandle = await srv.start();
     serverPort = serverHandle.port;
     serverBaseUrl = serverHandle.baseUrl;
-    await ensureLoopbackProxyBypass(serverBaseUrl);
+    await ensureLoopbackProxyBypass(serverBaseUrl, readExternalBrokerOverride(baseDir));
 
     registerIpc();
     app.on('child-process-gone', (_ev, details) => {

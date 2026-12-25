@@ -2182,6 +2182,39 @@
           if(resp.ok){const j=await resp.json();if(Array.isArray(j?.state?.slots)&&j.state.slots.some(x=>x&&x.name))d=j.state;}
         }catch(_){}
       }
+      if(!d&&window.SYNC_CHANNEL&&!String(window.SYNC_CHANNEL).includes('填入')&&window.mqtt&&typeof window.mqtt.connect==='function'){
+        d=await new Promise(resolve=>{
+          let settled=false,client=null,timer=null;
+          const finish=val=>{
+            if(settled)return;
+            settled=true;
+            if(timer)clearTimeout(timer);
+            try{client?.end?.(true);}catch(_){}
+            resolve(val||null);
+          };
+          timer=setTimeout(()=>finish(null),2400);
+          try{
+            const topic=String(window.SYNC_CHANNEL)+'/draw_16';
+            client=window.mqtt.connect(window.MQTT_BROKER||'wss://broker.emqx.io:8084/mqtt',{
+              clientId:'wuwa_draw_imp_'+(Math.random()*1e9|0).toString(36),
+              reconnectPeriod:0,connectTimeout:2200,clean:true
+            });
+            client.on('connect',()=>{try{client.subscribe(topic,{qos:1});}catch(_){finish(null);}});
+            client.on('message',(t,payload)=>{
+              if(t!==topic)return;
+              try{
+                const parsed=JSON.parse(typeof payload==='string'?payload:payload.toString());
+                if(parsed&&parsed._drawSyncProbe)return;
+                if(Array.isArray(parsed?.slots)&&parsed.slots.some(x=>x&&x.name)){
+                  try{localStorage.setItem('jiuyu_draw'+(window.SYNC_STORAGE_SCOPE||'__v3::local')+'_16',JSON.stringify(parsed));}catch(_){}
+                  finish(parsed);
+                }
+              }catch(_){}
+            });
+            client.on('error',()=>finish(null));
+          }catch(_){finish(null);}
+        });
+      }
       const slots=Array.isArray(d?.slots)?d.slots:null;
       if(!slots||!slots.some(x=>x&&x.name)){msg('本机尚未检测到 16 强抽签数据，请先在「16 强抽签」填好选手并抽签。');return;}
       const names=Array.from({length:16},(_,i)=>slots[i]?.name||'待定');

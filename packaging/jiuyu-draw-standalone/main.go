@@ -13,6 +13,7 @@ import (
 	"os"
 	"os/signal"
 	"path"
+	"strconv"
 	"strings"
 	"sync"
 	"syscall"
@@ -108,13 +109,34 @@ func (s *drawStore) getOrCreate(key string) *drawBucket {
 	return b
 }
 
+func isLoopbackHostHeader(rawHost string) bool {
+	if rawHost == "" || strings.TrimSpace(rawHost) != rawHost {
+		return false
+	}
+	host := rawHost
+	if strings.Contains(rawHost, ":") {
+		h, p, err := net.SplitHostPort(rawHost)
+		if err != nil || p == "" {
+			return false
+		}
+		portNum, err := strconv.Atoi(p)
+		if err != nil || portNum < 1 || portNum > 65535 || strconv.Itoa(portNum) != p {
+			return false
+		}
+		host = h
+	}
+	return host == "127.0.0.1" || host == "localhost"
+}
+
 func isLocalRequest(r *http.Request) bool {
+	if len(r.Header.Values("Host")) > 1 {
+		return false
+	}
 	sfs := r.Header.Get("Sec-Fetch-Site")
 	if sfs != "" && sfs != "same-origin" && sfs != "none" {
 		return false
 	}
-	host := strings.Split(r.Host, ":")[0]
-	if host != "127.0.0.1" && host != "localhost" {
+	if !isLoopbackHostHeader(r.Host) {
 		return false
 	}
 	origin := r.Header.Get("Origin")

@@ -8,7 +8,13 @@ const os = require('node:os');
 const path = require('node:path');
 
 const REPO = path.resolve(__dirname, '..');
-const { createDesktopServer, safeResolveUnder } = require('../packaging/electron/server');
+const {
+  createDesktopServer,
+  safeResolveUnder,
+  parseValidBrokerUrl,
+  readExternalChannelOverride,
+  readExternalBrokerOverride,
+} = require('../packaging/electron/server');
 
 function httpRequest(port, reqPath, options = {}) {
   return new Promise((resolve, reject) => {
@@ -679,4 +685,28 @@ test('05 checkout regression: no cookie reload loop, no cross-platform huya/douy
   assert.equal(lastLoginWin.isDestroyed(), false);
   mgr.destroyForWindow(hostWin);
   assert.equal(lastLoginWin.isDestroyed(), true, 'Closing last host window must destroy orphan login window');
+});
+
+test('External 比赛频道.txt & 同步服务器.txt overrides: supports BOM/comments, parent folder inheritance for 05, and rejects insecure ws:// or credentials', () => {
+  assert.equal(parseValidBrokerUrl('\uFEFF# 备用节点\r\nwss://broker.hivemq.com:8884/mqtt\r\n'), 'wss://broker.hivemq.com:8884/mqtt');
+  assert.equal(parseValidBrokerUrl('ws://broker.emqx.io:8083/mqtt'), '', 'insecure ws:// must be rejected');
+  assert.equal(parseValidBrokerUrl('wss://user:pass@broker.emqx.io:8084/mqtt'), '', 'embedded credentials must be rejected');
+  assert.equal(parseValidBrokerUrl('https://broker.emqx.io/mqtt'), '', 'non-wss scheme must be rejected');
+
+  const rootDir = fs.mkdtempSync(path.join(os.tmpdir(), 'jiuyu-5end-'));
+  const sub05Dir = path.join(rootDir, '05-导播原画网页播出窗');
+  fs.mkdirSync(sub05Dir, { recursive: true });
+  try {
+    fs.writeFileSync(path.join(rootDir, '比赛频道.txt'), '\uFEFF# 正式赛频道\njiuyu_final_room_01\n', 'utf8');
+    fs.writeFileSync(path.join(rootDir, '同步服务器.txt'), '\uFEFF# 容灾同步服务器\nwss://backup-mqtt.example.com:8084/mqtt\n', 'utf8');
+
+    assert.equal(readExternalChannelOverride(sub05Dir), 'jiuyu_final_room_01', '05 subdir must inherit parent 比赛频道.txt');
+    assert.equal(readExternalBrokerOverride(sub05Dir), 'wss://backup-mqtt.example.com:8084/mqtt', '05 subdir must inherit parent 同步服务器.txt');
+
+    // Subdir local override takes priority over parent dir
+    fs.writeFileSync(path.join(sub05Dir, '同步服务器.txt'), 'wss://local05-mqtt.example.com:8084/mqtt\n', 'utf8');
+    assert.equal(readExternalBrokerOverride(sub05Dir), 'wss://local05-mqtt.example.com:8084/mqtt');
+  } finally {
+    fs.rmSync(rootDir, { recursive: true, force: true });
+  }
 });

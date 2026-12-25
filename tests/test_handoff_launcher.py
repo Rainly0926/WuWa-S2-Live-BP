@@ -107,6 +107,30 @@ class HandoffLauncherTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, '比赛频道.txt'):
                 load(Path(directory))
 
+    def test_optional_broker_override_accepts_wss_with_bom_and_rejects_ws_or_credentials(self):
+        load_broker = self.api('load_broker')
+        run, identity = self.api('run'), self.api('service_identity')
+        with tempfile.TemporaryDirectory() as directory:
+            base, app = self.setup_role(directory)
+            self.assertEqual(load_broker(base), '')
+            (base / '同步服务器.txt').write_text('# 备用加密同步服务器\nwss://broker.hivemq.com:8884/mqtt\n', encoding='utf-8-sig')
+            self.assertEqual(load_broker(base), 'wss://broker.hivemq.com:8884/mqtt')
+            with running_server(health_handler({'service': 'jiuyu-live', **identity(app)})) as address:
+                port = int(address.rsplit(':', 1)[1])
+                with patch.object(launcher.subprocess, 'Popen') as start, patch.object(launcher, 'open_page') as browser:
+                    url = run(base, port=port)
+                    self.assertIn('channel=jiuyu_rehearsal_test', url)
+                    self.assertIn('broker=wss%3A%2F%2Fbroker.hivemq.com%3A8884%2Fmqtt', url)
+                    start.assert_not_called()
+                    browser.assert_called_once_with(url)
+            for bad in ['ws://broker.emqx.io:8083/mqtt', 'https://broker.emqx.io/mqtt', 'wss://user:pass@broker.emqx.io:8084/mqtt', 'wss://bad host/mqtt']:
+                (base / '同步服务器.txt').write_text(bad + '\n', encoding='utf-8')
+                with self.subTest(bad=bad), patch.object(launcher.subprocess, 'Popen') as start, patch.object(launcher, 'open_page') as browser:
+                    with self.assertRaisesRegex(ValueError, '同步服务器.txt'):
+                        run(base)
+                    start.assert_not_called()
+                    browser.assert_not_called()
+
     def test_service_identity_uses_resolved_app_directory_and_server_content(self):
         identity = self.api('service_identity')
         with tempfile.TemporaryDirectory() as directory:

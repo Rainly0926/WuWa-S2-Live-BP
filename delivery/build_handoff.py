@@ -165,8 +165,7 @@ def quick_start(label, role):
         '<a href="先看这里.html"><strong>查看「先看这里」说明</strong>'
         '<span>第一次使用必读：包含启动步骤、跨电脑同步说明与比赛常见故障处理</span></a>'
         '</div>'
-        '<p class="notice"><strong>正式比赛说明：</strong>如需联机同步、OBS 播出或解析直播间画面，请双击同目录下的 '
-        '<code>启动-Windows.bat</code>（Windows）或 <code>启动-Mac.command</code>（Mac），并保持弹出的启动窗口开启。</p>'
+        '<p class="notice"><strong>正式比赛说明：</strong>如需联机同步、OBS 播出或解析直播间画面，Windows 请直接双击本角色的独立 <code>.exe</code>（或文件夹版 <code>启动-Windows.bat</code>），Mac 请双击 <code>启动-Mac.command</code>，并保持弹出的服务窗口开启。</p>'
     )
     return page(f'{label} · 快速开始', body)
 

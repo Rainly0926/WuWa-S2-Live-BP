@@ -11,7 +11,7 @@ import socket
 import subprocess
 import sys
 import time
-from urllib.parse import quote, urlencode
+from urllib.parse import quote, urlencode, urlsplit
 from urllib.request import ProxyHandler, build_opener
 import webbrowser
 
@@ -25,6 +25,35 @@ def load_channel(base):
     if not re.fullmatch(r'[A-Za-z0-9_-]{3,100}', channel):
         raise ValueError('比赛频道.txt 必须只填写 3–100 个英文字母、数字、下划线或短横线。')
     return channel
+
+
+def parse_broker_override(text):
+    for raw_line in str(text or '').splitlines():
+        line = raw_line.strip()
+        if not line or line.startswith('#'):
+            continue
+        if len(line) > 300 or re.search(r'\s', line):
+            raise ValueError('同步服务器.txt 必须填写以 wss:// 开头的有效加密同步服务器地址（不可包含空白字符）。')
+        parsed = urlsplit(line)
+        try:
+            _ = parsed.port
+        except ValueError as error:
+            raise ValueError('同步服务器.txt 中的端口号格式不正确。') from error
+        if parsed.scheme != 'wss' or not parsed.hostname or parsed.username is not None or parsed.password is not None:
+            raise ValueError('同步服务器.txt 必须填写以 wss:// 开头的有效加密同步服务器地址（不支持 ws:// 或内嵌账号密码）。')
+        return line
+    return ''
+
+
+def load_broker(base):
+    path = Path(base) / '同步服务器.txt'
+    if not path.is_file():
+        return ''
+    try:
+        raw = path.read_text(encoding='utf-8-sig')
+    except (OSError, UnicodeError) as error:
+        raise ValueError('无法读取同步服务器.txt，请使用 UTF-8 编码保存。') from error
+    return parse_broker_override(raw)
 
 
 def configure_channel(app, channel):
@@ -159,6 +188,7 @@ def run(base=None, no_open=False, port=None, ready_timeout=12):
         base = folder.parent if folder.name == '程序文件' else folder
     base = Path(base).resolve()
     channel = load_channel(base)
+    broker = load_broker(base)
     app = base / '程序文件'
     for name in ('live_server.py', '本端入口.html'):
         if not (app / name).is_file():
@@ -166,7 +196,10 @@ def run(base=None, no_open=False, port=None, ready_timeout=12):
     configure_channel(app, channel)
     identity = service_identity(app)
     selected, reused = choose_port(app, [port] if port is not None else range(8765, 8776))
-    url = f'http://127.0.0.1:{selected}/' + quote('本端入口.html') + '?' + urlencode({'channel': channel})
+    query = {'channel': channel}
+    if broker:
+        query['broker'] = broker
+    url = f'http://127.0.0.1:{selected}/' + quote('本端入口.html') + '?' + urlencode(query)
     process = None
     try:
         if not reused:
@@ -188,6 +221,8 @@ def run(base=None, no_open=False, port=None, ready_timeout=12):
                     raise RuntimeError('服务启动超时，未打开页面，请检查上方提示后重试。')
                 time.sleep(.08)
         print('比赛频道：' + channel, flush=True)
+        if broker:
+            print('同步服务器：' + broker, flush=True)
         print('本端入口.html：' + url, flush=True)
         print('浏览器打不开时，可复制上方完整地址到 Google Chrome。', flush=True)
         if not no_open:

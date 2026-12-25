@@ -32,10 +32,11 @@ EXCLUDE_NAMES = {'.DS_Store', '__MACOSX', '.git', '.pytest_cache', '__pycache__'
 
 README_4END_HEADER = """旧雨杯 S2 Windows 四端客户端使用说明（01–04 单文件 EXE）
 ================================================================
-版本：{version}
+版本：{version}（实装 62 名角色）
 默认比赛频道：{channel}
 
 一、独立可执行文件（按角色分别发送，双击即用，无需安装环境，全端已自动绑定同一比赛频道）
+0. 00-导播工作台上手图解.html -> 导播开播前图文上手指南（直接双击用浏览器打开，对照查看 01 工作台与 05 播出窗配合流程）
 1. 01-导播与组织者-旧雨杯.exe  -> 发给导播 / 组织者（含 BP 控台、导播工作台、赛前双败候场、抽签、同机 OBS 与快速转场）
 2. 02-A方选手-旧雨杯.exe       -> 发给 A 方选手（锁定 P1 选角与 P1 投屏，双击即连，无需任何配置）
 3. 03-B方选手-旧雨杯.exe       -> 发给 B 方选手（锁定 P2 选角与 P2 投屏，双击即连，无需任何配置）
@@ -52,9 +53,9 @@ README_BODY_SUFFIX = """
 1. 先将本压缩包整体解压（文件夹内含 {bundle_desc}、「选手头像」文件夹与本说明），再按角色分别发送（切勿在压缩包内直接双击）。
 2. 启动新版前，请先关闭旧版 EXE 弹出的黑色服务窗口。
 3. 直接双击对应角色的 .exe 即可自动启动本机服务并优先使用 Chrome / Edge 打开本端入口页。
-4. 首次运行会自动释放文件到 %LOCALAPPDATA%\\JiuyuCup\\<角色目录>\\v-<程序指纹>（四端完全隔离，同机演练互不干扰；几秒完成），之后再次双击直接秒开。
+4. 首次运行会自动释放文件到 %LOCALAPPDATA%\\JiuyuCup\\<角色目录>\\v-<程序指纹>（01–04 与 05 播出窗完全隔离，同机演练互不干扰；几秒完成），之后再次双击直接秒开。
 5. 比赛期间请保持黑色命令行窗口不要关闭（关闭即停止本机服务）；浏览器已与服务窗口隔离，关闭服务窗口不会误关你的 Chrome/Edge。
-6. 如需临时更换比赛频道：在 .exe 同级目录新建「比赛频道.txt」（UTF-8 编码，写入新频道名）并重新双击启动；删掉后自动恢复内置默认频道。
+6. 如需临时更换比赛频道或备用同步服务器：在 .exe 同级目录（五端根目录同时对 01 与 05 生效）新建 UTF-8 编码的「比赛频道.txt」（写入新频道名）或「同步服务器.txt」（写入 wss:// 开头的加密 MQTT 地址，如备用公共/私有节点）并重新启动；删掉后自动恢复内置默认配置。
 
 四、本版 6 项核心升级
 1. 倒计时全面优化：禁角与选角超时均自动随机禁/选；新增公网延迟防抖校准 + 回合内单调不回跳锁，彻底修复选完角色跳回 62s 问题；BP 主导播后台保活不休眠。
@@ -63,7 +64,7 @@ README_BODY_SUFFIX = """
    - 常规 BP（4禁9选，共 26 步）：
      第 1 轮禁 A1→B1→A1→B1，选 A1→B2→A2→B2→A2→B1；
      第 2 轮禁 B1→A2→B1，选 B1→A2→B2→A2→B1。
-   - 决胜局：无禁用，左方先选，3-3-3 交替各选 9 人（允许重复选角）。
+   - 决胜局：无禁用，左方先选，3-3-3 交替各选 9 人（允许双方镜像选角，同一方不可重复选同一角色）。
 4. 16 强抽签系统：已同步内置于 01 导播端与 04 OBS 端（零联网也能与 OBS 浏览器源实时同步，支持拖拽/点选互换/上下顺延，无程序回避锁）。
 5. 导播工作台优化：清爽双栏 + 手动晋级名单可视化编辑 + 0.85s/1.0s 快节奏品牌转场 +「0 · 赛前候场」16 强双败淘汰赛对阵大屏。
 6. 直播视觉布局调整：选手大比分与头像居中上置（BP 页 + 实况页），本期解说居中下置；底部仅保留螃蟹账号赞助。
@@ -71,10 +72,11 @@ README_BODY_SUFFIX = """
 
 README_TEMPLATE = """旧雨杯 S2 Windows 五端客户端使用说明（01–04 单文件 EXE + 05 原画网页播出窗）
 ================================================================
-版本：{version}
+版本：{version}（实装 62 名角色）
 默认比赛频道：{channel}
 
 一、独立可执行文件（按角色分别发送，双击即用，无需安装环境，全端已自动绑定同一比赛频道）
+0. 00-导播工作台上手图解.html -> 导播开播前图文上手指南（直接双击用浏览器打开，对照查看 01 工作台与 05 播出窗配合流程）
 1. 01-导播与组织者-旧雨杯.exe  -> 发给导播 / 组织者（含 BP 控台、导播工作台、赛前双败候场、抽签、同机 OBS 与快速转场）
 2. 02-A方选手-旧雨杯.exe       -> 发给 A 方选手（锁定 P1 选角与 P1 投屏，双击即连，无需任何配置）
 3. 03-B方选手-旧雨杯.exe       -> 发给 B 方选手（锁定 P2 选角与 P2 投屏，双击即连，无需任何配置）
@@ -164,15 +166,24 @@ def build_native_broadcast_window(obs_role_dir: Path, out_dir: Path, electron_zi
     electron_src = REPO / 'packaging' / 'electron'
     ico_path = electron_src / 'assets' / 'icon.ico'
     exe_name = '旧雨杯S2-原画网页播出窗.exe'
-    if out_dir.exists():
-        shutil.rmtree(out_dir)
-    out_dir.mkdir(parents=True, exist_ok=True)
+    temp_electron_copy = None
+    if electron_dir is not None and electron_dir.is_dir() and electron_dir.resolve() == out_dir.resolve():
+        temp_electron_copy = Path(tempfile.mkdtemp(prefix='jiuyu_electron_reuse_'))
+        shutil.copytree(electron_dir, temp_electron_copy, ignore=shutil.ignore_patterns('app', '.DS_Store', '__MACOSX', '._*'), dirs_exist_ok=True)
+        electron_dir = temp_electron_copy
+    try:
+        if out_dir.exists():
+            shutil.rmtree(out_dir)
+        out_dir.mkdir(parents=True, exist_ok=True)
 
-    if electron_dir is not None and electron_dir.is_dir():
-        shutil.copytree(electron_dir, out_dir, ignore=shutil.ignore_patterns('app', '.DS_Store', '__MACOSX', '._*'), dirs_exist_ok=True)
-    else:
-        with zipfile.ZipFile(electron_zip, 'r') as zf:
-            zf.extractall(out_dir)
+        if electron_dir is not None and electron_dir.is_dir():
+            shutil.copytree(electron_dir, out_dir, ignore=shutil.ignore_patterns('app', '.DS_Store', '__MACOSX', '._*'), dirs_exist_ok=True)
+        else:
+            with zipfile.ZipFile(electron_zip, 'r') as zf:
+                zf.extractall(out_dir)
+    finally:
+        if temp_electron_copy is not None:
+            shutil.rmtree(temp_electron_copy, ignore_errors=True)
 
     default_asar = out_dir / 'resources' / 'default_app.asar'
     if default_asar.exists():
@@ -188,11 +199,13 @@ def build_native_broadcast_window(obs_role_dir: Path, out_dir: Path, electron_zi
 
     target_exe = out_dir / exe_name
     raw_exe = out_dir / 'electron.exe'
+    need_icon_patch = False
     if raw_exe.is_file():
         raw_exe.rename(target_exe)
+        need_icon_patch = True
     assert target_exe.is_file(), f'electron exe missing inside {electron_dir or electron_zip}'
 
-    if resedit_path is not None and resedit_path.exists():
+    if need_icon_patch and resedit_path is not None and resedit_path.exists():
         patch_stub_icon(
             target_exe,
             ico_path,
@@ -236,6 +249,36 @@ def build_native_broadcast_window(obs_role_dir: Path, out_dir: Path, electron_zi
     }
 
 
+def sync_role_runtime_from_repo(role_dir: Path, auth_role: str, label: str):
+    """Sync latest repo web/launcher/handbook assets into an extracted role dir while preserving its sync-config.js & channel."""
+    app_dir = role_dir / '程序文件'
+    if auth_role == 'director':
+        names = bh.OBS + bh.PLAYER + bh.DRAW + ['玩家一启动.html', '玩家二启动.html', 'studio.html', 'control.html', 'console.css', 'console-ui.js', '使用说明.html', 'LICENSE']
+    elif auth_role == 'obs':
+        names = bh.OBS + [f for f in bh.DRAW if '_obs' in f or f == 'draw-sync.js'] + ['LICENSE']
+    else:
+        names = bh.PLAYER + ['玩家一启动.html' if auth_role == 'a' else '玩家二启动.html', 'LICENSE']
+    root_images = [p.name for p in REPO.iterdir() if p.is_file() and p.suffix.lower() in ('.jpg', '.jpeg', '.png', '.gif', '.webp')]
+    for name in set(names + root_images):
+        if name == 'sync-config.js':
+            continue
+        src = REPO / name
+        if src.is_file():
+            (app_dir / name).parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(src, app_dir / name)
+    if auth_role == 'director' and (REPO / 'docs' / '比赛使用指南').is_dir():
+        bh.copy_tree(REPO / 'docs' / '比赛使用指南', app_dir / 'docs' / '比赛使用指南')
+    shutil.copy2(REPO / 'delivery' / 'handoff_launcher.py', app_dir / '启动本端.py')
+    (app_dir / '本端入口.html').write_text(bh.entry(auth_role, label), encoding='utf-8')
+    (role_dir / '双击打开-开始.html').write_text(bh.quick_start(label, auth_role), encoding='utf-8')
+    doc_map = {r[3]: r[2] for r in bh.ROLES}
+    doc_name = doc_map.get(auth_role)
+    if doc_name and (REPO / 'delivery' / 'handbook' / doc_name).is_file():
+        guide_html = bh.page(label + '使用说明', bh.markdown((REPO / 'delivery' / 'handbook' / doc_name).read_text(encoding='utf-8')))
+        (role_dir / '先看这里.html').write_text(guide_html, encoding='utf-8')
+        (app_dir / '本端说明.html').write_text(guide_html, encoding='utf-8')
+
+
 def build_all(roles_root: Path, exe_root: Path, final_zip: Path, resedit_path: Path = None, electron_zip: Path = None, electron_dir: Path = None):
     launcher_src = REPO / 'packaging' / 'jiuyu-launcher'
     ico_path = REPO / 'packaging' / 'electron' / 'assets' / 'icon.ico'
@@ -250,12 +293,11 @@ def build_all(roles_root: Path, exe_root: Path, final_zip: Path, resedit_path: P
             app_dir = role_dir / '程序文件'
             assert app_dir.is_dir(), f'Missing role app dir: {app_dir}'
 
-            # 1. Sync updated live_server.py + portal 本端入口.html
-            shutil.copy2(REPO / 'live_server.py', app_dir / 'live_server.py')
-            (app_dir / '本端入口.html').write_text(bh.entry(auth_role, label), encoding='utf-8')
+            # 1. Sync updated repo runtime, launcher, handbooks & portal 本端入口.html (preserving role sync-config.js)
+            sync_role_runtime_from_repo(role_dir, auth_role, label)
 
             # 2. Recompute build-info.js & 版本.txt
-            binfo = write_build_info(app_dir, DAY, VERSION)
+            binfo = write_build_info(app_dir, time.strftime('%Y%m%d'), VERSION)
 
             # 3. Recompute manifest 文件校验.json
             manifest_rel = '程序文件/交付资料/文件校验.json'
@@ -297,6 +339,23 @@ def build_all(roles_root: Path, exe_root: Path, final_zip: Path, resedit_path: P
             finally:
                 tmp_exe.unlink(missing_ok=True)
 
+            # Verify PE64 stub integrity & exact ZIP overlay boundary
+            import struct
+            exe_bytes = exe_path.read_bytes()
+            e_lfanew = struct.unpack_from('<I', exe_bytes, 0x3C)[0]
+            assert exe_bytes[e_lfanew:e_lfanew + 4] == b'PE\x00\x00', f'Missing PE signature in {exe_name}'
+            nsec = struct.unpack_from('<H', exe_bytes, e_lfanew + 6)[0]
+            optsz = struct.unpack_from('<H', exe_bytes, e_lfanew + 20)[0]
+            sec_off = e_lfanew + 24 + optsz
+            pe_end = max(
+                struct.unpack_from('<II', exe_bytes, sec_off + i * 40 + 16)[0]
+                + struct.unpack_from('<II', exe_bytes, sec_off + i * 40 + 16)[1]
+                for i in range(nsec)
+            )
+            assert pe_end == len(stub), f'PE section end ({pe_end}) != stub length ({len(stub)}) in {exe_name}'
+            assert exe_bytes[pe_end:pe_end + 4] == b'PK\x03\x04', f'ZIP overlay missing at {pe_end} in {exe_name}'
+            assert b'kernel32.dll' in exe_bytes[:pe_end].lower(), f'Missing KERNEL32.dll import table in {exe_name}'
+
             stub_report[exe_name] = {
                 'build_id': binfo['id'],
                 'manifest_files': len(files_map),
@@ -323,7 +382,9 @@ def build_all(roles_root: Path, exe_root: Path, final_zip: Path, resedit_path: P
     readme_path = exe_root / '使用说明-Windows-EXE版.txt'
     has_native = native_dir.is_dir()
     tmpl = README_TEMPLATE if has_native else (README_4END_HEADER + README_BODY_SUFFIX)
-    bundle_desc = '01–04 四个 EXE、「05-导播原画网页播出窗」目录' if has_native else '01–04 四个 EXE'
+    has_guide = (exe_root / '00-导播工作台上手图解.html').is_file()
+    guide_prefix = '00 上手图解、' if has_guide else ''
+    bundle_desc = f'{guide_prefix}01–04 四个 EXE、「05-导播原画网页播出窗」目录' if has_native else f'{guide_prefix}01–04 四个 EXE'
     readme_text = tmpl.format(version=VERSION, channel=default_channel, bundle_desc=bundle_desc)
     readme_path.write_bytes(readme_text.replace('\n', '\r\n').encode('utf-8-sig'))
     avatars_dir = exe_root / '选手头像'
@@ -343,7 +404,7 @@ def build_all(roles_root: Path, exe_root: Path, final_zip: Path, resedit_path: P
             dir_info.flag_bits |= 0x800
             zf.writestr(dir_info, b'')
 
-            ordered_files = [spec[5] for spec in ROLE_SPECS] + ['使用说明-Windows-EXE版.txt']
+            ordered_files = (['00-导播工作台上手图解.html'] if has_guide else []) + [spec[5] for spec in ROLE_SPECS] + ['使用说明-Windows-EXE版.txt']
             for fname in ordered_files:
                 src = exe_root / fname
                 arc = _nfc(f'{root_folder}/{fname}')

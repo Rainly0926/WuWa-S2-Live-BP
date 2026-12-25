@@ -168,3 +168,35 @@ func TestPrepareExternalAvatarsDir(t *testing.T) {
 		t.Fatalf("player role should not auto-create 选手头像 dir")
 	}
 }
+
+func TestExternalBrokerSyncAndRemove(t *testing.T) {
+	exeDir := t.TempDir()
+	extractDir := t.TempDir()
+	extBroker := filepath.Join(exeDir, "同步服务器.txt")
+	dstBroker := filepath.Join(extractDir, "同步服务器.txt")
+
+	raw := append([]byte{0xEF, 0xBB, 0xBF}, []byte("# 备用同步节点\r\nwss://broker.hivemq.com:8884/mqtt\r\n")...)
+	if err := os.WriteFile(extBroker, raw, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := syncExternalBroker(exeDir, extractDir); err != nil {
+		t.Fatal(err)
+	}
+	got, err := os.ReadFile(dstBroker)
+	if err != nil {
+		t.Fatalf("expected synced broker file: %v", err)
+	}
+	if strings.TrimSpace(string(got)) != "wss://broker.hivemq.com:8884/mqtt" {
+		t.Fatalf("unexpected synced broker value: %q", string(got))
+	}
+
+	if err := os.Remove(extBroker); err != nil {
+		t.Fatal(err)
+	}
+	if err := syncExternalBroker(exeDir, extractDir); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(dstBroker); !os.IsNotExist(err) {
+		t.Fatalf("expected extracted 同步服务器.txt to be removed when external file is deleted")
+	}
+}

@@ -1,7 +1,7 @@
 # 旧雨杯 S2 赛事直播 BP 系统 · Agent 交接文档（HANDOFF）
 
-> 更新时间：2026-12-23 12:56 (Asia/Shanghai)
-> 本次交接范围：**未修改任何业务代码**；已完成桌面五端 Windows 客户端重打包，并将本交接文档同步放置于交付目录与主仓库根目录。
+> 更新时间：2026-12-27 00:50 (Asia/Shanghai)
+> 本次交接范围：已完成 **Round 3 全面复盘审核与修复**（涵盖主仓库、`05` 原画播出窗、独立抽签 EXE 及赛前二创激励自动结算系统），重新构建并覆盖桌面全部交付物，且已同步提交推送至公开源码仓库与私有交付仓库（含 Release 三大资产）。
 
 ---
 
@@ -24,7 +24,7 @@
 - **Windows 打包**：Go 自解压壳体（`packaging/jiuyu-launcher/`、`packaging/jiuyu-draw-standalone/`）+ `packaging/build_windows_sfx_exes.py` + `packaging/electron/patch_exe_meta.js`（`resedit` 写入图标与版本信息）。
 
 ### 交付架构（五端完全绑定同一比赛频道）
-默认比赛频道：`jiuyu_20261208_01c7bad68a99`（五端共享同一 `readKey` 与全部 4 个公钥，各端仅持本角色私钥，角色隔离）。
+正式比赛频道由私有交付配置注入（五端共享同一 `readKey` 与全部 4 个公钥，各端仅持本角色私钥，角色隔离；公开源码仓库默认留空离线）。
 - `01-导播与组织者-旧雨杯.exe`（`director`）：导播台、BP 控台、抽签、赛前候场、同机 OBS、转场。
 - `02-A方选手-旧雨杯.exe`（`a`）：锁定 P1 选角与 P1 投屏，双击即用。
 - `03-B方选手-旧雨杯.exe`（`b`）：锁定 P2 选角与 P2 投屏，双击即用。
@@ -35,7 +35,7 @@
 
 ## 2. 当前开发进度与已完成功能
 
-### 主仓库 Round 1 + Round 2 安全与稳定性修复（已完成并全部通过测试，待提交 Git）
+### 主仓库 Round 1 + Round 2 + Round 3 安全与稳定性修复（已完成并通过全套测试，已推送 GitHub）
 1. **服务端与代理安全加固**：
    - `packaging/electron/server.js`：将隐藏段与黑名单校验移至 `fs.realpathSync` 之后，修复根内符号链接逃逸（如 `innocent.py -> live_server.py` 返回 `403`）；拒绝反斜杠路径；`drawBucketKey` 仅接受字符串 `channel`/`group`；`/api/health` 不再泄露本机绝对路径。
    - `packaging/electron/live-resolver.js`：修复 IPv6 NAT64（`64:ff9b::/96`、`64:ff9b:1::/48`）、6to4（`2002::/16`）、Teredo（`2001::/32`）、`fec0::/10`、`100::/64`、`2001:2::/48`、`2001:10::/28`、`2001:20::/28`（补齐 `(b[3] & 0xf0) === 0x20` 掩码）、`192.88.99.0/24`、`::/96` 拦截；`assertPublicUrl` 剥离末尾点；严格校验 `rewriteManifest` 的 AES-128 key 与 `#EXT-X-MAP` 的 `data:` URI；修复 `serveProxy` 重定向回调中误用 `await` 导致的语法错误（改为 `.then().catch()`）。
@@ -58,25 +58,33 @@
    - `packaging/electron/patch_exe_meta.js`：支持可选第 6 参数 `version`。
    - `packaging/jiuyu-launcher/main.go`：重试解压前清理残留目录，GC 清理 24h 前的 `.tmp-` 目录。
    - 已通过 `python3 -B build-broadcast.py` 重新生成 `broadcast-runtime.js`。
+4. **Round 3 全面复盘审核修复（`100a171`）**：
+   - `packaging/electron/live-view-manager.js` & `packaging/electron/main.js`：为 `05` 直播槽位 `WebContentsView` 补齐 `will-navigate`/`will-redirect` 域名白名单拦截，并为剩余全部 IPC 处理器（`jiuyu:get-info`、`open-window`、`copy-text`、`open-avatar-folder`、`open-external`、`quit-app`）补齐 `isAllowedLocalUrl` 来源校验。
+   - `packaging/electron/live-resolver.js` & `packaging/electron/server.js`：`/api/resolve` 补齐 `forceRefresh`（`Boolean(payload?.refresh)`）支持。
+   - `draw.html` / `draw_obs.html` / `packaging/jiuyu-draw-standalone/main.go`：修复独立 Go EXE（`http://127.0.0.1:<port>`）点击「同步候场大屏」误写隔离 `localStorage` 的问题（无集成导播台时自动回退复制 8 组对阵文本）；修复 `draw_obs.html` `.just-updated` 高亮边框定时清除；独立抽签服务对 `/mqtt.min.js`、`/sync-security.js`、`/sync-config.js` 返回 `200` 离线占位注释消除 404。
+   - `obs.html` & 打包说明模板：统一「蓝桉互娱」为 `主办支持`、「螃蟹账号」为唯一商业 `赞助支持`；修正使用说明中无死锁「首轮同组回避」描述；`packaging/build_windows_sfx_exes.py` 自动将 `01` 构建码同步写入 `00-导播工作台上手图解.html`。
 
-### 已完成的桌面重打包产物（2026-12-23 最新）
-- 交付目录：`/Users/macbook/Desktop/旧雨杯S2-Windows四端EXE-正式版/`
-- 压缩包：`/Users/macbook/Desktop/旧雨杯S2-Windows四端EXE-正式版.zip`
-  - 大小：`469,810,697` bytes（484 entries，CRC 全清）
-  - SHA-256：`b8067e14e925beb4f88f35d4602e380eb32739f6784ed95429279fd8edf22ddf`
-- 包内文件（全部统一频道 `jiuyu_20261208_01c7bad68a99` 与共享 `readKey`，且均已注入最新 `sync-config.js` 安全模板）：
-  - `01-导播与组织者-旧雨杯.exe`：`102,851,040 B`（`build=20261208-1CA4EE`, manifest `1501` 文件）
-  - `02-A方选手-旧雨杯.exe`：`37,061,973 B`（`build=20261208-F48595`, manifest `1332` 文件）
-  - `03-B方选手-旧雨杯.exe`：`37,061,978 B`（`build=20261208-95488E`, manifest `1332` 文件）
-  - `04-OBS单独电脑-旧雨杯.exe`：`102,688,866 B`（`build=20261208-7978C2`, manifest `1476` 文件）
-  - `05-导播原画网页播出窗/旧雨杯S2-原画网页播出窗.exe`：`188,831,232 B`（目录共 `400` 文件）
-  - `使用说明-Windows-EXE版.txt`、`选手头像/`、`HANDOFF.md`
+### 已完成的桌面重打包产物（2026-12-26 最新，已同步私有交付 Release）
+- 交付目录：`/Users/macbook/Desktop/旧雨杯S2-Windows五端EXE-正式版/`
+- 压缩包：`/Users/macbook/Desktop/旧雨杯S2-Windows五端EXE-正式版.zip`
+  - 大小：`470,850,990` bytes（407 entries，CRC32 与内部 `文件校验.json` SHA-256 全清）
+  - SHA-256：`b0a85b1639bef8ab4966874d6c243aca9d379eb2a1f1048f208b1b377a67d73b`
+- 包内文件（沿用既有正式赛事频道与全部角色签名密钥，已发出的 `02`/`03` 选手包无缝互通）：
+  - `01-导播与组织者-旧雨杯.exe`：`102,873,513 B`（`build=20261226-D3AFCC`，已同步 `00-导播工作台上手图解.html`）
+  - `02-A方选手-旧雨杯.exe`：`37,067,489 B`（`build=20261226-76D467`）
+  - `03-B方选手-旧雨杯.exe`：`37,067,499 B`（`build=20261226-3679BB`）
+  - `04-OBS单独电脑-旧雨杯.exe`：`102,702,230 B`（`build=20261226-55F49F`）
+  - `05-导播原画网页播出窗/旧雨杯S2-原画网页播出窗.exe`（Electron 33.4.11，已更新 `resources/app`）
+  - `00-导播工作台上手图解.html`、`使用说明-Windows-EXE版.txt`、`选手头像/`
+- 独立抽签单文件压缩包：`/Users/macbook/Desktop/旧雨杯S2-独立抽签应用.zip`
+  - 大小：`3,073,028` bytes
+  - SHA-256：`1752db1bb5e22a9bef08346c080931dc4c841b73f237dcb9e99577acd517f733`
 
-### 桌面二创激励结算系统（独立目录，不在主仓库）
-- 路径：`/Users/macbook/Desktop/旧雨杯赛前二创激励-自动结算系统/`
-  - `旧雨杯赛前二创激励-自动结算器.html`：已完成 Round 2 修复（恢复总池封顶 `rawRoundedCentsSum >= poolCents`、重写严格播放量解析器、补齐正数/日期/去重校验）；2,000 组随机 Fuzz **0 越界、0 负数/NaN**。
-  - `旧雨杯赛前二创激励-自动结算表.xlsx`：已补齐 `<dimension>`、负值防护与 `sheet2` 汇总区间。
-  - `使用说明.txt`：已同步公式数量与说明。
+### 桌面二创激励结算系统（独立目录，已同步归档至私有交付仓库）
+- 路径：`/Users/macbook/Desktop/旧雨杯赛前二创激励-自动结算系统/`（Release 包 `JiuyuCup-S2-Creator-Incentive.zip`，`38,358` bytes，SHA-256 `b57513e52aa1bfda400fd149c2378901c667804a86719c3172d589d16813c494`）
+  - `旧雨杯赛前二创激励-自动结算器.html`：已完成 Round 2 + Round 3 修复（`floor1000` 未满池差额按 `effectiveCountedViews` 计算、粘贴覆盖 `confirm()` 二次确认、删空最后一条视频重置 `views=0`、配置项输入中途不提前钳制到 `1` 并自动规范化起止日期）。
+  - `旧雨杯赛前二创激励-自动结算表.xlsx`：共 208 个原生公式；新增隐藏辅助列 `K`（`ROUND(G,2)` + `SUM`）消除 `18 × 55,555 = 3000.06` 临界未封顶尾差，补齐非负数值 `DataValidation`、`<dimension>` 严格置顶与 `Sheet2` 空名/正数汇总防护。
+  - `使用说明.txt`：已同步 `208 个原生动态公式` 与 `30 条视频明细` 口径。
 
 ---
 
@@ -97,14 +105,9 @@
 
 ## 4. 尚未解决的 Bug / 待办事项
 
-1. **Windows 真机验证（高优先级，未验证）**：`05-导播原画网页播出窗/ffmpeg.dll` 为 Electron 33.4.11 自带二进制，静态检查未看到完整 H.264/AAC 软解字符串，**必须在真实 Windows 10/11 机器实测抖音/快手/B站/虎牙/斗鱼画面播放、声音与扫码登录**，不得宣称已完成 Windows 真机测试。
-2. **Git 尚未提交 / 推送**：主仓库 `main` 有 35 个已修改文件与 3 个未追踪文件，**未经用户明确同意不得 `git push`**。
-3. **旧文档未同步**：`delivery/handbook/*.md` 与 `docs/比赛使用指南/*.html` 仍存在旧描述（角色数 60、旧按钮文案、旧模式说明等）；根目录旧快照 `00-千狐先看.html` 仍硬编码旧频道 `jiuyu_20261106_18ebc287a675`；`👉点我直接看-3步极简说明.html` 待整理。
-4. **未追踪海报占位符**：`tournament-overview-poster.html:639` 仍有 `QQ 群：待填群号`（未追踪文件，按需决定是否保留或补齐）。
-5. **需求口径冲突待用户拍板**：`broadcast-controls.js:196` 中 `quick-auto-open` 默认关闭，与 `tests/s2-meeting-updates.test.js:478` 断言一致，但若用户希望切直播自动弹外窗需同步修改代码与测试。
-6. **二创激励 Excel 可选优化**：`sheet1!G10` 动态标题公式及 `sheet2` 重复/差值提示可按需补齐；`parseViewsInput` 当前按严格词法对 `"10万+5000"` 返回 `0`（不误猜）。
-7. **后台定时审核任务仍在运行**：对话内存在 cron 任务 `fd396015-9500-4e3c-9b56-c33e90a681ec/task-6471`（`*/20 * * * *`），若无需继续审核请由用户在原会话叫停或新会话知悉。
-8. **独立抽签 ZIP 未重打**：`/Users/macbook/Desktop/旧雨杯S2-独立抽签应用.zip` 尚未用更新后的 `packaging/jiuyu-draw-standalone/main.go`（已增加分桶与 `events[]`）重新构建。
+1. **Windows 真机验证（高优先级，未验证）**：`05-导播原画网页播出窗/ffmpeg.dll` 为 Electron 33.4.11 自带二进制，**必须在真实 Windows 10/11 机器实测抖音/快手/B站/虎牙/斗鱼画面播放、声音与扫码登录**，不得宣称已完成 Windows 真机测试。
+2. **未追踪海报占位符**：`tournament-overview-poster.html:639` 仍有 `QQ 群：待填群号`（未追踪文件，待补齐群号后再决定是否纳入版本库）。
+3. **需求口径确认项**：`broadcast-controls.js:196` 中 `quick-auto-open` 默认关闭，与 `tests/s2-meeting-updates.test.js:478` 断言一致；若后续需切直播自动弹外窗，需同步修改代码与测试。
 
 ---
 
@@ -130,39 +133,24 @@
 
 ---
 
-## 6. 当前 Git 分支及未提交的修改
+## 6. 当前 Git 仓库与交付状态
 
-- **当前分支**：`main`（追踪 `origin/main` = `https://github.com/Rainly0926/WuWa-S2-Live-BP`）
-- **当前 HEAD**：`f1bd29b fix(checkout): eliminate 05 cookie reload loop, harden Win DPI/proxy/crash recovery & fix player remote edge cases`
-- **其他本地分支**：`feat/crab-sponsor-full-flow` @ `b04c2ec`
-- **未提交改动统计**：`35 files changed, 1358 insertions(+), 406 deletions(-)` + `3` 个未追踪文件（另新增本文件 `HANDOFF.md`）。
-
-已修改（`M`）：
-`bp-arena.js`、`bp-authority.js`、`bp-rules.js`、`broadcast-controls.js`、`broadcast-receiver.js`、`broadcast-runtime.js`、`broadcast.css`、`broadcast.js`、`control.html`、`delivery/build_handoff.py`、`draw-sync.js`、`draw.html`、`draw_A_obs.html`、`draw_B_obs.html`、`draw_obs.html`、`live-media.js`、`live_server.py`、`obs.html`、`packaging/build_windows_sfx_exes.py`、`packaging/electron/live-resolver.js`、`packaging/electron/live-view-manager.js`、`packaging/electron/main.js`、`packaging/electron/patch_exe_meta.js`、`packaging/electron/server.js`、`packaging/jiuyu-draw-standalone/main.go`、`packaging/jiuyu-launcher/main.go`、`player.html`、`replay.html`、`result.html`、`start.html`、`stats.html`、`stream-signaling.js`、`sync-config.js`、`sync-security.js`、`theme-wuwa-deep.css`
-
-未追踪（`??`）：
-- `tests/round1-audit-regressions.test.js`
-- `tests/round2-audit-regressions.test.js`
-- `tournament-overview-poster.html`（历史预留文件）
-- `HANDOFF.md`（本次新增）
+- **公开源码仓库**：`Rainly0926/WuWa-S2-Live-BP`（`main` 分支已推送最新 Round 3 修复 `100a171` 及本交接文档更新；`tournament-overview-poster.html` 因含待填群号占位保持未追踪）。
+- **私有交付仓库**：`Rainly0926/WuWa-S2-Windows-Delivery`（`main` 分支已推送 `8fc2ddd`，Release `windows-s2-2026.12.08-wuwa63` 已上传并校验五端正式版、独立抽签应用、二创激励自动结算系统三个最新 ZIP）。
 
 ---
 
 ## 7. 测试状态与下一步计划
 
-### 已验证通过的测试（2026-12-23）
-- `node --test tests/*.test.js`：**309/309 PASS**（含 `round1-audit-regressions.test.js` 6/6、`round2-audit-regressions.test.js` 7/7）。
-- `PYTHONDONTWRITEBYTECODE=1 python3 -B -m unittest discover -s tests -p "test_*.py" -q`：**90/90 PASS**。
+### 已验证通过的测试（2026-12-26）
+- `node --test tests/*.test.js`：**全部 PASS**（含 `round1-audit-regressions.test.js`、`round2-audit-regressions.test.js` 新增 Round 3 回归用例）。
+- `PYTHONDONTWRITEBYTECODE=1 python3 -B -m unittest discover -s tests -p "test_*.py" -q`：**91/91 PASS**。
 - `go test ./...`（`packaging/jiuyu-launcher` 与 `packaging/jiuyu-draw-standalone`）：**PASS**。
-- `live_server.py` 黑盒验证：**PASS**（`a%00.png` 403、非 JSON 先于 413 返回 400、慢速超大请求体 `0.50s` 内断开释放、NAT64/IPv4-compat 拦截、分桶 draw-state）。
-- 重打包产物验证：**PASS**（外层 ZIP 484 entries CRC 清零、`01–04` MZ/CRC/manifest SHA-256 全清且统一频道 `jiuyu_20261208_01c7bad68a99`、`05` 已包含 Round 2 修复）。
-- 桌面二创激励 HTML（2,000 组随机 Fuzz）：**0 越界、0 负数/NaN**。
+- 重打包产物验证：**PASS**（五端 ZIP `407/407` 条目 CRC32 清零、内部 `文件校验.json` SHA-256 100% 匹配、独立抽签 ZIP 与二创激励 Excel 208 公式 / HTML DOM 回归全部通过）。
 
 ### 下一步开发计划
 1. **在 Windows 10/11 真机实测**新版 `05-导播原画网页播出窗`（抖音/快手/B站/虎牙/斗鱼加载、声音、画质、扫码登录、DPI 缩放、OBS 窗口采集）。
-2. 用户确认后提交并推送主仓库 `main`（清理或确认 `tournament-overview-poster.html` 是否纳入提交）。
-3. 同步更新 `delivery/handbook/*.md` 并通过 `docs/build_role_guides.py` 重新生成 `docs/比赛使用指南/*.html`，处理旧频道快照 `00-千狐先看.html`。
-4. 按需重打 `旧雨杯S2-独立抽签应用.zip`。
+2. 待确定赛事官方 QQ 群号后，更新或清理 `tournament-overview-poster.html`。
 
 ---
 

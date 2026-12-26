@@ -1212,8 +1212,8 @@
     const bKey = window.BROADCAST_STATE_KEY || 'jiuyu_broadcast_v2';
     try {
       const raw = localStorage.getItem(bKey);
-      const isLocalFile = location.protocol === 'file:';
-      if (!isLocalFile || raw) {
+      const hasIntegratedStudio = Boolean(window.SyncConfig || window.BROADCAST_STATE_KEY) || Boolean(raw);
+      if (hasIntegratedStudio) {
         let cur = null;
         if (raw) {
           const parsed = JSON.parse(raw);

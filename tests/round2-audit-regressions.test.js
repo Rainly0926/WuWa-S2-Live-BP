@@ -283,3 +283,65 @@ test('Round2 P1: sync-security pruneSeen clears expired entries after clock roll
   const plain = await SyncSecurity.open('ch', wire, auth('obs'), 'ch', { retain: false });
   assert.deepEqual(JSON.parse(plain), { ok: 1 });
 });
+
+test('Round3 Audit: standalone draw fallback, obs.html co-organizer label, 05 slot will-navigate guard, IPC senderFrame check & resolve refresh', () => {
+  // 1. draw.html btn-sync-prematch must check SyncConfig / BROADCAST_STATE_KEY instead of protocol !== file:
+  const drawHtml = fs.readFileSync(path.join(REPO, 'draw.html'), 'utf8');
+  assert.match(drawHtml, /hasIntegratedStudio\s*=\s*Boolean\(window\.SyncConfig\s*\|\|\s*window\.BROADCAST_STATE_KEY\)/);
+  assert.doesNotMatch(drawHtml, /if\s*\(\s*!isLocalFile\s*\|\|\s*raw\s*\)/);
+
+  // 2. draw_obs.html scheduleHighlightClear re-renders to clear .just-updated
+  const drawObsHtml = fs.readFileSync(path.join(REPO, 'draw_obs.html'), 'utf8');
+  assert.match(drawObsHtml, /scheduleHighlightClear[\s\S]{0,220}render\(currentState,\s*true\)/);
+
+  // 3. obs.html labels 蓝桉互娱 as 主办支持 (sole commercial sponsor is 螃蟹账号)
+  const obsHtml = fs.readFileSync(path.join(REPO, 'obs.html'), 'utf8');
+  assert.match(obsHtml, /蓝桉互娱<\/span><span class="sp-sub">主办支持<\/span>/);
+  assert.doesNotMatch(obsHtml, /蓝桉互娱<\/span><span class="sp-sub">赞助支持<\/span>/);
+
+  // 4. live-view-manager blocks untrusted top-level navigation inside embedded live slots
+  const lvmEvents = {};
+  class NavMockView {
+    constructor() {
+      this.webContents = {
+        isDestroyed: () => false,
+        setUserAgent() {},
+        setAudioMuted() {},
+        setZoomFactor() {},
+        setWindowOpenHandler() {},
+        on(ev, fn) { lvmEvents[ev] = fn; },
+        getURL: () => 'https://live.douyin.com/123',
+        loadURL: async () => {},
+        destroy() {},
+      };
+    }
+    setBounds() {}
+    setVisible() {}
+  }
+  const mgr = createLiveViewManager({
+    WebContentsView: NavMockView,
+    BrowserWindow: class {},
+    session: { fromPartition: () => ({ getUserAgent: () => 'Chrome/130.0', setUserAgent() {}, setPermissionRequestHandler() {} }) },
+  });
+  const hostWin = { isDestroyed: () => false, once() {}, contentView: { addChildView() {}, removeChildView() {} }, webContents: { send() {} } };
+  mgr.sync(hostWin, { slots: { 1: { enabled: true, visible: true, url: 'https://live.douyin.com/123', bounds: { x: 0, y: 0, width: 640, height: 360 } } } });
+  assert.equal(typeof lvmEvents['will-navigate'], 'function');
+  let prevented = 0;
+  lvmEvents['will-navigate']({ preventDefault() { prevented++; } }, 'douyin://live/room/123');
+  assert.equal(prevented, 1, 'custom scheme navigation must be blocked');
+  lvmEvents['will-navigate']({ preventDefault() { prevented++; } }, 'https://evil.example.com/phish');
+  assert.equal(prevented, 2, 'untrusted external navigation must be blocked');
+  lvmEvents['will-navigate']({ preventDefault() { prevented++; } }, 'https://live.douyin.com/456');
+  assert.equal(prevented, 2, 'trusted live platform navigation must be allowed');
+  mgr.closeAll();
+
+  // 5. main.js checks senderFrame URL across all IPC handlers & server.js forwards refresh flag
+  const mainSrc = fs.readFileSync(path.join(REPO, 'packaging', 'electron', 'main.js'), 'utf8');
+  const handles = [...mainSrc.matchAll(/ipcMain\.handle\('([^']+)',[\s\S]{0,160}/g)];
+  assert.ok(handles.length >= 12);
+  for (const h of handles) {
+    assert.match(h[0], /isAllowedLocalUrl\(event\.senderFrame\?\.url/, `IPC ${h[1]} must validate senderFrame URL`);
+  }
+  const srvSrc = fs.readFileSync(path.join(REPO, 'packaging', 'electron', 'server.js'), 'utf8');
+  assert.match(srvSrc, /liveResolver\.resolveRoom\(payload\?\.url\s*\|\|\s*'',\s*Boolean\(payload\?\.refresh\)\)/);
+});

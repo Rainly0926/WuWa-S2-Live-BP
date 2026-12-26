@@ -65,9 +65,9 @@ README_BODY_SUFFIX = """
      第 1 轮禁 A1→B1→A1→B1，选 A1→B2→A2→B2→A2→B1；
      第 2 轮禁 B1→A2→B1，选 B1→A2→B2→A2→B1。
    - 决胜局：无禁用，左方先选，3-3-3 交替各选 9 人（允许双方镜像选角，同一方不可重复选同一角色）。
-4. 16 强抽签系统：已同步内置于 01 导播端与 04 OBS 端（零联网也能与 OBS 浏览器源实时同步，支持拖拽/点选互换/上下顺延，无程序回避锁）。
+4. 16 强抽签系统：已同步内置于 01 导播端与 04 OBS 端（零联网也能与 OBS 浏览器源实时同步，默认开启可一键开关的无死锁「首轮同组回避」，并支持拖拽/点选互换/上下顺延自由调位）。
 5. 导播工作台优化：清爽双栏 + 手动晋级名单可视化编辑 + 0.85s/1.0s 快节奏品牌转场 +「0 · 赛前候场」16 强双败淘汰赛对阵大屏。
-6. 直播视觉布局调整：选手大比分与头像居中上置（BP 页 + 实况页），本期解说居中下置；底部仅保留螃蟹账号赞助。
+6. 直播视觉布局调整：选手大比分与头像居中上置（BP 页 + 实况页），本期解说居中下置；商业赞助仅保留螃蟹账号（保留蓝桉互娱主办标识）。
 """
 
 README_TEMPLATE = """旧雨杯 S2 Windows 五端客户端使用说明（01–04 单文件 EXE + 05 原画网页播出窗）
@@ -379,10 +379,18 @@ def build_all(roles_root: Path, exe_root: Path, final_zip: Path, resedit_path: P
         shutil.rmtree(native_dir)
 
     # 6. Write updated Windows EXE README & top-level 选手头像 folder (CRLF + UTF-8 BOM for Windows Notepad)
+    guide_file = exe_root / '00-导播工作台上手图解.html'
+    has_guide = guide_file.is_file()
+    if has_guide and '01-导播与组织者-旧雨杯.exe' in stub_report:
+        import re as _re
+        new_bid = stub_report['01-导播与组织者-旧雨杯.exe']['build_id']
+        g_txt = guide_file.read_text(encoding='utf-8')
+        g_next = _re.sub(r'构建\s+2026\d{4}-[0-9A-F]{6}', f'构建 {new_bid}', g_txt)
+        if g_next != g_txt:
+            guide_file.write_text(g_next, encoding='utf-8')
     readme_path = exe_root / '使用说明-Windows-EXE版.txt'
     has_native = native_dir.is_dir()
     tmpl = README_TEMPLATE if has_native else (README_4END_HEADER + README_BODY_SUFFIX)
-    has_guide = (exe_root / '00-导播工作台上手图解.html').is_file()
     guide_prefix = '00 上手图解、' if has_guide else ''
     bundle_desc = f'{guide_prefix}01–04 四个 EXE、「05-导播原画网页播出窗」目录' if has_native else f'{guide_prefix}01–04 四个 EXE'
     readme_text = tmpl.format(version=VERSION, channel=default_channel, bundle_desc=bundle_desc)

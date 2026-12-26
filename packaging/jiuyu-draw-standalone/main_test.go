@@ -21,7 +21,7 @@ func makeTestAssets() fstest.MapFS {
 
 func TestDrawStandaloneStaticRoutesAndDefaultRoundtrip(t *testing.T) {
 	h := newDrawHandler(makeTestAssets())
-	for _, p := range []string{"/", "/draw.html", "/draw_obs.html", "/draw-sync.js", "/images/crab-icon.webp", "/guide.png"} {
+	for _, p := range []string{"/", "/draw.html", "/draw_obs.html", "/draw-sync.js", "/mqtt.min.js", "/sync-security.js", "/sync-config.js", "/images/crab-icon.webp", "/guide.png"} {
 		r := httptest.NewRequest(http.MethodGet, "http://127.0.0.1:18975"+p, nil)
 		w := httptest.NewRecorder()
 		h.ServeHTTP(w, r)

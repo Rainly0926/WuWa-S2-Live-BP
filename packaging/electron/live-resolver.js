@@ -487,13 +487,17 @@ function createLiveResolver() {
     };
   }
 
-  async function resolveRoom(rawUrl) {
+  async function resolveRoom(rawUrl, forceRefresh = false) {
     pruneRoomCache();
     const info = validateRoomUrl(rawUrl);
-    const cached = roomCache.get(info.url);
-    if (cached && cached.expires > Date.now()) {
-      const m = /^\/api\/video\/([a-f0-9]+)\./.exec(cached.result.playback);
-      if (m && getRecord(m[1])) return cached.result;
+    if (forceRefresh) {
+      roomCache.delete(info.url);
+    } else {
+      const cached = roomCache.get(info.url);
+      if (cached && cached.expires > Date.now()) {
+        const m = /^\/api\/video\/([a-f0-9]+)\./.exec(cached.result.playback);
+        if (m && getRecord(m[1])) return cached.result;
+      }
     }
     const result = info.platform === 'douyin' ? await resolveDouyin(info) : await resolveBilibili(info);
     roomCache.set(info.url, { result, expires: Date.now() + ROOM_CACHE_MS });

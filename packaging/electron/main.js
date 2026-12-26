@@ -566,22 +566,30 @@ function createMainWindow(mode, baseDir) {
 }
 
 function registerIpc() {
-  ipcMain.handle('jiuyu:get-info', () => ({
-    baseUrl: serverBaseUrl,
-    port: serverPort,
-    externalAvatarDir,
-    version: app.getVersion(),
-    platform: process.platform,
-  }));
+  ipcMain.handle('jiuyu:get-info', event => {
+    if (!isAllowedLocalUrl(event.senderFrame?.url || '')) return { ok: false, error: '非法来源' };
+    return {
+      baseUrl: serverBaseUrl,
+      port: serverPort,
+      externalAvatarDir,
+      version: app.getVersion(),
+      platform: process.platform,
+    };
+  });
 
-  ipcMain.handle('jiuyu:open-window', (_event, opts) => openChildWindow(opts));
+  ipcMain.handle('jiuyu:open-window', (event, opts) => {
+    if (!isAllowedLocalUrl(event.senderFrame?.url || '')) return { ok: false, error: '非法来源' };
+    return openChildWindow(opts);
+  });
 
-  ipcMain.handle('jiuyu:copy-text', (_event, text) => {
+  ipcMain.handle('jiuyu:copy-text', (event, text) => {
+    if (!isAllowedLocalUrl(event.senderFrame?.url || '')) return { ok: false, error: '非法来源' };
     clipboard.writeText(String(text ?? ''));
     return { ok: true };
   });
 
-  ipcMain.handle('jiuyu:open-avatar-folder', async () => {
+  ipcMain.handle('jiuyu:open-avatar-folder', async event => {
+    if (!isAllowedLocalUrl(event.senderFrame?.url || '')) return { ok: false, error: '非法来源' };
     if (!externalAvatarDir) return { ok: false, error: '未配置外部头像目录' };
     try {
       fs.mkdirSync(externalAvatarDir, { recursive: true });
@@ -592,7 +600,8 @@ function registerIpc() {
     }
   });
 
-  ipcMain.handle('jiuyu:open-external', async (_event, url) => {
+  ipcMain.handle('jiuyu:open-external', async (event, url) => {
+    if (!isAllowedLocalUrl(event.senderFrame?.url || '')) return { ok: false, error: '非法来源' };
     if (!isAllowedLocalUrl(url)) return { ok: false, error: '仅允许在浏览器打开本机地址' };
     try {
       await shell.openExternal(url);
@@ -650,7 +659,8 @@ function registerIpc() {
     return applyWindowContentSize(win, size?.width, size?.height);
   });
 
-  ipcMain.handle('jiuyu:quit-app', () => {
+  ipcMain.handle('jiuyu:quit-app', event => {
+    if (!isAllowedLocalUrl(event.senderFrame?.url || '')) return { ok: false, error: '非法来源' };
     isQuitting = true;
     app.quit();
     return { ok: true };

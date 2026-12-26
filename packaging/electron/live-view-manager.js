@@ -412,6 +412,14 @@ function createLiveViewManager(electronMod, opts = {}) {
     wc.on('did-create-window', childWin => {
       attachAuthPopupHandlers(childWin, false);
     });
+    const guardSlotNav = (event, navUrl) => {
+      if (!navUrl || navUrl === 'about:blank') return;
+      if (!/^https?:\/\//i.test(navUrl) || (!isAllowedLiveEmbedUrl(navUrl) && !isAllowedAuthPopupUrl(navUrl))) {
+        try { event.preventDefault(); } catch (_) {}
+      }
+    };
+    wc.on('will-navigate', guardSlotNav);
+    wc.on('will-redirect', guardSlotNav);
     wc.on('before-input-event', (event, input) => {
       if (!hostWin || hostWin.isDestroyed() || input.type !== 'keyDown') return;
       const keyStr = String(input.key || '');

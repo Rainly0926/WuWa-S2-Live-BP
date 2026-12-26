@@ -370,7 +370,7 @@ function createDesktopServer(options = {}) {
       }
       if (reqPath === '/api/resolve') {
         readJsonBody(req, 16 * 1024).then(async payload => {
-          const out = await liveResolver.resolveRoom(payload?.url || '');
+          const out = await liveResolver.resolveRoom(payload?.url || '', Boolean(payload?.refresh));
           sendJson(res, 200, out);
         }).catch(err => sendJson(res, err.statusCode || 400, { error: err.message || '直播间解析失败' }));
         return;

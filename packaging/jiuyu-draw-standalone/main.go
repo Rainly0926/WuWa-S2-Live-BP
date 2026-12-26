@@ -275,6 +275,16 @@ func newDrawHandler(assets fs.FS) http.Handler {
 			return
 		}
 
+		switch cleanPath {
+		case "/mqtt.min.js", "/sync-security.js", "/sync-config.js":
+			w.Header().Set("Content-Type", "application/javascript; charset=utf-8")
+			w.WriteHeader(http.StatusOK)
+			if r.Method == http.MethodGet {
+				_, _ = w.Write([]byte("/* standalone offline mode */\n"))
+			}
+			return
+		}
+
 		target, ok := allowedFiles[cleanPath]
 		if !ok {
 			http.NotFound(w, r)

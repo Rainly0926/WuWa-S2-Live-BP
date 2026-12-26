@@ -300,7 +300,11 @@
 
   function scheduleHighlightClear() {
     if (highlightTimer) clearTimeout(highlightTimer);
-    highlightTimer = setTimeout(() => { highlightSlots.clear(); highlightTimer = null; }, 900);
+    highlightTimer = setTimeout(() => {
+      highlightSlots.clear();
+      highlightTimer = null;
+      if (!rollingTimer) render(currentState, true);
+    }, 900);
   }
 
   function handleEvent(ev) {

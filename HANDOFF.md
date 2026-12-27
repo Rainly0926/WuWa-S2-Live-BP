@@ -81,10 +81,10 @@
   - SHA-256：`1752db1bb5e22a9bef08346c080931dc4c841b73f237dcb9e99577acd517f733`
 
 ### 桌面二创激励结算系统（独立目录，已同步归档至私有交付仓库）
-- 路径：`/Users/macbook/Desktop/旧雨杯赛前二创激励-自动结算系统/`（Release 包 `JiuyuCup-S2-Creator-Incentive.zip`，`38,358` bytes，SHA-256 `b57513e52aa1bfda400fd149c2378901c667804a86719c3172d589d16813c494`）
+- 路径：`/Users/macbook/Desktop/旧雨杯赛前二创激励-自动结算系统/`（Release 包 `JiuyuCup-S2-Creator-Incentive.zip`，`42333` bytes，SHA-256 `3778af4e67c6521af4c0a3a0025e99f30ea19e18f3f4da09fa578b49e928c857`）
   - `旧雨杯赛前二创激励-自动结算器.html`：已完成 Round 2 + Round 3 修复（`floor1000` 未满池差额按 `effectiveCountedViews` 计算、粘贴覆盖 `confirm()` 二次确认、删空最后一条视频重置 `views=0`、配置项输入中途不提前钳制到 `1` 并自动规范化起止日期）。
-  - `旧雨杯赛前二创激励-自动结算表.xlsx`：共 208 个原生公式；新增隐藏辅助列 `K`（`ROUND(G,2)` + `SUM`）消除 `18 × 55,555 = 3000.06` 临界未封顶尾差，补齐非负数值 `DataValidation`、`<dimension>` 严格置顶与 `Sheet2` 空名/正数汇总防护。
-  - `使用说明.txt`：已同步 `208 个原生动态公式` 与 `30 条视频明细` 口径。
+  - `旧雨杯赛前二创激励-自动结算表.xlsx`：共 210 个原生公式；新增隐藏辅助列 `K`（`ROUND(G,2)` + `SUM`）消除 `18 × 55,555 = 3000.06` 临界未封顶尾差，补齐非负数值 `DataValidation`、`<dimension>` 严格置顶与 `Sheet2` 空名/正数汇总防护。
+  - `使用说明.txt`：已同步 `210 个原生动态公式` 与 `30 条视频明细` 口径。
 
 ---
 
@@ -136,7 +136,7 @@
 ## 6. 当前 Git 仓库与交付状态
 
 - **公开源码仓库**：`Rainly0926/WuWa-S2-Live-BP`（`main` 分支已推送最新 Round 3 修复 `100a171` 及本交接文档更新；`tournament-overview-poster.html` 因含待填群号占位保持未追踪）。
-- **私有交付仓库**：`Rainly0926/WuWa-S2-Windows-Delivery`（`main` 分支已推送 `8fc2ddd`，Release `windows-s2-2026.12.08-wuwa63` 已上传并校验五端正式版、独立抽签应用、二创激励自动结算系统三个最新 ZIP）。
+- **私有交付仓库**：`Rainly0926/WuWa-S2-Windows-Delivery`（`main` 分支已推送 `e41c16b`，Release `windows-s2-2026.12.08-wuwa63` 已上传并校验五端正式版、独立抽签应用、二创激励自动结算系统三个最新 ZIP）。
 
 ---
 
@@ -146,7 +146,7 @@
 - `node --test tests/*.test.js`：**全部 PASS**（含 `round1-audit-regressions.test.js`、`round2-audit-regressions.test.js` 新增 Round 3 回归用例）。
 - `PYTHONDONTWRITEBYTECODE=1 python3 -B -m unittest discover -s tests -p "test_*.py" -q`：**91/91 PASS**。
 - `go test ./...`（`packaging/jiuyu-launcher` 与 `packaging/jiuyu-draw-standalone`）：**PASS**。
-- 重打包产物验证：**PASS**（五端 ZIP `407/407` 条目 CRC32 清零、内部 `文件校验.json` SHA-256 100% 匹配、独立抽签 ZIP 与二创激励 Excel 208 公式 / HTML DOM 回归全部通过）。
+- 重打包产物验证：**PASS**（五端 ZIP `407/407` 条目 CRC32 清零、内部 `文件校验.json` SHA-256 100% 匹配、独立抽签 ZIP 与二创激励 Excel 210 公式 / HTML DOM 回归全部通过）。
 
 ### 下一步开发计划
 1. **在 Windows 10/11 真机实测**新版 `05-导播原画网页播出窗`（抖音/快手/B站/虎牙/斗鱼加载、声音、画质、扫码登录、DPI 缩放、OBS 窗口采集）。

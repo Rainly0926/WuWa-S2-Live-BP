@@ -1,13 +1,15 @@
 /* The director's desk only. No new topics, assets or fields are sent to the receivers. */
 (function(root){
   'use strict';
-  const groupNames={players:'对阵选手',casters:'本期解说',predictions:'预测嘉宾',promotion:'晋级选手',poster:'候场海报',other:'赛程、比分、链接等'};
-  const normalLimits={players:14500,casters:7000,predictions:7000,promotion:6300,poster:34500};
-  const smallLimits={players:9200,casters:4500,predictions:4500,promotion:4000,poster:25500};
+  const groupNames={players:'对阵选手',casters:'本期解说',predictions:'预测嘉宾',promotion:'晋级选手',schedule:'赛程头像',poster:'候场海报',other:'赛程、比分、链接等'};
+  const normalLimits={players:14500,casters:7000,predictions:7000,promotion:6300,schedule:4500,poster:34500};
+  const smallLimits={players:9200,casters:4500,predictions:4500,promotion:4000,schedule:2800,poster:25500};
   const kb=n=>(n/1000).toFixed(1);
   const bytes=n=>n.toLocaleString('zh-CN')+' 字节';
+  const schedAvatarList=s=>[...(s.scheduleData?.todayMatches||[]),...(s.scheduleData?.futureMatches||[])].flatMap(x=>[x.p1avatar||'',x.p2avatar||'']);
   const groups=s=>({players:[s.p1avatar,s.p2avatar],casters:s.casters.map(x=>x.avatar),
-    predictions:s.predictions.map(x=>x.avatar),promotion:s.promotionData.slots.map(x=>x.avatar),poster:[s.prematchData.poster]});
+    predictions:s.predictions.map(x=>x.avatar),promotion:s.promotionData.slots.map(x=>x.avatar),
+    schedule:schedAvatarList(s),poster:[s.prematchData.poster]});
   // Re-read the latest state before applying a preview. A different image or row
   // arrangement invalidates it. Live scores, names and bracket updates survive.
   function imagePatch(before,now,edits){
@@ -18,6 +20,13 @@
     const rep=rows=>rows.map(v=>edits.has(v.avatar)?{...v,avatar:edits.get(v.avatar)}:v);
     for(const k of ['casters','predictions'])if(b[k].some(v=>edits.has(v)))patch[k]=rep(now[k]);
     if(b.promotion.some(v=>edits.has(v)))patch.promotionData={...now.promotionData,slots:rep(now.promotionData.slots)};
+    const repSched=rows=>rows.map(v=>{
+      const next={};
+      if(edits.has(v.p1avatar))next.p1avatar=edits.get(v.p1avatar);
+      if(edits.has(v.p2avatar))next.p2avatar=edits.get(v.p2avatar);
+      return Object.keys(next).length?{...v,...next}:v;
+    });
+    if(b.schedule.some(v=>edits.has(v)))patch.scheduleData={...now.scheduleData,todayMatches:repSched(now.scheduleData.todayMatches),futureMatches:repSched(now.scheduleData.futureMatches)};
     if(edits.has(now.prematchData.poster))patch.prematchData={...now.prematchData,poster:edits.get(now.prematchData.poster)};
     return patch;
   }
@@ -31,7 +40,7 @@
     const w=im.naturalWidth||im.width,h=im.naturalHeight||im.height;
     if(!w||!h)throw Error('图片没有有效尺寸');
     const edge=Math.min(w,h);
-    const bounds=poster?[960,540]:group==='players'?[240,240]:[160,160];
+    const bounds=poster?[960,540]:group==='players'?[240,240]:group==='schedule'?[128,128]:[160,160];
     const sw=poster?w:edge,sh=poster?h:edge;
     const scale=Math.min(1,bounds[0]/sw,bounds[1]/sh);
     let best=src.startsWith('data:image/')?src:'';
@@ -182,9 +191,15 @@
     function showComparison(before,edits){
       const samples=[];
       for(const [k,items] of Object.entries(groups(before))){
+        const todayLen=(before.scheduleData?.todayMatches||[]).length;
         items.forEach((src,i)=>{
           if(!edits.has(src))return;
-          const label=k==='players'?(i===0?'A 方头像':'B 方头像'):groupNames[k]+(k==='poster'?'':' '+(i+1));
+          let label=k==='players'?(i===0?'A 方头像':'B 方头像'):groupNames[k]+(k==='poster'?'':' '+(i+1));
+          if(k==='schedule'){
+            const isToday=i<todayLen*2;
+            const local=isToday?i:i-todayLen*2;
+            label=(isToday?'今日赛程':'未来赛程')+' #'+(Math.floor(local/2)+1)+(local%2===0?' A方':' B方');
+          }
           samples.push({src,next:edits.get(src),label});
         });
       }

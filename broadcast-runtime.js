@@ -114,13 +114,13 @@
   }
   const ACTIVE_PLATFORMS=['1:douyin','1:kuaishou','1:bilibili','2:douyin','2:kuaishou','2:bilibili'];
   function normalizeActivePlatform(v){return ACTIVE_PLATFORMS.includes(v)?v:'1:douyin';}
-  const DEFAULT_TODAY_MATCHES=[{time:'19:00',round:'第 1 场',p1:'选手待定',p2:'选手待定',caster:'待定',bo:'BO3',note:''}];
-  const DEFAULT_FUTURE_MATCHES=[{time:'日期时间',round:'第 1 场',p1:'选手待定',p2:'选手待定',caster:'待定',bo:'BO3',note:''},{time:'日期时间',round:'第 2 场',p1:'选手待定',p2:'选手待定',caster:'待定',bo:'BO3',note:''}];
+  const DEFAULT_TODAY_MATCHES=[{time:'19:00',round:'第 1 场',p1:'选手待定',p2:'选手待定',caster:'待定',bo:'BO3',note:'',p1avatar:'',p2avatar:''}];
+  const DEFAULT_FUTURE_MATCHES=[{time:'日期时间',round:'第 1 场',p1:'选手待定',p2:'选手待定',caster:'待定',bo:'BO3',note:'',p1avatar:'',p2avatar:''},{time:'日期时间',round:'第 2 场',p1:'选手待定',p2:'选手待定',caster:'待定',bo:'BO3',note:'',p1avatar:'',p2avatar:''}];
   function normMatchList(arr, fallback){
     if(!Array.isArray(arr))return fallback.map(m=>({...m}));
     return arr.slice(0,8).map((m,i)=>{
       const o=m&&typeof m==='object'?m:{};
-      return {time:cleanText(o.time,24),round:cleanText(o.round,24)||('第 '+(i+1)+' 场'),p1:cleanText(o.p1,24),p2:cleanText(o.p2,24),caster:cleanText(o.caster,40),bo:cleanText(o.bo,12)||'BO3',note:cleanText(o.note,48)};
+      return {time:cleanText(o.time,24),round:cleanText(o.round,24)||('第 '+(i+1)+' 场'),p1:cleanText(o.p1,24),p2:cleanText(o.p2,24),caster:cleanText(o.caster,40),bo:cleanText(o.bo,12)||'BO3',note:cleanText(o.note,48),p1avatar:safeAvatar(o.p1avatar),p2avatar:safeAvatar(o.p2avatar)};
     });
   }
   function normalizeSchedule(v){
@@ -263,8 +263,11 @@
     const s=env.state;
     const image=v=>v?.startsWith('data:image/')?v.length:0;
     const avatars=rows=>rows.reduce((total,row)=>total+image(row.avatar),0);
+    const schedAvatars=rows=>rows.reduce((total,row)=>total+image(row.p1avatar)+image(row.p2avatar),0);
     const groups={players:image(s.p1avatar)+image(s.p2avatar),casters:avatars(s.casters),
-      predictions:avatars(s.predictions),promotion:avatars(s.promotionData.slots),poster:image(s.prematchData.poster)};
+      predictions:avatars(s.predictions),promotion:avatars(s.promotionData.slots),
+      schedule:schedAvatars(s.scheduleData.todayMatches)+schedAvatars(s.scheduleData.futureMatches),
+      poster:image(s.prematchData.poster)};
     const images=Object.values(groups).reduce((sum,n)=>sum+n,0);
     groups.other=bytes-images;
     const limit=200000,imageLimit=limit-10000;
@@ -526,13 +529,15 @@
 /* The director's desk only. No new topics, assets or fields are sent to the receivers. */
 (function(root){
   'use strict';
-  const groupNames={players:'对阵选手',casters:'本期解说',predictions:'预测嘉宾',promotion:'晋级选手',poster:'候场海报',other:'赛程、比分、链接等'};
-  const normalLimits={players:14500,casters:7000,predictions:7000,promotion:6300,poster:34500};
-  const smallLimits={players:9200,casters:4500,predictions:4500,promotion:4000,poster:25500};
+  const groupNames={players:'对阵选手',casters:'本期解说',predictions:'预测嘉宾',promotion:'晋级选手',schedule:'赛程头像',poster:'候场海报',other:'赛程、比分、链接等'};
+  const normalLimits={players:14500,casters:7000,predictions:7000,promotion:6300,schedule:4500,poster:34500};
+  const smallLimits={players:9200,casters:4500,predictions:4500,promotion:4000,schedule:2800,poster:25500};
   const kb=n=>(n/1000).toFixed(1);
   const bytes=n=>n.toLocaleString('zh-CN')+' 字节';
+  const schedAvatarList=s=>[...(s.scheduleData?.todayMatches||[]),...(s.scheduleData?.futureMatches||[])].flatMap(x=>[x.p1avatar||'',x.p2avatar||'']);
   const groups=s=>({players:[s.p1avatar,s.p2avatar],casters:s.casters.map(x=>x.avatar),
-    predictions:s.predictions.map(x=>x.avatar),promotion:s.promotionData.slots.map(x=>x.avatar),poster:[s.prematchData.poster]});
+    predictions:s.predictions.map(x=>x.avatar),promotion:s.promotionData.slots.map(x=>x.avatar),
+    schedule:schedAvatarList(s),poster:[s.prematchData.poster]});
   // Re-read the latest state before applying a preview. A different image or row
   // arrangement invalidates it. Live scores, names and bracket updates survive.
   function imagePatch(before,now,edits){
@@ -543,6 +548,13 @@
     const rep=rows=>rows.map(v=>edits.has(v.avatar)?{...v,avatar:edits.get(v.avatar)}:v);
     for(const k of ['casters','predictions'])if(b[k].some(v=>edits.has(v)))patch[k]=rep(now[k]);
     if(b.promotion.some(v=>edits.has(v)))patch.promotionData={...now.promotionData,slots:rep(now.promotionData.slots)};
+    const repSched=rows=>rows.map(v=>{
+      const next={};
+      if(edits.has(v.p1avatar))next.p1avatar=edits.get(v.p1avatar);
+      if(edits.has(v.p2avatar))next.p2avatar=edits.get(v.p2avatar);
+      return Object.keys(next).length?{...v,...next}:v;
+    });
+    if(b.schedule.some(v=>edits.has(v)))patch.scheduleData={...now.scheduleData,todayMatches:repSched(now.scheduleData.todayMatches),futureMatches:repSched(now.scheduleData.futureMatches)};
     if(edits.has(now.prematchData.poster))patch.prematchData={...now.prematchData,poster:edits.get(now.prematchData.poster)};
     return patch;
   }
@@ -556,7 +568,7 @@
     const w=im.naturalWidth||im.width,h=im.naturalHeight||im.height;
     if(!w||!h)throw Error('图片没有有效尺寸');
     const edge=Math.min(w,h);
-    const bounds=poster?[960,540]:group==='players'?[240,240]:[160,160];
+    const bounds=poster?[960,540]:group==='players'?[240,240]:group==='schedule'?[128,128]:[160,160];
     const sw=poster?w:edge,sh=poster?h:edge;
     const scale=Math.min(1,bounds[0]/sw,bounds[1]/sh);
     let best=src.startsWith('data:image/')?src:'';
@@ -707,9 +719,15 @@
     function showComparison(before,edits){
       const samples=[];
       for(const [k,items] of Object.entries(groups(before))){
+        const todayLen=(before.scheduleData?.todayMatches||[]).length;
         items.forEach((src,i)=>{
           if(!edits.has(src))return;
-          const label=k==='players'?(i===0?'A 方头像':'B 方头像'):groupNames[k]+(k==='poster'?'':' '+(i+1));
+          let label=k==='players'?(i===0?'A 方头像':'B 方头像'):groupNames[k]+(k==='poster'?'':' '+(i+1));
+          if(k==='schedule'){
+            const isToday=i<todayLen*2;
+            const local=isToday?i:i-todayLen*2;
+            label=(isToday?'今日赛程':'未来赛程')+' #'+(Math.floor(local/2)+1)+(local%2===0?' A方':' B方');
+          }
           samples.push({src,next:edits.get(src),label});
         });
       }
@@ -897,7 +915,7 @@
         <button type="button" class="stu-mini-btn is-primary" id="sched-save-visual-btn">保存并同步赛程</button>
       </div>
     </div>
-    <p class="stu-avatar-lib-tip" id="sched-editor-tip">当前正在编辑：<strong>今日赛程</strong>（最多 8 场；点右侧悬浮栏「今日赛程 / 未来赛程」会自动展开并定位到这里）。</p>
+    <p class="stu-avatar-lib-tip" id="sched-editor-tip">当前正在编辑：<strong>今日赛程</strong>（最多 8 场；点选手名左侧圆框上传头像，或用右侧下拉选头像库，同名选手自动复用且不重复占同步额度）。</p>
     <div id="sched-visual-list" class="sched-visual-list"></div>
     <details class="stu-sub-fold" style="margin-top:8px;"><summary>批量文本模式（粘贴多行快速导入 · 兼容旧格式）</summary>
       <div class="stu-ext-row" style="margin-top:8px;"><label style="flex:1;min-width:250px;">今日赛程（每行：时间 | 轮次 | A方 | B方 | 解说阵容 | BO3 | 备注）<textarea id="sched-today-text"></textarea></label><label style="flex:1;min-width:250px;">未来赛程（每行：日期时间 | 轮次 | A方 | B方 | 解说阵容 | BO3 | 备注）<textarea id="sched-future-text"></textarea></label><button type="button" id="sched-save-btn" class="stu-mini-btn">按文本覆盖保存</button></div>
@@ -1472,6 +1490,7 @@
       folderAvatars = Array.isArray(data?.items) ? data.items : [];
       renderAvatarLibrary();
       if(typeof renderPromoManualEditor==='function'&&!promoManualDirty)renderPromoManualEditor();
+      if(typeof renderScheduleVisual==='function'&&!schedDirty.today&&!schedDirty.future&&!(schedListEl?.contains?.(document.activeElement)))renderScheduleVisual();
       if(!quiet) msg(folderAvatars.length ? ('已扫描 ' + folderLabel + '/：加载 ' + folderAvatars.length + ' 张选手头像素材。') : (folderLabel + '/ 文件夹中暂无图片，可放入 PNG/JPG/WebP 或点「批量导入素材」。'));
     }catch(_){
       renderAvatarLibrary();
@@ -1513,6 +1532,7 @@
       if(added && saveLocalAvatarLib(current)){
         renderAvatarLibrary();
         if(typeof renderPromoManualEditor==='function'&&!promoManualDirty)renderPromoManualEditor();
+      if(typeof renderScheduleVisual==='function'&&!schedDirty.today&&!schedDirty.future&&!(schedListEl?.contains?.(document.activeElement)))renderScheduleVisual();
         msg('已批量导入 ' + added + ' 张选手头像素材，点击「设A / 设B」即可一键切换。');
       }else if(!added){
         msg('未导入有效图片，请选择 12MB 内的 PNG/JPG/WebP 文件。');
@@ -1822,10 +1842,12 @@
       caster:String(m.caster||'').trim().slice(0,40),
       bo:String(m.bo||'BO3').trim().slice(0,12)||'BO3',
       note:String(m.note||'').trim().slice(0,48),
+      p1avatar:window.BroadcastModel.safeAvatar(m.p1avatar||''),
+      p2avatar:window.BroadcastModel.safeAvatar(m.p2avatar||''),
     }));
     const payload={todayMatches:cleanList(schedDraft.today),futureMatches:cleanList(schedDraft.future)};
     if(window.BroadcastSession.set({scheduleData:payload})===false){
-      msg('赛程保存失败，草稿已保留，请重试。');return false;
+      msg('赛程保存失败（可能超出 200 KB 同步上限，请先压缩或清除部分头像），草稿已保留。');return false;
     }
     schedDirty.today=false;schedDirty.future=false;schedTextDirty.today=false;schedTextDirty.future=false;
     if(!silent)msg('已保存赛程（今日 '+payload.todayMatches.length+' 场 · 未来 '+payload.futureMatches.length+' 场）。');
@@ -1837,8 +1859,106 @@
     if(tBtn)tBtn.classList.toggle('is-primary',schedActiveTab==='today');
     if(fBtn)fBtn.classList.toggle('is-primary',schedActiveTab==='future');
     const tip=document.getElementById('sched-editor-tip');
-    if(tip)tip.innerHTML='当前正在编辑：<strong>'+(schedActiveTab==='future'?'未来赛程预告':'今日赛程')+'</strong>（最多 8 场；改完点「保存并同步赛程」即刻更新 OBS）。';
+    if(tip)tip.innerHTML='当前正在编辑：<strong>'+(schedActiveTab==='future'?'未来赛程预告':'今日赛程')+'</strong>（最多 8 场；点选手名左侧圆框上传头像，或用右侧下拉选头像库，同名选手自动复用且不重复占同步额度）。';
     renderScheduleVisual();
+  }
+  function resolveSchedPreviewAvatar(name,explicit){
+    if(explicit)return {src:explicit,reused:false};
+    const t=String(name||'').trim();
+    if(!t||t==='选手待定'||t==='TBD'||t==='待定')return {src:'',reused:false};
+    const cur=window.BroadcastSession?.get?.();
+    if(cur){
+      const bp1=String(document.getElementById('plat-owner-1')?.textContent||'玩家一').trim();
+      const bp2=String(document.getElementById('plat-owner-2')?.textContent||'玩家二').trim();
+      if(t===bp1&&cur.p1avatar)return {src:cur.p1avatar,reused:true};
+      if(t===bp2&&cur.p2avatar)return {src:cur.p2avatar,reused:true};
+    }
+    for(const m of [...schedDraft.today,...schedDraft.future]){
+      if(!m)continue;
+      if(String(m.p1||'').trim()===t&&m.p1avatar)return {src:m.p1avatar,reused:true};
+      if(String(m.p2||'').trim()===t&&m.p2avatar)return {src:m.p2avatar,reused:true};
+    }
+    return {src:'',reused:false};
+  }
+  function buildSchedPlayerControl(m,side,pool){
+    const nameKey=side===1?'p1':'p2',avKey=side===1?'p1avatar':'p2avatar';
+    const cell=document.createElement('div');
+    cell.className='sched-player-cell '+(side===1?'is-a':'is-b');
+    const avWrap=document.createElement('button');
+    avWrap.type='button';
+    avWrap.className='promo-manual-av sched-av-btn';
+    const refreshAv=()=>{
+      const st=resolveSchedPreviewAvatar(m[nameKey],m[avKey]);
+      avWrap.replaceChildren?.();
+      avWrap.classList?.toggle?.('is-reused',st.reused);
+      avWrap.title=st.reused?'已自动复用同名选手头像（点击上传可单独替换）':(st.src?'点击更换该选手头像':'点击上传该选手头像（PNG/JPG/WebP）');
+      if(st.src){
+        const img=document.createElement('img');img.src=st.src;img.alt=m[nameKey]||'';
+        img.onerror=()=>{img.remove?.();const sp=document.createElement('span');sp.textContent=Array.from(m[nameKey]||(side===1?'A':'B')).slice(0,1).join('');avWrap.appendChild(sp);};
+        avWrap.appendChild(img);
+      }else{
+        const sp=document.createElement('span');sp.textContent=Array.from(m[nameKey]||(side===1?'A':'B')).slice(0,1).join('');
+        avWrap.appendChild(sp);
+      }
+    };
+    refreshAv();
+    const fileIn=document.createElement('input');
+    fileIn.type='file';fileIn.accept='image/png,image/jpeg,image/webp';fileIn.hidden=true;
+    avWrap.onclick=()=>fileIn.click?.();
+    fileIn.onchange=async()=>{
+      const file=fileIn.files?.[0];if(!file)return;
+      if(!['image/jpeg','image/png','image/webp'].includes(file.type)||file.size>12*1024*1024){msg('请选择 12MB 内的 PNG/JPG/WebP 头像。');fileIn.value='';return;}
+      let url='',prev=m[avKey]||'';
+      try{
+        url=URL.createObjectURL(file);
+        const encoded=await encodeImage(url,'schedule');
+        m[avKey]=encoded;
+        schedDirty[schedActiveTab]=true;
+        if(!commitScheduleVisual(false)){m[avKey]=prev;}
+        renderScheduleVisual();
+      }catch(err){msg('头像加载失败：'+(err?.message||err));}
+      finally{if(url)URL.revokeObjectURL(url);fileIn.value='';}
+    };
+    const nmIn=document.createElement('input');
+    nmIn.type='text';nmIn.dataset.sf=nameKey;nmIn.maxLength=24;nmIn.value=m[nameKey]||'';
+    nmIn.placeholder=(side===1?'A方选手':'B方选手');
+    nmIn.oninput=()=>{m[nameKey]=nmIn.value;schedDirty[schedActiveTab]=true;refreshAv();};
+    nmIn.onchange=nmIn.oninput;
+    const selAv=document.createElement('select');
+    selAv.className='promo-av-pick sched-av-pick';
+    selAv.title='从头像库选择或清除';
+    const defOpt=document.createElement('option');defOpt.value='';defOpt.textContent=m[avKey]?'换头像':'头像库';
+    selAv.appendChild(defOpt);
+    if(m[avKey]){
+      const clrOpt=document.createElement('option');clrOpt.value='__clear__';clrOpt.textContent='清除头像';
+      selAv.appendChild(clrOpt);
+    }
+    pool.forEach((pItem,pi)=>{
+      const opt=document.createElement('option');opt.value=String(pi);opt.textContent=pItem.name;
+      selAv.appendChild(opt);
+    });
+    selAv.onchange=async()=>{
+      const val=selAv.value;selAv.value='';
+      if(!val)return;
+      if(val==='__clear__'){
+        const prev=m[avKey]||'';
+        m[avKey]='';schedDirty[schedActiveTab]=true;
+        if(!commitScheduleVisual(true)){m[avKey]=prev;}
+        renderScheduleVisual();return;
+      }
+      const picked=pool[Number(val)];if(!picked)return;
+      const prev=m[avKey]||'',prevName=m[nameKey]||'';
+      try{
+        const encoded=await encodeImage(picked.src,'schedule');
+        m[avKey]=encoded;
+        if(!String(m[nameKey]||'').trim())m[nameKey]=picked.name.slice(0,24);
+        schedDirty[schedActiveTab]=true;
+        if(!commitScheduleVisual(false)){m[avKey]=prev;m[nameKey]=prevName;}
+        renderScheduleVisual();
+      }catch(err){msg('读取头像库图片失败：'+(err?.message||err));}
+    };
+    cell.append(avWrap,fileIn,nmIn,selAv);
+    return cell;
   }
   function renderScheduleVisual(){
     const cToday=document.getElementById('sched-tab-count-today'),cFut=document.getElementById('sched-tab-count-future');
@@ -1854,6 +1974,37 @@
     }
     const escAttr=v=>String(v||'').replace(/&/g,'&amp;').replace(/"/g,'&quot;').replace(/</g,'&lt;');
     const timePh=schedActiveTab==='future'?'日期时间（如 12月25日 20:00）':'时间（如 19:00）';
+    if(typeof document.createElement==='function'&&typeof schedListEl.appendChild==='function'){
+      const pool=getAvatarPoolForPromo();
+      schedListEl.replaceChildren?.();
+      list.forEach((m,i)=>{
+        const row=document.createElement('div');row.className='sched-manual-row has-avatars';row.dataset.si=String(i);
+        const meta=document.createElement('div');meta.className='sched-row-meta';
+        const idxEl=document.createElement('span');idxEl.className='sched-row-idx';idxEl.textContent='#'+String(i+1).padStart(2,'0');
+        const mkIn=(key,max,ph)=>{
+          const inp=document.createElement('input');inp.type='text';inp.dataset.sf=key;inp.maxLength=max;inp.value=m[key]||'';inp.placeholder=ph;
+          const h=()=>{schedDirty[schedActiveTab]=true;m[key]=inp.value;};
+          inp.oninput=h;inp.onchange=h;return inp;
+        };
+        const boSel=document.createElement('select');boSel.dataset.sf='bo';
+        ['BO1','BO3','BO5','BO7'].forEach(b=>{const opt=document.createElement('option');opt.value=b;opt.textContent=b;if((m.bo||'BO3')===b)opt.selected=true;boSel.appendChild(opt);});
+        boSel.onchange=()=>{schedDirty[schedActiveTab]=true;m.bo=boSel.value;};
+        const ops=document.createElement('div');ops.className='sched-row-ops';
+        const mkOp=(lbl,ti,dis,fn)=>{const btn=document.createElement('button');btn.type='button';btn.className='stu-mini-btn';btn.textContent=lbl;btn.title=ti;btn.disabled=dis;btn.onclick=fn;return btn;};
+        ops.append(
+          mkOp('↑','上移',i===0,()=>{[list[i-1],list[i]]=[list[i],list[i-1]];schedDirty[schedActiveTab]=true;renderScheduleVisual();commitScheduleVisual(true);}),
+          mkOp('↓','下移',i===list.length-1,()=>{[list[i],list[i+1]]=[list[i+1],list[i]];schedDirty[schedActiveTab]=true;renderScheduleVisual();commitScheduleVisual(true);}),
+          mkOp('×','删除本场',false,()=>{list.splice(i,1);schedDirty[schedActiveTab]=true;renderScheduleVisual();commitScheduleVisual(true);})
+        );
+        meta.append(idxEl,mkIn('time',24,timePh),mkIn('round',24,'轮次（如 16强第1场）'),boSel,mkIn('caster',40,'解说阵容'),mkIn('note',48,'备注（选填）'),ops);
+        const players=document.createElement('div');players.className='sched-row-players';
+        const vs=document.createElement('b');vs.className='sched-row-vs';vs.textContent='VS';
+        players.append(buildSchedPlayerControl(m,1,pool),vs,buildSchedPlayerControl(m,2,pool));
+        row.append(meta,players);
+        schedListEl.appendChild(row);
+      });
+      return;
+    }
     schedListEl.innerHTML=list.map((m,i)=>`<div class="sched-manual-row" data-si="${i}">
       <span class="sched-row-idx">#${String(i+1).padStart(2,'0')}</span>
       <input type="text" data-sf="time" maxlength="24" value="${escAttr(m.time)}" placeholder="${timePh}">
@@ -1898,7 +2049,7 @@
   if(schedAddBtn)schedAddBtn.onclick=()=>{
     const arr=schedDraft[schedActiveTab];
     if(arr.length>=8){msg('单页赛程最多支持 8 场。');return;}
-    arr.push({time:schedActiveTab==='future'?'日期时间':'19:00',round:'第 '+(arr.length+1)+' 场',p1:'',p2:'',caster:'待定',bo:'BO3',note:''});
+    arr.push({time:schedActiveTab==='future'?'日期时间':'19:00',round:'第 '+(arr.length+1)+' 场',p1:'',p2:'',caster:'待定',bo:'BO3',note:'',p1avatar:'',p2avatar:''});
     schedDirty[schedActiveTab]=true;renderScheduleVisual();
   };
   const schedClearBtn=document.getElementById('sched-clear-tab-btn');
@@ -1910,8 +2061,28 @@
   if(schedSaveVisualBtn)schedSaveVisualBtn.onclick=()=>commitScheduleVisual(false);
   const schedSaveBtn=document.getElementById('sched-save-btn');
   if(schedSaveBtn)schedSaveBtn.onclick=()=>{
-    const todayMatches=parseLines(document.getElementById('sched-today-text')?.value,7).map(([time,round,p1,p2,caster,bo,note])=>({time:time||'',round:round||'',p1:p1||'',p2:p2||'',caster:caster||'',bo:bo||'BO3',note:note||''}));
-    const futureMatches=parseLines(document.getElementById('sched-future-text')?.value,7).map(([time,round,p1,p2,caster,bo,note])=>({time:time||'',round:round||'',p1:p1||'',p2:p2||'',caster:caster||'',bo:bo||'BO3',note:note||''}));
+    const carryAvMap=new Map();
+    const keepAv=(nm,av)=>{const t=String(nm||'').trim();if(t&&av&&!carryAvMap.has(t))carryAvMap.set(t,av);};
+    [...schedDraft.today,...schedDraft.future].forEach(m=>{if(m){keepAv(m.p1,m.p1avatar);keepAv(m.p2,m.p2avatar);}});
+    const mapTextRows=(raw,prev)=>{
+      const seen=new Set();
+      return parseLines(raw,7).map(([time,round,p1,p2,caster,bo,note],idx)=>{
+        const p1n=p1||'',p2n=p2||'';
+        const getAv=(nm,oldAv)=>{
+          const t=String(nm||'').trim();if(!t)return '';
+          if(seen.has(t))return '';
+          const av=oldAv||carryAvMap.get(t)||'';
+          if(av)seen.add(t);
+          return av;
+        };
+        const old=prev[idx]||{};
+        return {time:time||'',round:round||'',p1:p1n,p2:p2n,caster:caster||'',bo:bo||'BO3',note:note||'',
+          p1avatar:getAv(p1n,old.p1===p1n?old.p1avatar:''),
+          p2avatar:getAv(p2n,old.p2===p2n?old.p2avatar:'')};
+      });
+    };
+    const todayMatches=mapTextRows(document.getElementById('sched-today-text')?.value,schedDraft.today);
+    const futureMatches=mapTextRows(document.getElementById('sched-future-text')?.value,schedDraft.future);
     schedDraft.today=todayMatches;schedDraft.future=futureMatches;
     commitScheduleVisual(false);renderScheduleVisual();
   };
@@ -2295,8 +2466,8 @@
     if(stText&&!schedTextDirty.today&&document.activeElement!==stText)stText.value=(s.scheduleData?.todayMatches||[]).map(fmtSchedLine).join('\n');
     if(sfText&&!schedTextDirty.future&&document.activeElement!==sfText)sfText.value=(s.scheduleData?.futureMatches||[]).map(fmtSchedLine).join('\n');
     if(schedListEl&&!(schedListEl.contains?.(document.activeElement))){
-      const nextT=(s.scheduleData?.todayMatches||[]).map(m=>({...m,note:m.note||''}));
-      const nextF=(s.scheduleData?.futureMatches||[]).map(m=>({...m,note:m.note||''}));
+      const nextT=(s.scheduleData?.todayMatches||[]).map(m=>({...m,note:m.note||'',p1avatar:m.p1avatar||'',p2avatar:m.p2avatar||''}));
+      const nextF=(s.scheduleData?.futureMatches||[]).map(m=>({...m,note:m.note||'',p1avatar:m.p1avatar||'',p2avatar:m.p2avatar||''}));
       let changed=false;
       if(!schedDirty.today){const sigT=JSON.stringify(nextT);if(schedListEl.dataset.sigT!==sigT){schedListEl.dataset.sigT=sigT;schedDraft.today=nextT;changed=true;}}
       if(!schedDirty.future){const sigF=JSON.stringify(nextF);if(schedListEl.dataset.sigF!==sigF){schedListEl.dataset.sigF=sigF;schedDraft.future=nextF;changed=true;}}
@@ -2823,10 +2994,19 @@
       }
     }
     const p1n=String(bp.p1name||'玩家一').trim(),p2n=String(bp.p2name||'玩家二').trim();
+    const isPlaceholderName=t=>!t||t==='选手待定'||t==='TBD'||t==='待定';
+    const sched=s.scheduleData||{};
+    const todayItems=Array.isArray(sched.todayMatches)?sched.todayMatches:[];
+    const futItems=Array.isArray(sched.futureMatches)?sched.futureMatches:[];
+    const schedAvatarMap=new Map();
+    const regSchedAv=(nm,av)=>{const t=String(nm||'').trim();if(!isPlaceholderName(t)&&av&&!schedAvatarMap.has(t))schedAvatarMap.set(t,av);};
+    [...todayItems,...futItems].forEach(it=>{if(!it)return;regSchedAv(it.p1,it.p1avatar);regSchedAv(it.p2,it.p2avatar);});
+    const sharedSchedAv=Array.from(schedAvatarMap.entries());
     const matchAvatar=(name,explicit)=>{
       if(explicit)return explicit;
       const t=String(name||'').trim();if(!t)return '';
-      if(t===p1n)return s.p1avatar||'';if(t===p2n)return s.p2avatar||'';return '';
+      if(t===p1n&&s.p1avatar)return s.p1avatar;if(t===p2n&&s.p2avatar)return s.p2avatar;
+      return (!isPlaceholderName(t)&&schedAvatarMap.get(t))||'';
     };
     const buildCircle=(cls,name,avSrc)=>{
       const box=document.createElement('div');box.className=cls;
@@ -2834,13 +3014,12 @@
       if(avSrc){const img=document.createElement('img');img.src=avSrc;img.alt=name||'';img.onerror=()=>img.remove();box.append(img);}
       return box;
     };
-    const sched=s.scheduleData||{};
     const todayHost=document.getElementById('sched-today-list'),todayCount=document.getElementById('sched-today-count');
     if(todayHost){
-      const items=Array.isArray(sched.todayMatches)?sched.todayMatches:[];
+      const items=todayItems;
       if(todayCount)todayCount.textContent='共 '+items.length+' 场对阵';
       todayHost.classList.toggle('is-dense',items.length>=4);
-      const tKey=JSON.stringify([items,p1n,p2n,s.p1avatar,s.p2avatar]);
+      const tKey=JSON.stringify([items,p1n,p2n,s.p1avatar,s.p2avatar,sharedSchedAv]);
       if(todayHost.dataset.k!==tKey){
         todayHost.dataset.k=tKey;todayHost.replaceChildren();
         if(!items.length){
@@ -2852,7 +3031,7 @@
           const badge=document.createElement('div');badge.className='sched-idx-badge';badge.textContent=String(idx+1).padStart(2,'0');
           const b1=document.createElement('div');b1.className='sched-box-side blue';
           const n1=document.createElement('strong');n1.textContent=it.p1||'选手待定';
-          b1.append(buildCircle('sched-round-avatar',it.p1||'A',matchAvatar(it.p1)),n1);
+          b1.append(buildCircle('sched-round-avatar',it.p1||'A',matchAvatar(it.p1,it.p1avatar)),n1);
           const mid=document.createElement('div');mid.className='sched-mid-vs';
           const tm=document.createElement('strong');tm.textContent=it.time||'待定';
           const vs=document.createElement('b');vs.textContent='VS';
@@ -2860,7 +3039,7 @@
           mid.append(tm,vs,rd);
           const b2=document.createElement('div');b2.className='sched-box-side red';
           const n2=document.createElement('strong');n2.textContent=it.p2||'选手待定';
-          b2.append(n2,buildCircle('sched-round-avatar',it.p2||'B',matchAvatar(it.p2)));
+          b2.append(n2,buildCircle('sched-round-avatar',it.p2||'B',matchAvatar(it.p2,it.p2avatar)));
           main.append(badge,b1,mid,b2);
           const foot=document.createElement('div');foot.className='sched-today-foot';
           const cf=document.createElement('span');cf.textContent='解说阵容：';const cs=document.createElement('strong');cs.textContent=it.caster||'待定';cf.append(cs);
@@ -2873,10 +3052,10 @@
     }
     const futHost=document.getElementById('sched-future-list'),futCount=document.getElementById('sched-future-count');
     if(futHost){
-      const items=Array.isArray(sched.futureMatches)?sched.futureMatches:[];
+      const items=futItems;
       if(futCount)futCount.textContent=items.length?('共 '+items.length+' 场预告'):'敬请期待';
       futHost.classList.toggle('is-dense',items.length>=4);
-      const fKey=JSON.stringify([items,p1n,p2n,s.p1avatar,s.p2avatar]);
+      const fKey=JSON.stringify([items,p1n,p2n,s.p1avatar,s.p2avatar,sharedSchedAv]);
       if(futHost.dataset.k!==fKey){
         futHost.dataset.k=fKey;futHost.replaceChildren();
         if(!items.length){
@@ -2886,7 +3065,7 @@
           const card=document.createElement('article');card.className='sched-future-card';
           const l=document.createElement('div');l.className='sched-future-player left';
           const n1=document.createElement('strong');n1.textContent=it.p1||'选手待定';
-          l.append(n1,buildCircle('sched-round-avatar',it.p1||'A',matchAvatar(it.p1)));
+          l.append(n1,buildCircle('sched-round-avatar',it.p1||'A',matchAvatar(it.p1,it.p1avatar)));
           const mid=document.createElement('div');mid.className='sched-future-mid';
           const rd=document.createElement('small');rd.textContent=(it.round||('第 '+(idx+1)+' 场'))+(it.bo?' · '+it.bo:'');
           const tm=document.createElement('strong');tm.textContent=it.time||'日期时间';
@@ -2896,7 +3075,7 @@
           if(it.note){const nt=document.createElement('em');nt.className='sched-future-note';nt.textContent=it.note;mid.append(nt);}
           const r=document.createElement('div');r.className='sched-future-player right';
           const n2=document.createElement('strong');n2.textContent=it.p2||'选手待定';
-          r.append(n2,buildCircle('sched-round-avatar',it.p2||'B',matchAvatar(it.p2)));
+          r.append(n2,buildCircle('sched-round-avatar',it.p2||'B',matchAvatar(it.p2,it.p2avatar)));
           card.append(l,mid,r);futHost.append(card);
         });
       }
@@ -2907,7 +3086,7 @@
     if(pGrid){
       const slots=Array.isArray(promo.slots)?promo.slots:[];
       pGrid.classList.toggle('is-dense',slots.length>4);
-      const prKey=JSON.stringify([slots,p1n,p2n,s.p1avatar,s.p2avatar]);
+      const prKey=JSON.stringify([slots,p1n,p2n,s.p1avatar,s.p2avatar,sharedSchedAv]);
       if(pGrid.dataset.k!==prKey){
         pGrid.dataset.k=prKey;pGrid.replaceChildren();
         slots.forEach((sl,idx)=>{

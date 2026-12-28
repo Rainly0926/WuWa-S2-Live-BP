@@ -111,13 +111,13 @@
   }
   const ACTIVE_PLATFORMS=['1:douyin','1:kuaishou','1:bilibili','2:douyin','2:kuaishou','2:bilibili'];
   function normalizeActivePlatform(v){return ACTIVE_PLATFORMS.includes(v)?v:'1:douyin';}
-  const DEFAULT_TODAY_MATCHES=[{time:'19:00',round:'第 1 场',p1:'选手待定',p2:'选手待定',caster:'待定',bo:'BO3',note:''}];
-  const DEFAULT_FUTURE_MATCHES=[{time:'日期时间',round:'第 1 场',p1:'选手待定',p2:'选手待定',caster:'待定',bo:'BO3',note:''},{time:'日期时间',round:'第 2 场',p1:'选手待定',p2:'选手待定',caster:'待定',bo:'BO3',note:''}];
+  const DEFAULT_TODAY_MATCHES=[{time:'19:00',round:'第 1 场',p1:'选手待定',p2:'选手待定',caster:'待定',bo:'BO3',note:'',p1avatar:'',p2avatar:''}];
+  const DEFAULT_FUTURE_MATCHES=[{time:'日期时间',round:'第 1 场',p1:'选手待定',p2:'选手待定',caster:'待定',bo:'BO3',note:'',p1avatar:'',p2avatar:''},{time:'日期时间',round:'第 2 场',p1:'选手待定',p2:'选手待定',caster:'待定',bo:'BO3',note:'',p1avatar:'',p2avatar:''}];
   function normMatchList(arr, fallback){
     if(!Array.isArray(arr))return fallback.map(m=>({...m}));
     return arr.slice(0,8).map((m,i)=>{
       const o=m&&typeof m==='object'?m:{};
-      return {time:cleanText(o.time,24),round:cleanText(o.round,24)||('第 '+(i+1)+' 场'),p1:cleanText(o.p1,24),p2:cleanText(o.p2,24),caster:cleanText(o.caster,40),bo:cleanText(o.bo,12)||'BO3',note:cleanText(o.note,48)};
+      return {time:cleanText(o.time,24),round:cleanText(o.round,24)||('第 '+(i+1)+' 场'),p1:cleanText(o.p1,24),p2:cleanText(o.p2,24),caster:cleanText(o.caster,40),bo:cleanText(o.bo,12)||'BO3',note:cleanText(o.note,48),p1avatar:safeAvatar(o.p1avatar),p2avatar:safeAvatar(o.p2avatar)};
     });
   }
   function normalizeSchedule(v){
@@ -260,8 +260,11 @@
     const s=env.state;
     const image=v=>v?.startsWith('data:image/')?v.length:0;
     const avatars=rows=>rows.reduce((total,row)=>total+image(row.avatar),0);
+    const schedAvatars=rows=>rows.reduce((total,row)=>total+image(row.p1avatar)+image(row.p2avatar),0);
     const groups={players:image(s.p1avatar)+image(s.p2avatar),casters:avatars(s.casters),
-      predictions:avatars(s.predictions),promotion:avatars(s.promotionData.slots),poster:image(s.prematchData.poster)};
+      predictions:avatars(s.predictions),promotion:avatars(s.promotionData.slots),
+      schedule:schedAvatars(s.scheduleData.todayMatches)+schedAvatars(s.scheduleData.futureMatches),
+      poster:image(s.prematchData.poster)};
     const images=Object.values(groups).reduce((sum,n)=>sum+n,0);
     groups.other=bytes-images;
     const limit=200000,imageLimit=limit-10000;

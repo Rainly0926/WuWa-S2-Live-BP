@@ -83,7 +83,7 @@ let serverPort = 0;
 let externalAvatarDir = '';
 let isQuitting = false;
 const childWindows = new Map();
-const liveViewManager = createLiveViewManager(electron, { resolveIconPath });
+const liveViewManager = createLiveViewManager(electron, { resolveIconPath, onLog: appendCrashLog });
 
 function getCliArgValue(prefix) {
   const found = process.argv.find(arg => arg.startsWith(prefix));

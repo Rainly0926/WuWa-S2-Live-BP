@@ -101,6 +101,7 @@ function sanitizeDesktopChromeUA(ua) {
 function createLiveViewManager(electronMod, opts = {}) {
   const { BrowserWindow, WebContentsView, BrowserView, session, Menu } = electronMod;
   const resolveIconPath = typeof opts.resolveIconPath === 'function' ? opts.resolveIconPath : () => undefined;
+  const onLog = typeof opts.onLog === 'function' ? opts.onLog : () => {};
   const hostMap = new WeakMap();
   const hostWindows = new Set();
   let loginWindow = null;
@@ -189,6 +190,30 @@ function createLiveViewManager(electronMod, opts = {}) {
       cleanUA = sanitizeDesktopChromeUA(rawUA);
       try { sess.setUserAgent(cleanUA, LIVE_ACCEPT_LANGUAGE_LIST); } catch (_) {}
       try {
+        if (sess.webRequest && typeof sess.webRequest.onBeforeRequest === 'function') {
+          // 抖音 webcodecs-flv-player 脚本会导致 Electron 33.4.11 渲染线程完全卡死（白屏无响应）；
+          // 拦截后页面自动回退至标准 MSE FLV/HLS <video> 播放，画质菜单、音量与弹幕均正常。
+          sess.webRequest.onBeforeRequest(
+            {
+              urls: [
+                '*://*.bytetos.com/*webcodecs-flv-player*',
+                '*://*.douyinstatic.com/*webcodecs-flv-player*',
+                '*://*.bytegoofy.com/*webcodecs-flv-player*',
+                '*://*.bytescm.com/*webcodecs-flv-player*',
+                '*://*.byted-static.com/*webcodecs-flv-player*',
+                '*://*.bytedance.com/*webcodecs-flv-player*',
+                '*://*.douyin.com/*webcodecs-flv-player*',
+                '*://*.amemv.com/*webcodecs-flv-player*',
+              ],
+            },
+            (details, callback) => {
+              try { onLog('live-block-webcodecs', String(details.url || '').slice(0, 180)); } catch (_) {}
+              callback({ cancel: true });
+            }
+          );
+        }
+      } catch (_) {}
+      try {
         if (sess.webRequest && typeof sess.webRequest.onBeforeSendHeaders === 'function') {
           const secChUaVal = `"Chromium";v="${chromeMajor}", "Google Chrome";v="${chromeMajor}", "Not?A_Brand";v="99"`;
           const secChFullVal = `"Chromium";v="${chromeMajor}.0.0.0", "Google Chrome";v="${chromeMajor}.0.0.0", "Not?A_Brand";v="99.0.0.0"`;
@@ -265,9 +290,16 @@ function createLiveViewManager(electronMod, opts = {}) {
     };
     if (typeof WebContentsView === 'function') {
       const view = new WebContentsView({ webPreferences });
+      // Electron 33 WebContentsView 默认背景为纯白，加载或切流前强制改为深色避免刺眼白屏
+      if (typeof view.setBackgroundColor === 'function') {
+        try { view.setBackgroundColor('#06101c'); } catch (_) {}
+      }
       return { view, kind: 'WebContentsView', webContents: view.webContents };
     }
     const view = new BrowserView({ webPreferences });
+    if (typeof view.setBackgroundColor === 'function') {
+      try { view.setBackgroundColor('#06101c'); } catch (_) {}
+    }
     return { view, kind: 'BrowserView', webContents: view.webContents };
   }
 
@@ -415,6 +447,7 @@ function createLiveViewManager(electronMod, opts = {}) {
     const guardSlotNav = (event, navUrl) => {
       if (!navUrl || navUrl === 'about:blank') return;
       if (!/^https?:\/\//i.test(navUrl) || (!isAllowedLiveEmbedUrl(navUrl) && !isAllowedAuthPopupUrl(navUrl))) {
+        try { onLog('live-nav-blocked', `slot=${slotNum} url=${String(navUrl).slice(0, 200)}`); } catch (_) {}
         try { event.preventDefault(); } catch (_) {}
       }
     };
@@ -465,25 +498,26 @@ function createLiveViewManager(electronMod, opts = {}) {
         { label: '登录虎牙账号（解锁原画）', click: () => openLoginWindow('huya', hostWin) },
         { label: '登录斗鱼账号（解锁原画）', click: () => openLoginWindow('douyu', hostWin) },
         { label: '清除直播平台登录缓存', click: () => { confirmAndClearLoginData(hostWin); } },
+        { type: 'separator' },
+        { label: `调试第 ${slotNum} 路网页（DevTools）`, click: () => { try { wc.openDevTools({ mode: 'detach' }); } catch (_) {} } },
       ]).popup({ window: hostWin });
     });
     wc.on('did-start-navigation', (_ev, _url, isInPlace, isMainFrame) => {
       if (isMainFrame && !isInPlace) emitStatus(hostWin, slotNum, 'loading', '');
     });
-    wc.on('dom-ready', () => {
+    const emitReadyIfLoaded = () => {
       if (entry.zoomFactor && entry.zoomFactor !== 1 && typeof wc.setZoomFactor === 'function') {
         try { wc.setZoomFactor(entry.zoomFactor); } catch (_) {}
       }
-      if (entry.url) emitStatus(hostWin, slotNum, 'ready', '');
-    });
-    wc.on('did-finish-load', () => {
-      if (entry.zoomFactor && entry.zoomFactor !== 1 && typeof wc.setZoomFactor === 'function') {
-        try { wc.setZoomFactor(entry.zoomFactor); } catch (_) {}
-      }
-      if (entry.url) emitStatus(hostWin, slotNum, 'ready', '');
-    });
-    wc.on('did-fail-load', (_ev, code, desc, _url, isMainFrame) => {
+      let cur = '';
+      try { cur = typeof wc.getURL === 'function' ? String(wc.getURL() || '') : ''; } catch (_) {}
+      if (entry.url && (!cur || cur !== 'about:blank')) emitStatus(hostWin, slotNum, 'ready', '');
+    };
+    wc.on('dom-ready', emitReadyIfLoaded);
+    wc.on('did-finish-load', emitReadyIfLoaded);
+    wc.on('did-fail-load', (_ev, code, desc, failedUrl, isMainFrame) => {
       if (!isMainFrame || code === -3) return; // -3 = ERR_ABORTED on rapid switch
+      try { onLog('live-fail-load', `slot=${slotNum} code=${code} desc=${desc} url=${String(failedUrl || '').slice(0, 180)}`); } catch (_) {}
       emitStatus(hostWin, slotNum, 'error', `${desc || '加载失败'} (${code})`);
     });
     wc.on('render-process-gone', (_ev, details) => {

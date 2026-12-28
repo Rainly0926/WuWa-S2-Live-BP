@@ -37,6 +37,10 @@ try {
 } catch (_) {}
 app.commandLine.appendSwitch('autoplay-policy', 'no-user-gesture-required');
 app.commandLine.appendSwitch('disable-blink-features', 'AutomationControlled');
+// 播出窗常在未聚焦或被 OBS/KOOK 遮挡时后台运行，禁止 Chromium 降频/冻结定时器与渲染帧，压低同步与画面延迟
+app.commandLine.appendSwitch('disable-background-timer-throttling');
+app.commandLine.appendSwitch('disable-renderer-backgrounding');
+app.commandLine.appendSwitch('disable-backgrounding-occluded-windows');
 try {
   app.userAgentFallback = sanitizeDesktopChromeUA(app.userAgentFallback);
 } catch (_) {}
@@ -204,6 +208,7 @@ function lockWindowZoomToOne(win) {
 }
 
 async function ensureLoopbackProxyBypass(targetUrl, brokerWssUrl = '') {
+  if (process.argv.includes('--no-proxy-server')) return;
   try {
     const sess = session && session.defaultSession;
     if (!sess || typeof sess.resolveProxy !== 'function' || typeof sess.setProxy !== 'function') return;

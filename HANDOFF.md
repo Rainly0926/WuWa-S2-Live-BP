@@ -1,7 +1,7 @@
 # 旧雨杯 S2 赛事直播 BP 系统 · Agent 交接文档（HANDOFF）
 
-> 更新时间：2026-12-27 00:50 (Asia/Shanghai)
-> 本次交接范围：已完成 **Round 3 全面复盘审核与修复**（涵盖主仓库、`05` 原画播出窗、独立抽签 EXE 及赛前二创激励自动结算系统），重新构建并覆盖桌面全部交付物，且已同步提交推送至公开源码仓库与私有交付仓库（含 Release 三大资产）。
+> 更新时间：2026-12-29 11:25 (Asia/Shanghai)
+> 本次交接范围：已完成 **2026-12-28~29 导播同步极速通道、05 抖音防死锁与防后台降频、赛程选手头像、16 强对阵全槽手动编辑及 Windows 报错一键工具包**，重新构建并覆盖桌面五端正式版 ZIP，并同步推送至 GitHub 源码仓库与私有交付 Release。
 
 ---
 
@@ -63,18 +63,25 @@
    - `packaging/electron/live-resolver.js` & `packaging/electron/server.js`：`/api/resolve` 补齐 `forceRefresh`（`Boolean(payload?.refresh)`）支持。
    - `draw.html` / `draw_obs.html` / `packaging/jiuyu-draw-standalone/main.go`：修复独立 Go EXE（`http://127.0.0.1:<port>`）点击「同步候场大屏」误写隔离 `localStorage` 的问题（无集成导播台时自动回退复制 8 组对阵文本）；修复 `draw_obs.html` `.just-updated` 高亮边框定时清除；独立抽签服务对 `/mqtt.min.js`、`/sync-security.js`、`/sync-config.js` 返回 `200` 离线占位注释消除 404。
    - `obs.html` & 打包说明模板：统一「蓝桉互娱」为 `主办支持`、「螃蟹账号」为唯一商业 `赞助支持`；修正使用说明中无死锁「首轮同组回避」描述；`packaging/build_windows_sfx_exes.py` 自动将 `01` 构建码同步写入 `00-导播工作台上手图解.html`。
+5. **2026-12-28~29 联调新增功能与延迟/白屏修复（`5322f7c` → `652a10e`）**：
+   - `5322f7c`：今日/未来赛程支持每场选手头像上传、素材库下拉复用、同名自动复用及 200 KB `DirectorCapacity` 统计与压缩；新增 `tests/schedule-avatars.test.js`。
+   - `7b4a852`：赛前候场 16 强双败/单败对阵树（`#pm-bracket-editor`）全部槽位开放手动编辑，新增槽位旁「胜」按钮、`🏆 总冠军` 输入、「清空全部名单」与「保存全部对阵」。
+   - `691e997`：定位并修复 `05` 在 Electron 33.4.11 下打开抖音直播间白屏卡死（拦截 `lf-webcast-platform.bytetos.com` 上死锁渲染线程的 `*webcodecs-flv-player*` 脚本，回退 MSE 播放；设置 `#06101c` 深色背景；过滤 `about:blank` 假就绪；右键新增槽位 DevTools 与 `jiuyu-05.log` 日志）；新增 `tests/live-douyin-freeze.test.js`。
+   - `c292809`：`packaging/electron/main.js` 注入 `disable-background-timer-throttling`、`disable-renderer-backgrounding`、`disable-backgrounding-occluded-windows` 防止 `05` 被 KOOK/OBS 遮挡后降速，并透传 `--no-proxy-server`。
+   - `652a10e`：根治现场录屏观测到的 46 秒导播切场延迟与 35 秒「本机已保存，发送中 ↔ 频道已连接」互踢死循环——`broadcast-model.js` 新增 CRDT 增量 `extractPatch`/`applyPatch`，`broadcast-session.js` 新增 ~101 B 明文（加密 ~400 B）`_fastPatch` 极速通道、同机多标签 4.5s 兜底禁止抢发重复大图包、在途去重与 `>12KB` 重包排队合并、`isStaleLiveEcho` 迟到旧回显免疫防护，并重建 `broadcast-runtime.js`；新增 `tests/broadcast-fast-sync.test.js`。
 
-### 已完成的桌面重打包产物（2026-12-26 最新，已同步私有交付 Release）
+### 已完成的桌面重打包产物（2026-12-29 最新，已同步私有交付 Release）
 - 交付目录：`/Users/macbook/Desktop/旧雨杯S2-Windows五端EXE-正式版/`
 - 压缩包：`/Users/macbook/Desktop/旧雨杯S2-Windows五端EXE-正式版.zip`
-  - 大小：`470,850,990` bytes（407 entries，CRC32 与内部 `文件校验.json` SHA-256 全清）
-  - SHA-256：`b0a85b1639bef8ab4966874d6c243aca9d379eb2a1f1048f208b1b377a67d73b`
+  - 大小：`470,883,846` bytes（494 entries，CRC32 与内部 `文件校验.json` SHA-256 全清）
+  - SHA-256：`b5b1f799db26eb88e33dec10070dea686229ffb4475bbc65c2a50ec767f4b283`
 - 包内文件（沿用既有正式赛事频道与全部角色签名密钥，已发出的 `02`/`03` 选手包无缝互通）：
-  - `01-导播与组织者-旧雨杯.exe`：`102,873,513 B`（`build=20261226-D3AFCC`，已同步 `00-导播工作台上手图解.html`）
-  - `02-A方选手-旧雨杯.exe`：`37,067,489 B`（`build=20261226-76D467`）
-  - `03-B方选手-旧雨杯.exe`：`37,067,499 B`（`build=20261226-3679BB`）
-  - `04-OBS单独电脑-旧雨杯.exe`：`102,702,230 B`（`build=20261226-55F49F`）
-  - `05-导播原画网页播出窗/旧雨杯S2-原画网页播出窗.exe`（Electron 33.4.11，已更新 `resources/app`）
+  - `01-导播与组织者-旧雨杯.exe`：`102,880,661 B`（`build=20261229-923D50`，manifest `1501/1501`，已同步 `00-导播工作台上手图解.html`）
+  - `02-A方选手-旧雨杯.exe`：`37,067,489 B`（`build=20261226-76D467`，manifest `1332/1332`）
+  - `03-B方选手-旧雨杯.exe`：`37,067,499 B`（`build=20261226-3679BB`，manifest `1332/1332`）
+  - `04-OBS单独电脑-旧雨杯.exe`：`102,709,214 B`（`build=20261229-3D71B3`，manifest `1476/1476`）
+  - `05-导播原画网页播出窗/旧雨杯S2-原画网页播出窗.exe`（Electron 33.4.11，`build=20261229-923D50`，已同步 `resources/app` 全部改动）
+  - `常见报错一键修复工具/`（集成 `01`–`07` 共 7 个 Windows CRLF `.bat` 工具及使用说明，含备用同步服务器 `test.mosquitto.org` 切换与单文件版 `07-一键诊断05延迟原因.bat`）
   - `00-导播工作台上手图解.html`、`使用说明-Windows-EXE版.txt`、`选手头像/`
 - 独立抽签单文件压缩包：`/Users/macbook/Desktop/旧雨杯S2-独立抽签应用.zip`
   - 大小：`3,073,028` bytes
@@ -135,21 +142,20 @@
 
 ## 6. 当前 Git 仓库与交付状态
 
-- **公开源码仓库**：`Rainly0926/WuWa-S2-Live-BP`（`main` 分支已推送最新 Round 3 修复 `100a171` 及本交接文档更新；`tournament-overview-poster.html` 因含待填群号占位保持未追踪）。
-- **私有交付仓库**：`Rainly0926/WuWa-S2-Windows-Delivery`（`main` 分支已推送 `e41c16b`，Release `windows-s2-2026.12.08-wuwa63` 已上传并校验五端正式版、独立抽签应用、二创激励自动结算系统三个最新 ZIP）。
+- **公开源码仓库**：`Rainly0926/WuWa-S2-Live-BP`（`main` 分支已推送至 `652a10e` 及本交接文档更新；`tournament-overview-poster.html` 因含待填群号占位保持未追踪）。
+- **私有交付仓库**：`Rainly0926/WuWa-S2-Windows-Delivery`（Release `windows-s2-2026.12.08-wuwa63` 已覆盖上传最新五端正式版 `JiuyuCup-S2-Windows-Five-Clients.zip`）。
 
 ---
 
 ## 7. 测试状态与下一步计划
 
-### 已验证通过的测试（2026-12-26）
-- `node --test tests/*.test.js`：**全部 PASS**（含 `round1-audit-regressions.test.js`、`round2-audit-regressions.test.js` 新增 Round 3 回归用例）。
+### 已验证通过的测试（2026-12-29）
+- `node --test tests/*.test.js`：**335/335 PASS**（含 `schedule-avatars.test.js`、`live-douyin-freeze.test.js`、`broadcast-fast-sync.test.js`）。
 - `PYTHONDONTWRITEBYTECODE=1 python3 -B -m unittest discover -s tests -p "test_*.py" -q`：**91/91 PASS**。
-- `go test ./...`（`packaging/jiuyu-launcher` 与 `packaging/jiuyu-draw-standalone`）：**PASS**。
-- 重打包产物验证：**PASS**（五端 ZIP `407/407` 条目 CRC32 清零、内部 `文件校验.json` SHA-256 100% 匹配、独立抽签 ZIP 与二创激励 Excel 210 公式 / HTML DOM 回归全部通过）。
+- 重打包产物验证：**PASS**（五端 ZIP `494` 条目 CRC32 清零、`01/02/03/04` PE64 壳体边界与内部 `文件校验.json` SHA-256 100% 匹配、`05` 应用文件 0 差异、`7/7` Windows 修复 `.bat` 均为 CRLF）。
 
 ### 下一步开发计划
-1. **在 Windows 10/11 真机实测**新版 `05-导播原画网页播出窗`（抖音/快手/B站/虎牙/斗鱼加载、声音、画质、扫码登录、DPI 缩放、OBS 窗口采集）。
+1. **在真实 Windows 10/11 多机联机实测**新版 `01` + `04`/`05`（重点验证极速切场小包同步延迟、无「发送中 ↔ 已连接」循环，以及抖音/快手/B站原画播放、声音与扫码登录）。
 2. 待确定赛事官方 QQ 群号后，更新或清理 `tournament-overview-poster.html`。
 
 ---

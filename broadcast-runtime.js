@@ -1908,13 +1908,19 @@
     const config=window.BroadcastModel.sourceConfig({kind:srcKind,url:val,revision:Date.now()});
     if(!config.url)return linkError(p,plat,'此链接无效或过长，原画面已保留。');
     // One transaction keeps the selected side, URL and source consistent on 05.
-    const patch={['platformUrls'+p]:{...cur['platformUrls'+p],[plat]:val},['roomUrl'+p]:val};
-    if(switchSide)patch.activeSource=p;
-    if(switchSide||cur.activeSource===p)patch.activePlatform=key;
+    // 若链接与来源均未改变（例如仅点击矩阵按钮在已保存的 A/B 直播间之间切画面），只写入极小 activeSource/activePlatform 补丁，绝不重发整组链接或触发重连。
     const keepCapture=switchSide&&!isNativeDesktop&&source.kind==='webrtc'&&cur['roomUrl'+p]===val;
-    if(!keepCapture&&(source.url!==val||source.kind!==config.kind))patch['source'+p]=config;
+    const samePlatUrl=cur['platformUrls'+p]?.[plat]===val;
+    const sameRoomUrl=cur['roomUrl'+p]===val;
+    const sameSource=keepCapture||(source.url===val&&source.kind===config.kind);
+    const patch={};
+    if(!samePlatUrl)patch['platformUrls'+p]={...cur['platformUrls'+p],[plat]:val};
+    if(!sameRoomUrl)patch['roomUrl'+p]=val;
+    if(!sameSource)patch['source'+p]=config;
+    if(switchSide&&cur.activeSource!==p)patch.activeSource=p;
+    if((switchSide||cur.activeSource===p)&&cur.activePlatform!==key)patch.activePlatform=key;
     markDraft(p,plat,true);
-    if(window.BroadcastSession.set(patch)===false){
+    if(Object.keys(patch).length>0&&window.BroadcastSession.set(patch)===false){
       linkError(p,plat,'未保存，已保留输入。请查看上方同步状态。');
       return;
     }
@@ -3806,7 +3812,7 @@
   const nativeLive=window.JiuyuDesktop?.liveView?.supported?window.JiuyuDesktop.liveView:null;
   const nativeSlotUrls={1:'',2:''};
   const nativeForceReload={1:false,2:false};
-  let nativeSyncRaf=0,nativeSyncPending=false,lastNativePayload='';
+  let nativeSyncRaf=0,nativeSyncPending=false,lastNativePayload='',lastNativeActive=0,lastNativeScene='',lastNativeMuteKey='';
   function detectLivePlatform(raw){
     const s=String(raw||'').toLowerCase();
     if(/bilibili\.com|b23\.tv/.test(s))return 'bilibili';
@@ -4203,7 +4209,10 @@
         if(chosen&&chosen.key!==slotActiveQuality[p])applyQualityTier(p, chosen);
       }
     }
-    scheduleNativeSync();
+    const muteKey=`${s.muteLiveAudio}|${s.liveMuted1}|${s.liveMuted2}|${s.warmupCutout}`;
+    const urgentNative=Boolean(nativeLive&&(s.activeSource!==lastNativeActive||s.scene!==lastNativeScene||muteKey!==lastNativeMuteKey));
+    lastNativeActive=s.activeSource;lastNativeScene=s.scene;lastNativeMuteKey=muteKey;
+    scheduleNativeSync(urgentNative);
   });
   addEventListener('click',()=>{for(const p of [1,2]){const v=document.getElementById('feed-video-'+p);if(v.src||v.srcObject)v.play().catch(()=>{});}});
 })();

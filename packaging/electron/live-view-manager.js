@@ -36,6 +36,75 @@ const SLOT_CRASH_WINDOW_MS = 60000;
 const SLOT_CRASH_MAX_RETRIES = 3;
 const LIVE_ACCEPT_LANGUAGE = 'zh-CN,zh;q=0.9';
 const LIVE_ACCEPT_LANGUAGE_LIST = 'zh-CN,zh';
+
+// 注入直播间页面：保持 Page Visibility 常驻 visible，防止后台待命的那一路被平台 JS 暂停或断流；
+// 并在切回台前瞬间自动续播 + 追平积压缓冲区到最新实时帧，消除 A/B 切直播间卡顿与卡在暂停 ▶。
+const LIVE_KEEPALIVE_SCRIPT = `(function(){
+  if (window.__jiuyuLiveKeepAlive) return;
+  window.__jiuyuLiveKeepAlive = true;
+  var lastInteractAt = 0;
+  var mark = function(){ lastInteractAt = Date.now(); };
+  window.addEventListener('pointerdown', mark, true);
+  window.addEventListener('mousedown', mark, true);
+  window.addEventListener('keydown', mark, true);
+  try {
+    Object.defineProperty(document, 'hidden', { configurable: true, get: function(){ return false; } });
+    Object.defineProperty(document, 'webkitHidden', { configurable: true, get: function(){ return false; } });
+    Object.defineProperty(document, 'visibilityState', { configurable: true, get: function(){ return 'visible'; } });
+  } catch (_) {}
+  var blockVis = function(e){ try { e.stopImmediatePropagation(); } catch (_) {} };
+  document.addEventListener('visibilitychange', blockVis, true);
+  document.addEventListener('webkitvisibilitychange', blockVis, true);
+  window.__jiuyuWakeVideo = function(forcePlay){
+    var userRecent = (Date.now() - lastInteractAt) < 8000;
+    var vids = document.querySelectorAll('video');
+    for (var i = 0; i < vids.length; i++) {
+      var v = vids[i];
+      if (!v || (!v.src && !v.srcObject && (!v.buffered || !v.buffered.length))) continue;
+      try {
+        if (v.buffered && v.buffered.length > 0) {
+          var end = v.buffered.end(v.buffered.length - 1);
+          var start = v.buffered.start(0);
+          if (Number.isFinite(end) && (end - v.currentTime) > 2.5) {
+            v.currentTime = Math.max(start, end - 0.5);
+          }
+        }
+      } catch (_) {}
+      if (v.paused && !v.ended && (forcePlay || !userRecent)) {
+        try { var p = v.play(); if (p && typeof p.catch === 'function') p.catch(function(){}); } catch (_) {}
+      }
+    }
+  };
+  setInterval(function(){ try { window.__jiuyuWakeVideo(false); } catch (_) {} }, 2000);
+})();`;
+
+const LIVE_WAKE_NOW_SCRIPT = `(function(){
+  try {
+    if (typeof window.__jiuyuWakeVideo === 'function') { window.__jiuyuWakeVideo(true); return; }
+    var vids = document.querySelectorAll('video');
+    for (var i = 0; i < vids.length; i++) {
+      var v = vids[i];
+      if (!v) continue;
+      try {
+        if (v.buffered && v.buffered.length > 0) {
+          var end = v.buffered.end(v.buffered.length - 1);
+          var start = v.buffered.start(0);
+          if (Number.isFinite(end) && (end - v.currentTime) > 2.5) v.currentTime = Math.max(start, end - 0.5);
+        }
+      } catch (_) {}
+      if (v.paused && !v.ended) {
+        var p = v.play(); if (p && typeof p.catch === 'function') p.catch(function(){});
+      }
+    }
+  } catch (_) {}
+})();`;
+
+function runSlotScript(wc, script) {
+  if (!wc || wc.isDestroyed?.() || typeof wc.executeJavaScript !== 'function') return;
+  try {
+    Promise.resolve(wc.executeJavaScript(script, true)).catch(() => {});
+  } catch (_) {}
+}
 const ALLOWED_LIVE_PERMISSIONS = new Set([
   'fullscreen',
   'mediaKeySystem',
@@ -511,7 +580,10 @@ function createLiveViewManager(electronMod, opts = {}) {
       }
       let cur = '';
       try { cur = typeof wc.getURL === 'function' ? String(wc.getURL() || '') : ''; } catch (_) {}
-      if (entry.url && (!cur || cur !== 'about:blank')) emitStatus(hostWin, slotNum, 'ready', '');
+      if (entry.url && (!cur || cur !== 'about:blank')) {
+        runSlotScript(wc, LIVE_KEEPALIVE_SCRIPT);
+        emitStatus(hostWin, slotNum, 'ready', '');
+      }
     };
     wc.on('dom-ready', emitReadyIfLoaded);
     wc.on('did-finish-load', emitReadyIfLoaded);
@@ -678,10 +750,14 @@ function createLiveViewManager(electronMod, opts = {}) {
         try { entry.view.setBounds(bounds); } catch (_) {}
       }
       if (entry.visible !== visible) {
+        const becameVisible = !entry.visible && visible;
         entry.visible = visible;
         setViewVisible(hostWin, entry, visible);
         if (visible) {
           try { entry.view.setBounds(bounds); } catch (_) {}
+        }
+        if (becameVisible) {
+          runSlotScript(entry.webContents, LIVE_WAKE_NOW_SCRIPT);
         }
       }
       if (entry.muted !== muted) {

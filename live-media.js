@@ -5,7 +5,7 @@
   const nativeLive=window.JiuyuDesktop?.liveView?.supported?window.JiuyuDesktop.liveView:null;
   const nativeSlotUrls={1:'',2:''};
   const nativeForceReload={1:false,2:false};
-  let nativeSyncRaf=0,nativeSyncPending=false,lastNativePayload='';
+  let nativeSyncRaf=0,nativeSyncPending=false,lastNativePayload='',lastNativeActive=0,lastNativeScene='',lastNativeMuteKey='';
   function detectLivePlatform(raw){
     const s=String(raw||'').toLowerCase();
     if(/bilibili\.com|b23\.tv/.test(s))return 'bilibili';
@@ -402,7 +402,10 @@
         if(chosen&&chosen.key!==slotActiveQuality[p])applyQualityTier(p, chosen);
       }
     }
-    scheduleNativeSync();
+    const muteKey=`${s.muteLiveAudio}|${s.liveMuted1}|${s.liveMuted2}|${s.warmupCutout}`;
+    const urgentNative=Boolean(nativeLive&&(s.activeSource!==lastNativeActive||s.scene!==lastNativeScene||muteKey!==lastNativeMuteKey));
+    lastNativeActive=s.activeSource;lastNativeScene=s.scene;lastNativeMuteKey=muteKey;
+    scheduleNativeSync(urgentNative);
   });
   addEventListener('click',()=>{for(const p of [1,2]){const v=document.getElementById('feed-video-'+p);if(v.src||v.srcObject)v.play().catch(()=>{});}});
 })();

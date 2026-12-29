@@ -41,6 +41,10 @@ app.commandLine.appendSwitch('disable-blink-features', 'AutomationControlled');
 app.commandLine.appendSwitch('disable-background-timer-throttling');
 app.commandLine.appendSwitch('disable-renderer-backgrounding');
 app.commandLine.appendSwitch('disable-backgrounding-occluded-windows');
+// 禁止后台隐藏槽位挂起音视频解码器与停解视频帧，并开启 Windows 硬件 HEVC 解码支持，消除 A/B 切直播间卡顿与暂停
+app.commandLine.appendSwitch('disable-background-media-suspend');
+app.commandLine.appendSwitch('resume-background-video');
+app.commandLine.appendSwitch('enable-features', 'PlatformHEVCDecoderSupport');
 try {
   app.userAgentFallback = sanitizeDesktopChromeUA(app.userAgentFallback);
 } catch (_) {}

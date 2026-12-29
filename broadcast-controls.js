@@ -970,13 +970,19 @@
     const config=window.BroadcastModel.sourceConfig({kind:srcKind,url:val,revision:Date.now()});
     if(!config.url)return linkError(p,plat,'此链接无效或过长，原画面已保留。');
     // One transaction keeps the selected side, URL and source consistent on 05.
-    const patch={['platformUrls'+p]:{...cur['platformUrls'+p],[plat]:val},['roomUrl'+p]:val};
-    if(switchSide)patch.activeSource=p;
-    if(switchSide||cur.activeSource===p)patch.activePlatform=key;
+    // 若链接与来源均未改变（例如仅点击矩阵按钮在已保存的 A/B 直播间之间切画面），只写入极小 activeSource/activePlatform 补丁，绝不重发整组链接或触发重连。
     const keepCapture=switchSide&&!isNativeDesktop&&source.kind==='webrtc'&&cur['roomUrl'+p]===val;
-    if(!keepCapture&&(source.url!==val||source.kind!==config.kind))patch['source'+p]=config;
+    const samePlatUrl=cur['platformUrls'+p]?.[plat]===val;
+    const sameRoomUrl=cur['roomUrl'+p]===val;
+    const sameSource=keepCapture||(source.url===val&&source.kind===config.kind);
+    const patch={};
+    if(!samePlatUrl)patch['platformUrls'+p]={...cur['platformUrls'+p],[plat]:val};
+    if(!sameRoomUrl)patch['roomUrl'+p]=val;
+    if(!sameSource)patch['source'+p]=config;
+    if(switchSide&&cur.activeSource!==p)patch.activeSource=p;
+    if((switchSide||cur.activeSource===p)&&cur.activePlatform!==key)patch.activePlatform=key;
     markDraft(p,plat,true);
-    if(window.BroadcastSession.set(patch)===false){
+    if(Object.keys(patch).length>0&&window.BroadcastSession.set(patch)===false){
       linkError(p,plat,'未保存，已保留输入。请查看上方同步状态。');
       return;
     }

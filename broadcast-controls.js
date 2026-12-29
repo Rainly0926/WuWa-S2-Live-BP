@@ -241,7 +241,8 @@
   const encodeImage=window.DirectorCapacity.encode;
   host.querySelectorAll('[data-scene]').forEach(b=>b.onclick=()=>{
     const sc=b.dataset.scene;
-    if(window.BroadcastSession.set({scene:sc})===false)return failed('场景');
+    flushPredictDrafts();
+    if(window.BroadcastSession.set({scene:sc},{force:true})===false)return failed('场景');
     // 切比赛实况/热身默认绝不自动弹窗跳走；仅非桌面模式且用户显式手动勾选了“弹外窗”时才弹出
     const autoOpen = !isNativeDesktop && document.getElementById('quick-auto-open')?.checked === true;
     if(autoOpen && (sc === 'ready' || sc === 'warmup')){
@@ -253,7 +254,7 @@
       });
     }
   });
-  host.querySelectorAll('[data-source]').forEach(b=>b.onclick=()=>window.BroadcastSession.set({activeSource:Number(b.dataset.source)}));
+  host.querySelectorAll('[data-source]').forEach(b=>b.onclick=()=>window.BroadcastSession.set({activeSource:Number(b.dataset.source)},{force:true}));
   let waitingDraft=false;
   document.getElementById('waiting-duration').oninput=()=>waitingDraft=true;
   function waitingDisplay(){
@@ -822,9 +823,11 @@
       bar.textContent = statusText;
     }
   }
-  // 比分预测编辑器
+  // 比分预测编辑器（文本/数字输入 350ms 防抖，避免每打一个字就发 200KB 全量包阻塞切场；勾选项/失焦/切场立刻提交）
   const predictEditor=document.getElementById('predict-editor');
   const predictState={dirty:false};
+  let predictDebounceTimer=null;
+  const predictPendingRows=new Map();
   function predictBuild(list){
     predictEditor.innerHTML=list.map((it,i)=>`<div class="predict-row" data-i="${i}"><label><input type="checkbox" data-f="enabled"${it.enabled?' checked':''}>显示</label><input data-f="name" type="text" maxlength="24" placeholder="名字"><input data-f="handle" type="text" maxlength="40" placeholder="抖音号"><input data-f="avatar" type="text" placeholder="头像路径或 https 地址"><input data-f="avatarfile" type="file" accept="image/png,image/jpeg,image/webp"><input data-f="score1" type="number" min="0" max="99"><b>:</b><input data-f="score2" type="number" min="0" max="99"></div>`).join('');
     (predictEditor.querySelectorAll?.('.predict-row')||[]).forEach((row,i)=>{
@@ -833,26 +836,45 @@
       row.querySelector('[data-f=score1]').value=list[i].score1;row.querySelector('[data-f=score2]').value=list[i].score2;
     });
   }
-  function predictCommit(row,patch){
+  function flushPredictDrafts(){
+    if(predictDebounceTimer){clearTimeout(predictDebounceTimer);predictDebounceTimer=null;}
+    if(!predictPendingRows.size)return true;
+    const updates=new Map(predictPendingRows);
+    predictPendingRows.clear();
+    predictState.dirty=false;
+    return window.BroadcastSession.set(s=>({predictions:s.predictions.map((x,k)=>updates.has(k)?{...x,...updates.get(k)}:x)}));
+  }
+  function predictCommit(row,patch,immediate=true){
     const i=Number(row.dataset.i);
-    return window.BroadcastSession.set(s=>({predictions:s.predictions.map((x,k)=>k===i?{...x,...patch}:x)}));
+    if(immediate){
+      predictPendingRows.delete(i);
+      if(!predictPendingRows.size&&predictDebounceTimer){clearTimeout(predictDebounceTimer);predictDebounceTimer=null;}
+      predictState.dirty=predictPendingRows.size>0;
+      return window.BroadcastSession.set(s=>({predictions:s.predictions.map((x,k)=>k===i?{...x,...patch}:x)}));
+    }
+    predictPendingRows.set(i,{...(predictPendingRows.get(i)||{}),...patch});
+    predictState.dirty=true;
+    if(predictDebounceTimer)clearTimeout(predictDebounceTimer);
+    predictDebounceTimer=setTimeout(()=>flushPredictDrafts(),350);
+    return true;
   }
   predictEditor.addEventListener('input',e=>{
     const f=e.target.dataset.f,row=e.target.closest('.predict-row');if(!f||!row||f==='avatarfile')return;
-    if(f==='enabled')return predictCommit(row,{enabled:e.target.checked});
-    if(f==='score1'||f==='score2'){const n=Math.max(0,Math.min(99,Math.trunc(Number(e.target.value)||0)));return predictCommit(row,{[f]:n});}
-    if(f==='avatar'){const v=window.BroadcastModel.safeAvatar(e.target.value);if(e.target.value.trim()===''||v)predictCommit(row,{avatar:v});return;}
-    predictCommit(row,{[f]:e.target.value});
+    if(f==='enabled')return predictCommit(row,{enabled:e.target.checked},true);
+    if(f==='score1'||f==='score2'){const n=Math.max(0,Math.min(99,Math.trunc(Number(e.target.value)||0)));return predictCommit(row,{[f]:n},false);}
+    if(f==='avatar'){const v=window.BroadcastModel.safeAvatar(e.target.value);if(e.target.value.trim()===''||v)predictCommit(row,{avatar:v},false);return;}
+    predictCommit(row,{[f]:e.target.value},false);
   });
+  predictEditor.addEventListener('focusout',()=>flushPredictDrafts());
   predictEditor.addEventListener('change',async e=>{
-    if(e.target.dataset.f==='enabled'){predictCommit(e.target.closest('.predict-row'),{enabled:e.target.checked});return;}
-    if(e.target.dataset.f!=='avatarfile')return;
+    if(e.target.dataset.f==='enabled'){predictCommit(e.target.closest('.predict-row'),{enabled:e.target.checked},true);return;}
+    if(e.target.dataset.f!=='avatarfile'){flushPredictDrafts();return;}
     const file=e.target.files[0],row=e.target.closest('.predict-row');if(!file)return;
     if(!['image/jpeg','image/png','image/webp'].includes(file.type)||file.size>12*1024*1024){msg('请选择 12 MB 内的 JPG、PNG 或 WebP 图片。');return;}
     let url='';try{
       url=URL.createObjectURL(file);
       const value=await encodeImage(url,'predictions');
-      if(predictCommit(row,{avatar:value})===false)return failed('嘉宾头像');
+      if(predictCommit(row,{avatar:value},true)===false)return failed('嘉宾头像');
       msg('嘉宾头像已保存。');
     }catch(err){msg('无法加载头像：'+err.message);}finally{if(url)URL.revokeObjectURL(url);e.target.value='';}
   });
@@ -868,12 +890,13 @@
   const flowScenes=new Set(['prematch','bp','versus','warmup','predict','ready']);
   (host.querySelectorAll?.('[data-float-scene]')||[]).forEach(b=>b.onclick=()=>{
     const sc=b.dataset.floatScene;
+    flushPredictDrafts();
     if(sc==='follow'){
-      window.BroadcastSession.set({scene:flowScenes.has(lastFlowScene)?lastFlowScene:'ready'});
+      window.BroadcastSession.set({scene:flowScenes.has(lastFlowScene)?lastFlowScene:'ready'},{force:true});
       msg('已切回跟随比赛流程画面');
       return;
     }
-    window.BroadcastSession.set({scene:sc});
+    window.BroadcastSession.set({scene:sc},{force:true});
     if(sc==='schedule_today'||sc==='schedule_future'){
       const fold=document.getElementById('stu-schedule-fold');
       if(fold){fold.open=true;fold.scrollIntoView?.({behavior:'smooth',block:'nearest'});}
@@ -1867,7 +1890,7 @@
       }
       const button=host.querySelector('[data-source="'+p+'"]');button.setAttribute('aria-pressed',String(s.activeSource===p));
     }
-    if(predictEditor&&!(predictEditor.contains?.(document.activeElement))){const sig=JSON.stringify(s.predictions.map(x=>[x.enabled,x.name,x.handle,x.avatar.slice(0,40),x.score1,x.score2]));if(predictEditor.dataset.sig!==sig||!predictEditor.innerHTML){predictEditor.dataset.sig=sig;predictBuild(s.predictions);}}
+    if(predictEditor&&!predictPendingRows.size&&!(predictEditor.contains?.(document.activeElement))){const sig=JSON.stringify(s.predictions.map(x=>[x.enabled,x.name,x.handle,x.avatar.slice(0,40),x.score1,x.score2]));if(predictEditor.dataset.sig!==sig||!predictEditor.innerHTML){predictEditor.dataset.sig=sig;predictBuild(s.predictions);}}
     if(cutout)cutout.checked=s.warmupCutout===true;
     renderAttemptContext(s);waitingDisplay();
     document.getElementById('source-audio').checked=s.sourceAudio;

@@ -294,12 +294,16 @@
     state.revision=Math.max(a.state.revision,b.state.revision);
     return {state:normalize(state),versions,counters,pending:a.pending||b.pending};
   }
-  function edit(base,patch,actor,now){
+  function edit(base,patch,actor,now,forceFields=null){
     const clock=Math.max(Math.floor(now),base.state.revision+1),next=decode(encode(base,true));
     const desired=update(base.state,patch,clock);let changed=false;
-    for(const path of fields)if(JSON.stringify(at(base.state,path))!==JSON.stringify(at(desired,path))){
-      changed=true;next.versions[path]=[clock,actor];put(next.state,path,at(desired,path));
-      if(limitOf(path))next.counters[path]={reset:[clock,actor],base:at(desired,path),used:{}};
+    const forced=forceFields&&typeof forceFields==='object'?(forceFields instanceof Set?forceFields:new Set(forceFields)):null;
+    for(const path of fields){
+      const valChanged=JSON.stringify(at(base.state,path))!==JSON.stringify(at(desired,path));
+      if(valChanged||(forced&&forced.has(path))){
+        changed=true;next.versions[path]=[clock,actor];put(next.state,path,at(desired,path));
+        if(limitOf(path))next.counters[path]={reset:[clock,actor],base:at(desired,path),used:{}};
+      }
     }
     if(!changed)return base;
     next.state=normalize({...next.state,revision:clock});next.pending=true;return next;
@@ -399,8 +403,12 @@
   function read(){try{const raw=localStorage.getItem(key);return raw?S.decode(JSON.parse(raw)):null;}catch(e){return null;}}
   env=read()||(()=>{try{return S.decode(JSON.parse(localStorage.getItem(legacyKey)||'{}'));}catch(e){return env;}})();
   let blocked=null,writeFailed=false,sendFailed=false,confirmed=false;
-  let inFlight=null,lastAckedWire='',lastAckedAt=0,storageSendTimer=null;
+  let inFlight=null,inFlightTimer=null,lastAckedWire='',lastAckedAt=0,storageSendTimer=null,pendingFastPatch=null;
   const FAST_PATCH_THRESHOLD=12000;
+  const INFLIGHT_TIMEOUT_MS=15000;
+  function clearInFlightTimer(){
+    if(inFlightTimer!==null&&typeof clearTimeout==='function'){clearTimeout(inFlightTimer);inFlightTimer=null;}
+  }
   function clearStorageSendTimer(){
     if(storageSendTimer!==null&&typeof clearTimeout==='function'){clearTimeout(storageSendTimer);storageSendTimer=null;}
   }
@@ -441,29 +449,61 @@
     try{localStorage.setItem(key,JSON.stringify(S.encode(next,true)));writeFailed=false;return true;}
     catch(e){writeFailed=true;status='保存失败：本地空间不足或存储不可用';notify();return false;}
   }
+  function mergeFastPatch(prev,next){
+    if(!next)return prev;
+    if(!prev)return next;
+    const values={...prev.values,...next.values};
+    const versions={...prev.versions,...next.versions};
+    const counters={...(prev.counters||{}),...(next.counters||{})};
+    const out={_fastPatch:1,revision:Math.max(prev.revision||0,next.revision||0),values,versions};
+    if(Object.keys(counters).length)out.counters=counters;
+    return out;
+  }
+  function flushFastPatch(){
+    if(!writable||!ready||!client?.connected||!pendingFastPatch)return;
+    const patch=pendingFastPatch,transport=client;
+    pendingFastPatch=null;
+    try{
+      transport.publish(topic,JSON.stringify(patch),{qos:1,retain:false},err=>{
+        if(err&&transport===client)pendingFastPatch=mergeFastPatch(patch,pendingFastPatch);
+      });
+    }catch(_){pendingFastPatch=mergeFastPatch(patch,pendingFastPatch);}
+  }
   function sendFastPatch(base,next){
-    if(!writable||!ready||!client?.connected||typeof S.extractPatch!=='function')return;
+    if(!writable||typeof S.extractPatch!=='function')return;
     if(sizeOf(next).bytes<=FAST_PATCH_THRESHOLD)return;
     const patch=S.extractPatch(base,next);
     if(!patch)return;
-    try{client.publish(topic,JSON.stringify(patch),{qos:0,retain:false},()=>{});}catch(_){}
+    pendingFastPatch=mergeFastPatch(pendingFastPatch,patch);
+    flushFastPatch();
   }
   function send(){
     if(!writable||!ready||!client?.connected||!env.pending)return;
     const info=sizeOf(env);
     if(info.bytes>info.limit)return;
     const payload=S.fingerprint(env),transport=client;
+    if(inFlight&&inFlight.transport===transport&&inFlight.startedAt&&(Date.now()-inFlight.startedAt)>INFLIGHT_TIMEOUT_MS){
+      dropAndRetry(transport,'远程同步发送超时，正在重连重发');
+      return;
+    }
     // 1. 同一连接上相同快照已在发送中时直接去重，避免多标签/回显重复塞满发送队列
     if(inFlight&&inFlight.transport===transport&&inFlight.payload===payload)return;
     // 2. 重型含图全量包（>12KB）仍在发送中时合并排队，等当前包回执后只发最新一帧，避免 200KB 拥塞堆积；
-    //    轻量操作已通过 ~400B 的 _fastPatch 实时送达所有接收端。
+    //    轻量操作已通过 ~400B 的 QoS1 _fastPatch 实时送达所有接收端。
     if(inFlight&&inFlight.transport===transport&&inFlight.bytes>FAST_PATCH_THRESHOLD&&info.bytes>FAST_PATCH_THRESHOLD)return;
     clearStorageSendTimer();
-    const ticket={transport,payload,bytes:info.bytes};
+    clearInFlightTimer();
+    const ticket={transport,payload,bytes:info.bytes,startedAt:Date.now()};
     inFlight=ticket;
+    if(info.bytes>FAST_PATCH_THRESHOLD&&typeof setTimeout==='function'){
+      inFlightTimer=setTimeout(()=>{
+        inFlightTimer=null;
+        if(inFlight===ticket&&client===transport)dropAndRetry(transport,'远程同步发送超时，正在重连重发');
+      },INFLIGHT_TIMEOUT_MS);
+    }
     try{transport.publish(topic,payload,{qos:1,retain:true},error=>{
       const wasActive=inFlight===ticket;
-      if(wasActive)inFlight=null;
+      if(wasActive){inFlight=null;clearInFlightTimer();}
       if(transport!==client)return;
       const stored=read();
       const curPayload=S.fingerprint(env);
@@ -474,13 +514,13 @@
       }
       if(!env.pending){
         // Another tab can have persisted the ACK before this callback.
-        if(!error&&!confirmed&&!stored.pending){confirmed=true;lastAckedWire=payload;lastAckedAt=Date.now();notify();}
+        if(!error&&!confirmed&&!stored.pending){confirmed=true;pendingFastPatch=null;lastAckedWire=payload;lastAckedAt=Date.now();notify();}
         return;
       }
       if(error){sendFailed=true;status='本机已保存，发送失败，可手动重试';notify();return;}
       const acked={...env,pending:false};
-      if(persist(acked)){env=acked;confirmed=true;sendFailed=false;lastAckedWire=payload;lastAckedAt=Date.now();status=netStatus;notify();}
-    });}catch(e){if(inFlight===ticket)inFlight=null;sendFailed=true;status='本机已保存，发送失败，可手动重试';notify();}
+      if(persist(acked)){env=acked;confirmed=true;sendFailed=false;pendingFastPatch=null;lastAckedWire=payload;lastAckedAt=Date.now();status=netStatus;notify();}
+    });}catch(e){if(inFlight===ticket){inFlight=null;clearInFlightTimer();}sendFailed=true;status='本机已保存，发送失败，可手动重试';notify();}
   }
   function accept(raw,fromStorage=false,packet=null){
     if(typeof raw!=='string'||raw.length>260000)return;
@@ -529,9 +569,11 @@
   function currentBase(){
     const stored=read();return stored?S.merge(env,stored):env;
   }
-  function edited(base,patch){
+  function edited(base,patch,opts=null){
     const changes=typeof patch==='function'?patch(M.normalize(base.state)):patch;
-    return changes===null?null:S.edit(base,changes,actor,Date.now());
+    if(changes===null)return null;
+    const forceFields=opts&&opts.force&&changes&&typeof changes==='object'?Object.keys(changes):null;
+    return S.edit(base,changes,actor,Date.now(),forceFields);
   }
   function commit(makeNext){
     if(!writable){status='只读身份：比分与场景由主导播控制';notify();return false;}
@@ -560,10 +602,16 @@
       if(!latest||S.fingerprint(latest)!==S.fingerprint(env)||!latest.pending)return false;
       sendFailed=false;status=netStatus;notify();send();return true;
     },
-    set(patch){return commit(base=>edited(base,patch));},
+    set(patch,opts){return commit(base=>edited(base,patch,opts));},
     counter(kind,action,player=env.state.activeSource,team=env.state['squad'+player]){return commit(base=>S.consume(base,kind,action,actor,Date.now(),player,team));}
   };
   addEventListener('storage',e=>{if(e.key===key)accept(e.newValue,true);});
+  try{
+    addEventListener('jiuyu-sync-rejected',e=>{
+      const detail=e?.detail?.message;
+      if(detail){status='同步被拒绝：'+detail;notify();}
+    });
+  }catch(_){}
   if(topic&&window.mqtt){
     let retryTimer=null;
     function scheduleReconnect(){
@@ -572,7 +620,7 @@
     }
     function dropAndRetry(transport,msgText){
       if(transport!==client)return;
-      ready=false;probe=null;client=null;confirmed=false;sendFailed=false;inFlight=null;clearStorageSendTimer();
+      ready=false;probe=null;client=null;confirmed=false;sendFailed=false;inFlight=null;clearInFlightTimer();clearStorageSendTimer();
       // Never let mqtt.js replay its old retained outgoingStore before our
       // application-level handshake on a reused connection.
       try{transport.end?.(true);}catch(_){}
@@ -601,7 +649,7 @@
       if(transport!==client)return;
       const raw=msg.toString();let data;try{data=JSON.parse(raw);}catch(e){return;}
       if(data?._syncProbe){
-        if(probe&&data._syncProbe===probe&&!syncBlocked&&client.connected){ready=true;netStatus='远程同步已连接';status=netStatus;notify();send();}
+        if(probe&&data._syncProbe===probe&&!syncBlocked&&client.connected){ready=true;netStatus='远程同步已连接';status=netStatus;notify();flushFastPatch();send();}
         return;
       }
       accept(raw,false,packet);
@@ -1179,7 +1227,8 @@
   const encodeImage=window.DirectorCapacity.encode;
   host.querySelectorAll('[data-scene]').forEach(b=>b.onclick=()=>{
     const sc=b.dataset.scene;
-    if(window.BroadcastSession.set({scene:sc})===false)return failed('场景');
+    flushPredictDrafts();
+    if(window.BroadcastSession.set({scene:sc},{force:true})===false)return failed('场景');
     // 切比赛实况/热身默认绝不自动弹窗跳走；仅非桌面模式且用户显式手动勾选了“弹外窗”时才弹出
     const autoOpen = !isNativeDesktop && document.getElementById('quick-auto-open')?.checked === true;
     if(autoOpen && (sc === 'ready' || sc === 'warmup')){
@@ -1191,7 +1240,7 @@
       });
     }
   });
-  host.querySelectorAll('[data-source]').forEach(b=>b.onclick=()=>window.BroadcastSession.set({activeSource:Number(b.dataset.source)}));
+  host.querySelectorAll('[data-source]').forEach(b=>b.onclick=()=>window.BroadcastSession.set({activeSource:Number(b.dataset.source)},{force:true}));
   let waitingDraft=false;
   document.getElementById('waiting-duration').oninput=()=>waitingDraft=true;
   function waitingDisplay(){
@@ -1760,9 +1809,11 @@
       bar.textContent = statusText;
     }
   }
-  // 比分预测编辑器
+  // 比分预测编辑器（文本/数字输入 350ms 防抖，避免每打一个字就发 200KB 全量包阻塞切场；勾选项/失焦/切场立刻提交）
   const predictEditor=document.getElementById('predict-editor');
   const predictState={dirty:false};
+  let predictDebounceTimer=null;
+  const predictPendingRows=new Map();
   function predictBuild(list){
     predictEditor.innerHTML=list.map((it,i)=>`<div class="predict-row" data-i="${i}"><label><input type="checkbox" data-f="enabled"${it.enabled?' checked':''}>显示</label><input data-f="name" type="text" maxlength="24" placeholder="名字"><input data-f="handle" type="text" maxlength="40" placeholder="抖音号"><input data-f="avatar" type="text" placeholder="头像路径或 https 地址"><input data-f="avatarfile" type="file" accept="image/png,image/jpeg,image/webp"><input data-f="score1" type="number" min="0" max="99"><b>:</b><input data-f="score2" type="number" min="0" max="99"></div>`).join('');
     (predictEditor.querySelectorAll?.('.predict-row')||[]).forEach((row,i)=>{
@@ -1771,26 +1822,45 @@
       row.querySelector('[data-f=score1]').value=list[i].score1;row.querySelector('[data-f=score2]').value=list[i].score2;
     });
   }
-  function predictCommit(row,patch){
+  function flushPredictDrafts(){
+    if(predictDebounceTimer){clearTimeout(predictDebounceTimer);predictDebounceTimer=null;}
+    if(!predictPendingRows.size)return true;
+    const updates=new Map(predictPendingRows);
+    predictPendingRows.clear();
+    predictState.dirty=false;
+    return window.BroadcastSession.set(s=>({predictions:s.predictions.map((x,k)=>updates.has(k)?{...x,...updates.get(k)}:x)}));
+  }
+  function predictCommit(row,patch,immediate=true){
     const i=Number(row.dataset.i);
-    return window.BroadcastSession.set(s=>({predictions:s.predictions.map((x,k)=>k===i?{...x,...patch}:x)}));
+    if(immediate){
+      predictPendingRows.delete(i);
+      if(!predictPendingRows.size&&predictDebounceTimer){clearTimeout(predictDebounceTimer);predictDebounceTimer=null;}
+      predictState.dirty=predictPendingRows.size>0;
+      return window.BroadcastSession.set(s=>({predictions:s.predictions.map((x,k)=>k===i?{...x,...patch}:x)}));
+    }
+    predictPendingRows.set(i,{...(predictPendingRows.get(i)||{}),...patch});
+    predictState.dirty=true;
+    if(predictDebounceTimer)clearTimeout(predictDebounceTimer);
+    predictDebounceTimer=setTimeout(()=>flushPredictDrafts(),350);
+    return true;
   }
   predictEditor.addEventListener('input',e=>{
     const f=e.target.dataset.f,row=e.target.closest('.predict-row');if(!f||!row||f==='avatarfile')return;
-    if(f==='enabled')return predictCommit(row,{enabled:e.target.checked});
-    if(f==='score1'||f==='score2'){const n=Math.max(0,Math.min(99,Math.trunc(Number(e.target.value)||0)));return predictCommit(row,{[f]:n});}
-    if(f==='avatar'){const v=window.BroadcastModel.safeAvatar(e.target.value);if(e.target.value.trim()===''||v)predictCommit(row,{avatar:v});return;}
-    predictCommit(row,{[f]:e.target.value});
+    if(f==='enabled')return predictCommit(row,{enabled:e.target.checked},true);
+    if(f==='score1'||f==='score2'){const n=Math.max(0,Math.min(99,Math.trunc(Number(e.target.value)||0)));return predictCommit(row,{[f]:n},false);}
+    if(f==='avatar'){const v=window.BroadcastModel.safeAvatar(e.target.value);if(e.target.value.trim()===''||v)predictCommit(row,{avatar:v},false);return;}
+    predictCommit(row,{[f]:e.target.value},false);
   });
+  predictEditor.addEventListener('focusout',()=>flushPredictDrafts());
   predictEditor.addEventListener('change',async e=>{
-    if(e.target.dataset.f==='enabled'){predictCommit(e.target.closest('.predict-row'),{enabled:e.target.checked});return;}
-    if(e.target.dataset.f!=='avatarfile')return;
+    if(e.target.dataset.f==='enabled'){predictCommit(e.target.closest('.predict-row'),{enabled:e.target.checked},true);return;}
+    if(e.target.dataset.f!=='avatarfile'){flushPredictDrafts();return;}
     const file=e.target.files[0],row=e.target.closest('.predict-row');if(!file)return;
     if(!['image/jpeg','image/png','image/webp'].includes(file.type)||file.size>12*1024*1024){msg('请选择 12 MB 内的 JPG、PNG 或 WebP 图片。');return;}
     let url='';try{
       url=URL.createObjectURL(file);
       const value=await encodeImage(url,'predictions');
-      if(predictCommit(row,{avatar:value})===false)return failed('嘉宾头像');
+      if(predictCommit(row,{avatar:value},true)===false)return failed('嘉宾头像');
       msg('嘉宾头像已保存。');
     }catch(err){msg('无法加载头像：'+err.message);}finally{if(url)URL.revokeObjectURL(url);e.target.value='';}
   });
@@ -1806,12 +1876,13 @@
   const flowScenes=new Set(['prematch','bp','versus','warmup','predict','ready']);
   (host.querySelectorAll?.('[data-float-scene]')||[]).forEach(b=>b.onclick=()=>{
     const sc=b.dataset.floatScene;
+    flushPredictDrafts();
     if(sc==='follow'){
-      window.BroadcastSession.set({scene:flowScenes.has(lastFlowScene)?lastFlowScene:'ready'});
+      window.BroadcastSession.set({scene:flowScenes.has(lastFlowScene)?lastFlowScene:'ready'},{force:true});
       msg('已切回跟随比赛流程画面');
       return;
     }
-    window.BroadcastSession.set({scene:sc});
+    window.BroadcastSession.set({scene:sc},{force:true});
     if(sc==='schedule_today'||sc==='schedule_future'){
       const fold=document.getElementById('stu-schedule-fold');
       if(fold){fold.open=true;fold.scrollIntoView?.({behavior:'smooth',block:'nearest'});}
@@ -2805,7 +2876,7 @@
       }
       const button=host.querySelector('[data-source="'+p+'"]');button.setAttribute('aria-pressed',String(s.activeSource===p));
     }
-    if(predictEditor&&!(predictEditor.contains?.(document.activeElement))){const sig=JSON.stringify(s.predictions.map(x=>[x.enabled,x.name,x.handle,x.avatar.slice(0,40),x.score1,x.score2]));if(predictEditor.dataset.sig!==sig||!predictEditor.innerHTML){predictEditor.dataset.sig=sig;predictBuild(s.predictions);}}
+    if(predictEditor&&!predictPendingRows.size&&!(predictEditor.contains?.(document.activeElement))){const sig=JSON.stringify(s.predictions.map(x=>[x.enabled,x.name,x.handle,x.avatar.slice(0,40),x.score1,x.score2]));if(predictEditor.dataset.sig!==sig||!predictEditor.innerHTML){predictEditor.dataset.sig=sig;predictBuild(s.predictions);}}
     if(cutout)cutout.checked=s.warmupCutout===true;
     renderAttemptContext(s);waitingDisplay();
     document.getElementById('source-audio').checked=s.sourceAudio;
@@ -2991,7 +3062,7 @@
        const img=box.querySelector('img'),ini=box.querySelector('span'),v=s['p'+p+'avatar'];
        ini.textContent=Array.from(nameOf(p)).slice(0,2).join('');
        img.hidden=true;img.onload=()=>{img.hidden=false;};img.onerror=()=>{img.hidden=true;};
-       if(v)img.src=v;else img.removeAttribute('src');
+       if(v){img.src=v;if(img.complete&&img.naturalWidth>0)img.hidden=false;}else img.removeAttribute('src');
      }
      // 共识：看好 A / B / 平局 的人数，以及最热门的比分
      let v1=0,v2=0,draw=0;const counts=new Map();
@@ -3487,7 +3558,18 @@
       }
     }
   }
-  window.BroadcastSession.subscribe(s=>{state=s;reveal.syncVolume();renderPredict(s);renderWarmupLineups();renderCastersAndScenes(s,lastBPObj);document.body.classList.toggle('warmup-cutout',s.scene==='warmup'&&s.warmupCutout===true);switchScene(s.scene);for(const p of [1,2])avatar(p,s);renderSource(s);renderWaitingClock();});
+  window.BroadcastSession.subscribe(s=>{
+    state=s;
+    try{switchScene(s.scene);}catch(_){}
+    try{reveal.syncVolume();}catch(_){}
+    try{renderPredict(s);}catch(_){}
+    try{renderWarmupLineups();}catch(_){}
+    try{renderCastersAndScenes(s,lastBPObj);}catch(_){}
+    document.body.classList.toggle('warmup-cutout',s.scene==='warmup'&&s.warmupCutout===true);
+    for(const p of [1,2])try{avatar(p,s);}catch(_){}
+    try{renderSource(s);}catch(_){}
+    try{renderWaitingClock();}catch(_){}
+  });
   renderBP();addEventListener('storage',e=>{if(e.key===(window.BP_STATE_KEY||'wuwa_bp_state'))renderBP();});setInterval(renderBP,500);
   function unlockBP(){bp.contentWindow?.postMessage({type:'jiuyu-audio-unlock'},TARGET);}
   async function unlockAllAudio(){

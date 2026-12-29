@@ -153,7 +153,7 @@
        const img=box.querySelector('img'),ini=box.querySelector('span'),v=s['p'+p+'avatar'];
        ini.textContent=Array.from(nameOf(p)).slice(0,2).join('');
        img.hidden=true;img.onload=()=>{img.hidden=false;};img.onerror=()=>{img.hidden=true;};
-       if(v)img.src=v;else img.removeAttribute('src');
+       if(v){img.src=v;if(img.complete&&img.naturalWidth>0)img.hidden=false;}else img.removeAttribute('src');
      }
      // 共识：看好 A / B / 平局 的人数，以及最热门的比分
      let v1=0,v2=0,draw=0;const counts=new Map();
@@ -649,7 +649,18 @@
       }
     }
   }
-  window.BroadcastSession.subscribe(s=>{state=s;reveal.syncVolume();renderPredict(s);renderWarmupLineups();renderCastersAndScenes(s,lastBPObj);document.body.classList.toggle('warmup-cutout',s.scene==='warmup'&&s.warmupCutout===true);switchScene(s.scene);for(const p of [1,2])avatar(p,s);renderSource(s);renderWaitingClock();});
+  window.BroadcastSession.subscribe(s=>{
+    state=s;
+    try{switchScene(s.scene);}catch(_){}
+    try{reveal.syncVolume();}catch(_){}
+    try{renderPredict(s);}catch(_){}
+    try{renderWarmupLineups();}catch(_){}
+    try{renderCastersAndScenes(s,lastBPObj);}catch(_){}
+    document.body.classList.toggle('warmup-cutout',s.scene==='warmup'&&s.warmupCutout===true);
+    for(const p of [1,2])try{avatar(p,s);}catch(_){}
+    try{renderSource(s);}catch(_){}
+    try{renderWaitingClock();}catch(_){}
+  });
   renderBP();addEventListener('storage',e=>{if(e.key===(window.BP_STATE_KEY||'wuwa_bp_state'))renderBP();});setInterval(renderBP,500);
   function unlockBP(){bp.contentWindow?.postMessage({type:'jiuyu-audio-unlock'},TARGET);}
   async function unlockAllAudio(){

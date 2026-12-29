@@ -123,7 +123,7 @@ test('heavy avatar state sends ~300B _fastPatch immediately so OBS switches scen
   const fast1 = studio.out[1];
   const full1 = studio.out[2];
   assert.equal(fast1.parsed._fastPatch, 1);
-  assert.equal(fast1.opts.qos, 0);
+  assert.equal(fast1.opts.qos, 1);
   assert.equal(fast1.opts.retain, false);
   assert.ok(fast1.body.length < 1000, 'fast patch must stay tiny (<1KB), got ' + fast1.body.length);
   assert.equal(full1.opts.qos, 1);
@@ -157,4 +157,68 @@ test('heavy avatar state sends ~300B _fastPatch immediately so OBS switches scen
   assert.equal(studio.out[4].parsed.matchScore1, 2);
   studio.out[4].ack();
   assert.equal(studio.api.syncInfo().phase, 'sent');
+});
+
+test('force scene re-click bumps version and rebroadcasts QoS1 fastPatch even when already on predict; offline fastPatch replays FIRST on reconnect; stalled heavy inFlight triggers watchdog reconnect', () => {
+  const studio = boot({ autoAck: false });
+  const obs = boot({ role: 'obs' });
+  studio.connect();
+  obs.connect();
+  studio.out.forEach(m => m.ack?.());
+  studio.out.length = 0;
+
+  // Heavy room with avatars
+  assert.equal(studio.api.set({ p1avatar: inline(55000, 'A'), p2avatar: inline(55000, 'B'), scene: 'predict' }), true);
+  const initFull = studio.out[0];
+  initFull.ack();
+  obs.receive(initFull.body, true);
+  assert.equal(obs.api.get().scene, 'predict');
+
+  // Suppose OBS somehow fell back or missed an earlier switch (simulate older scene on another client)
+  const lagObs = boot({ role: 'obs' });
+  lagObs.connect();
+  lagObs.receive(JSON.stringify({ scene: 'warmup', revision: 1 }), true);
+  assert.equal(lagObs.api.get().scene, 'warmup');
+
+  // Director clicks "4 · 比分预测" AGAIN while already on 'predict' with { force: true }
+  const prevRev = studio.api.get().revision;
+  assert.equal(studio.api.set({ scene: 'predict' }, { force: true }), true);
+  assert.ok(studio.api.get().revision > prevRev, 'force scene click must strictly bump revision');
+  const resentFast = studio.out.find((m, idx) => idx >= 1 && m.parsed._fastPatch === 1);
+  assert.ok(resentFast, 're-clicking current scene with force:true must immediately emit QoS1 _fastPatch');
+  assert.equal(resentFast.opts.qos, 1);
+  assert.equal(resentFast.parsed.values.scene, 'predict');
+
+  // Lagging OBS receives the re-sent QoS1 fastPatch -> switches to 'predict' immediately!
+  lagObs.receive(resentFast.body, false);
+  assert.equal(lagObs.api.get().scene, 'predict');
+
+  // Verify heavy inFlight stall watchdog (>15s timer armed)
+  const watchdog = studio.timers.find(t => !t.cleared && t.ms === 15000);
+  assert.ok(watchdog, 'heavy (>12KB) inFlight publish must arm 15s stall watchdog');
+
+  // Simulate director clicking scene while offline -> fastPatch queued and flushed FIRST after reconnect
+  const offlineStudio = boot({ autoAck: false });
+  offlineStudio.connect();
+  offlineStudio.out.forEach(m => m.ack?.());
+  offlineStudio.out.length = 0;
+  offlineStudio.api.set({ p1avatar: inline(55000, 'C'), p2avatar: inline(55000, 'D'), scene: 'warmup' });
+  offlineStudio.out.forEach(m => m.ack?.());
+  offlineStudio.out.length = 0;
+  // Drop connection
+  offlineStudio.listeners.close();
+  // Director clicks 4 · 比分预测 while reconnecting
+  offlineStudio.api.set({ scene: 'predict' }, { force: true });
+  assert.equal(offlineStudio.out.length, 0);
+  // Trigger reconnect timer and reconnect
+  for (const t of offlineStudio.timers) {
+    if (!t.cleared && t.ms === 3000) t.fn();
+  }
+  offlineStudio.connect();
+  // FIRST message sent on reconnect MUST be tiny QoS1 _fastPatch for 'predict', BEFORE heavy full snapshot!
+  assert.ok(offlineStudio.out.length >= 2);
+  assert.equal(offlineStudio.out[0].parsed._fastPatch, 1);
+  assert.equal(offlineStudio.out[0].opts.qos, 1);
+  assert.equal(offlineStudio.out[0].parsed.values.scene, 'predict');
+  assert.equal(offlineStudio.out[1].opts.retain, true);
 });

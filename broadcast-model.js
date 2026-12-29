@@ -291,12 +291,16 @@
     state.revision=Math.max(a.state.revision,b.state.revision);
     return {state:normalize(state),versions,counters,pending:a.pending||b.pending};
   }
-  function edit(base,patch,actor,now){
+  function edit(base,patch,actor,now,forceFields=null){
     const clock=Math.max(Math.floor(now),base.state.revision+1),next=decode(encode(base,true));
     const desired=update(base.state,patch,clock);let changed=false;
-    for(const path of fields)if(JSON.stringify(at(base.state,path))!==JSON.stringify(at(desired,path))){
-      changed=true;next.versions[path]=[clock,actor];put(next.state,path,at(desired,path));
-      if(limitOf(path))next.counters[path]={reset:[clock,actor],base:at(desired,path),used:{}};
+    const forced=forceFields&&typeof forceFields==='object'?(forceFields instanceof Set?forceFields:new Set(forceFields)):null;
+    for(const path of fields){
+      const valChanged=JSON.stringify(at(base.state,path))!==JSON.stringify(at(desired,path));
+      if(valChanged||(forced&&forced.has(path))){
+        changed=true;next.versions[path]=[clock,actor];put(next.state,path,at(desired,path));
+        if(limitOf(path))next.counters[path]={reset:[clock,actor],base:at(desired,path),used:{}};
+      }
     }
     if(!changed)return base;
     next.state=normalize({...next.state,revision:clock});next.pending=true;return next;

@@ -11,8 +11,12 @@
   function read(){try{const raw=localStorage.getItem(key);return raw?S.decode(JSON.parse(raw)):null;}catch(e){return null;}}
   env=read()||(()=>{try{return S.decode(JSON.parse(localStorage.getItem(legacyKey)||'{}'));}catch(e){return env;}})();
   let blocked=null,writeFailed=false,sendFailed=false,confirmed=false;
-  let inFlight=null,lastAckedWire='',lastAckedAt=0,storageSendTimer=null;
+  let inFlight=null,inFlightTimer=null,lastAckedWire='',lastAckedAt=0,storageSendTimer=null,pendingFastPatch=null;
   const FAST_PATCH_THRESHOLD=12000;
+  const INFLIGHT_TIMEOUT_MS=15000;
+  function clearInFlightTimer(){
+    if(inFlightTimer!==null&&typeof clearTimeout==='function'){clearTimeout(inFlightTimer);inFlightTimer=null;}
+  }
   function clearStorageSendTimer(){
     if(storageSendTimer!==null&&typeof clearTimeout==='function'){clearTimeout(storageSendTimer);storageSendTimer=null;}
   }
@@ -53,29 +57,61 @@
     try{localStorage.setItem(key,JSON.stringify(S.encode(next,true)));writeFailed=false;return true;}
     catch(e){writeFailed=true;status='保存失败：本地空间不足或存储不可用';notify();return false;}
   }
+  function mergeFastPatch(prev,next){
+    if(!next)return prev;
+    if(!prev)return next;
+    const values={...prev.values,...next.values};
+    const versions={...prev.versions,...next.versions};
+    const counters={...(prev.counters||{}),...(next.counters||{})};
+    const out={_fastPatch:1,revision:Math.max(prev.revision||0,next.revision||0),values,versions};
+    if(Object.keys(counters).length)out.counters=counters;
+    return out;
+  }
+  function flushFastPatch(){
+    if(!writable||!ready||!client?.connected||!pendingFastPatch)return;
+    const patch=pendingFastPatch,transport=client;
+    pendingFastPatch=null;
+    try{
+      transport.publish(topic,JSON.stringify(patch),{qos:1,retain:false},err=>{
+        if(err&&transport===client)pendingFastPatch=mergeFastPatch(patch,pendingFastPatch);
+      });
+    }catch(_){pendingFastPatch=mergeFastPatch(patch,pendingFastPatch);}
+  }
   function sendFastPatch(base,next){
-    if(!writable||!ready||!client?.connected||typeof S.extractPatch!=='function')return;
+    if(!writable||typeof S.extractPatch!=='function')return;
     if(sizeOf(next).bytes<=FAST_PATCH_THRESHOLD)return;
     const patch=S.extractPatch(base,next);
     if(!patch)return;
-    try{client.publish(topic,JSON.stringify(patch),{qos:0,retain:false},()=>{});}catch(_){}
+    pendingFastPatch=mergeFastPatch(pendingFastPatch,patch);
+    flushFastPatch();
   }
   function send(){
     if(!writable||!ready||!client?.connected||!env.pending)return;
     const info=sizeOf(env);
     if(info.bytes>info.limit)return;
     const payload=S.fingerprint(env),transport=client;
+    if(inFlight&&inFlight.transport===transport&&inFlight.startedAt&&(Date.now()-inFlight.startedAt)>INFLIGHT_TIMEOUT_MS){
+      dropAndRetry(transport,'远程同步发送超时，正在重连重发');
+      return;
+    }
     // 1. 同一连接上相同快照已在发送中时直接去重，避免多标签/回显重复塞满发送队列
     if(inFlight&&inFlight.transport===transport&&inFlight.payload===payload)return;
     // 2. 重型含图全量包（>12KB）仍在发送中时合并排队，等当前包回执后只发最新一帧，避免 200KB 拥塞堆积；
-    //    轻量操作已通过 ~400B 的 _fastPatch 实时送达所有接收端。
+    //    轻量操作已通过 ~400B 的 QoS1 _fastPatch 实时送达所有接收端。
     if(inFlight&&inFlight.transport===transport&&inFlight.bytes>FAST_PATCH_THRESHOLD&&info.bytes>FAST_PATCH_THRESHOLD)return;
     clearStorageSendTimer();
-    const ticket={transport,payload,bytes:info.bytes};
+    clearInFlightTimer();
+    const ticket={transport,payload,bytes:info.bytes,startedAt:Date.now()};
     inFlight=ticket;
+    if(info.bytes>FAST_PATCH_THRESHOLD&&typeof setTimeout==='function'){
+      inFlightTimer=setTimeout(()=>{
+        inFlightTimer=null;
+        if(inFlight===ticket&&client===transport)dropAndRetry(transport,'远程同步发送超时，正在重连重发');
+      },INFLIGHT_TIMEOUT_MS);
+    }
     try{transport.publish(topic,payload,{qos:1,retain:true},error=>{
       const wasActive=inFlight===ticket;
-      if(wasActive)inFlight=null;
+      if(wasActive){inFlight=null;clearInFlightTimer();}
       if(transport!==client)return;
       const stored=read();
       const curPayload=S.fingerprint(env);
@@ -86,13 +122,13 @@
       }
       if(!env.pending){
         // Another tab can have persisted the ACK before this callback.
-        if(!error&&!confirmed&&!stored.pending){confirmed=true;lastAckedWire=payload;lastAckedAt=Date.now();notify();}
+        if(!error&&!confirmed&&!stored.pending){confirmed=true;pendingFastPatch=null;lastAckedWire=payload;lastAckedAt=Date.now();notify();}
         return;
       }
       if(error){sendFailed=true;status='本机已保存，发送失败，可手动重试';notify();return;}
       const acked={...env,pending:false};
-      if(persist(acked)){env=acked;confirmed=true;sendFailed=false;lastAckedWire=payload;lastAckedAt=Date.now();status=netStatus;notify();}
-    });}catch(e){if(inFlight===ticket)inFlight=null;sendFailed=true;status='本机已保存，发送失败，可手动重试';notify();}
+      if(persist(acked)){env=acked;confirmed=true;sendFailed=false;pendingFastPatch=null;lastAckedWire=payload;lastAckedAt=Date.now();status=netStatus;notify();}
+    });}catch(e){if(inFlight===ticket){inFlight=null;clearInFlightTimer();}sendFailed=true;status='本机已保存，发送失败，可手动重试';notify();}
   }
   function accept(raw,fromStorage=false,packet=null){
     if(typeof raw!=='string'||raw.length>260000)return;
@@ -141,9 +177,11 @@
   function currentBase(){
     const stored=read();return stored?S.merge(env,stored):env;
   }
-  function edited(base,patch){
+  function edited(base,patch,opts=null){
     const changes=typeof patch==='function'?patch(M.normalize(base.state)):patch;
-    return changes===null?null:S.edit(base,changes,actor,Date.now());
+    if(changes===null)return null;
+    const forceFields=opts&&opts.force&&changes&&typeof changes==='object'?Object.keys(changes):null;
+    return S.edit(base,changes,actor,Date.now(),forceFields);
   }
   function commit(makeNext){
     if(!writable){status='只读身份：比分与场景由主导播控制';notify();return false;}
@@ -172,10 +210,16 @@
       if(!latest||S.fingerprint(latest)!==S.fingerprint(env)||!latest.pending)return false;
       sendFailed=false;status=netStatus;notify();send();return true;
     },
-    set(patch){return commit(base=>edited(base,patch));},
+    set(patch,opts){return commit(base=>edited(base,patch,opts));},
     counter(kind,action,player=env.state.activeSource,team=env.state['squad'+player]){return commit(base=>S.consume(base,kind,action,actor,Date.now(),player,team));}
   };
   addEventListener('storage',e=>{if(e.key===key)accept(e.newValue,true);});
+  try{
+    addEventListener('jiuyu-sync-rejected',e=>{
+      const detail=e?.detail?.message;
+      if(detail){status='同步被拒绝：'+detail;notify();}
+    });
+  }catch(_){}
   if(topic&&window.mqtt){
     let retryTimer=null;
     function scheduleReconnect(){
@@ -184,7 +228,7 @@
     }
     function dropAndRetry(transport,msgText){
       if(transport!==client)return;
-      ready=false;probe=null;client=null;confirmed=false;sendFailed=false;inFlight=null;clearStorageSendTimer();
+      ready=false;probe=null;client=null;confirmed=false;sendFailed=false;inFlight=null;clearInFlightTimer();clearStorageSendTimer();
       // Never let mqtt.js replay its old retained outgoingStore before our
       // application-level handshake on a reused connection.
       try{transport.end?.(true);}catch(_){}
@@ -213,7 +257,7 @@
       if(transport!==client)return;
       const raw=msg.toString();let data;try{data=JSON.parse(raw);}catch(e){return;}
       if(data?._syncProbe){
-        if(probe&&data._syncProbe===probe&&!syncBlocked&&client.connected){ready=true;netStatus='远程同步已连接';status=netStatus;notify();send();}
+        if(probe&&data._syncProbe===probe&&!syncBlocked&&client.connected){ready=true;netStatus='远程同步已连接';status=netStatus;notify();flushFastPatch();send();}
         return;
       }
       accept(raw,false,packet);

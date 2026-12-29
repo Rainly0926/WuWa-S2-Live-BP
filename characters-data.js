@@ -52,7 +52,7 @@ window.ALL_CHARACTERS = [
   { id: 'lkk',     name: '洛可可',       en: 'Roccia',        el: 'Havoc',   role: 'subDPS',  gen: 2, star: 5, img: './images/lkk.jpg',    facePos: 'center 22%' },
   { id: 'jx1',     name: '鉴心',         en: 'Jianxin',       el: 'Aero',    role: 'subDPS',  gen: 1, star: 5, img: './images/jx1.jpg',    facePos: 'center 22%' },
   { id: 'll',      name: '坎特蕾拉',     en: 'Cantarella',    el: 'Havoc',   role: 'subDPS',  gen: 2, star: 5, img: './images/ll.jpg',     facePos: 'center 22%' },
-  { id: 'yn',      name: '尤诺',         en: 'Iuno',          el: 'Glacio',  role: 'subDPS',  gen: 2, star: 5, img: './images/yn.jpg',     facePos: 'center 22%' },
+  { id: 'yn',      name: '尤诺',         en: 'Iuno',          el: 'Aero',    role: 'subDPS',  gen: 2, star: 5, img: './images/yn.jpg',     facePos: 'center 22%' },
   { id: 'ln',      name: '琳奈',         en: 'Lynae',         el: 'Spectro', role: 'subDPS',  gen: 2, star: 5, img: './images/ln.jpg',     facePos: 'center 22%' },
   { id: 'cy',      name: '仇远',         en: 'Qiuyuan',       el: 'Aero',    role: 'subDPS',  gen: 2, star: 5, img: './images/cy.jpg',     facePos: 'center 30%' },
   { id: 'lp',      name: '露帕',         en: 'Lupa',          el: 'Fusion',  role: 'subDPS',  gen: 2, star: 5, img: './images/lp.jpg',     facePos: 'center 34%' },
@@ -60,7 +60,7 @@ window.ALL_CHARACTERS = [
   { id: 'fb',      name: '菲比',         en: 'Phoebe',        el: 'Spectro', role: 'subDPS',  gen: 2, star: 5, img: './images/fb.jpg',     facePos: 'center 22%' },
   { id: 'lsl',     name: '洛瑟菈',       en: 'Lucilla',       el: 'Glacio',  role: 'subDPS',  gen: 3, star: 5, img: './images/lsl.jpg',    facePos: 'center 22%' },
   { id: 'lbk',     name: '丽贝卡',       en: 'Rebecca',       el: 'Electro', role: 'subDPS',  gen: 3, star: 5, img: './images/lbk.jpg',    facePos: 'center 22%' },
-  { id: 'dly',     name: '达妮娅',       en: 'Denia',         el: 'Glacio',  role: 'subDPS',  gen: 3, star: 5, img: './images/dly.jpg',    facePos: 'center 22%' },
+  { id: 'dly',     name: '达妮娅',       en: 'Denia',         el: 'Fusion',  role: 'subDPS',  gen: 3, star: 5, img: './images/dly.jpg',    facePos: 'center 22%' },
   { id: 'qx',      name: '千咲',         en: 'Chisa',         el: 'Havoc',   role: 'subDPS',  gen: 2, star: 5, img: './images/qx.jpg',     facePos: 'center 30%' },
   { id: 'suoming', name: '锁暝',         en: 'Suoming',       el: 'Electro', role: 'subDPS',  gen: 3, star: 5, img: './images/suoming.jpg',facePos: 'center 22%' },
   { id: 'anna',    name: '安娜',         en: 'Anna',          el: 'Fusion',  role: 'subDPS',  gen: 4, star: 5, img: './images/anna.jpg',   facePos: 'center 22%' },
@@ -102,6 +102,50 @@ window.getCharInfo = function(query) {
     return query;
   }
   return window.CHAR_BY_NAME[query] || window.CHAR_BY_ID[query] || null;
+};
+
+window.CHAR_SEARCH_ALIASES = {
+  yn:  ['优诺', 'younuo'],
+  jx:  ['今夕'],
+  klt: ['科莱塔'],
+  fll: ['芙洛洛'],
+  qx:  ['千笑'],
+  lsl: ['洛瑟拉', '露瑟菈'],
+  dly: ['达尼亚'],
+  SG:  ['西格丽卡'],
+  jb:  ['嘉贝丽娜'],
+  ll:  ['坎特雷拉'],
+  wln: ['维丽奈'],
+  mtf: ['莫特飞'],
+  blt: ['布兰德'],
+  kt:  ['卡提西亚', '卡提'],
+  sar: ['守岸'],
+  am:  ['爱米斯'],
+  ln:  ['林奈'],
+  mn:  ['莫凝'],
+  lkk: ['洛可'],
+};
+
+window.matchCharSearch = function(character, rawQuery) {
+  const q = String(rawQuery || '').trim().toLowerCase();
+  if (!q) return true;
+  if (!character) return false;
+  const qCompact = q.replace(/[\s·.・-]+/g, '');
+  const name = String(character.name || '').toLowerCase();
+  const nameCompact = name.replace(/[\s·.・-]+/g, '');
+  if (name.includes(q) || (qCompact && nameCompact.includes(qCompact))) return true;
+  const en = String(character.en || '').toLowerCase();
+  if (en && (en.includes(q) || (qCompact && en.replace(/[\s·.・-]+/g, '').includes(qCompact)))) return true;
+  const id = String(character.id || '').toLowerCase();
+  if (id && id.includes(qCompact || q)) return true;
+  const aliases = window.CHAR_SEARCH_ALIASES[character.id];
+  if (Array.isArray(aliases)) {
+    for (let i = 0; i < aliases.length; i++) {
+      const a = String(aliases[i] || '').toLowerCase();
+      if (a.includes(q) || (qCompact && a.includes(qCompact))) return true;
+    }
+  }
+  return false;
 };
 
 // BP 的阵容和选角列表使用同一批人像；出场动画仍从角色媒体读取立绘。

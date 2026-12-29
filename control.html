@@ -1129,8 +1129,9 @@ function setGenFilter(gen, btn){
 function renderGrid(){
   const search = (document.getElementById('search-input').value || '').trim().toLowerCase();
   const list = (window.ALL_CHARACTERS || []).filter(c => {
-    const matchSearch = !search || c.name.includes(search) || (c.en && c.en.toLowerCase().includes(search));
+    const matchSearch = !search || (window.matchCharSearch ? window.matchCharSearch(c, search) : (c.name.includes(search) || (c.en && c.en.toLowerCase().includes(search))));
     if(!matchSearch) return false;
+    if(search) return true;
     if(currentGen && c.gen !== currentGen) return false;
     if(currentFilter === 'fourStar' && c.role !== 'fourStar' && c.star !== 4) return false;
     if(currentFilter !== 'all' && currentFilter !== 'fourStar' && c.el !== currentFilter) return false;

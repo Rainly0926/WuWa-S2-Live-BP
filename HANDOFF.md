@@ -1,6 +1,6 @@
 # 旧雨杯 S2 赛事直播 BP 系统 · Agent 交接文档（HANDOFF）
 
-> 更新时间：2026-12-29 11:25 (Asia/Shanghai)
+> 更新时间：2026-12-29 20:35 (Asia/Shanghai)
 > 本次交接范围：已完成 **2026-12-28~29 导播同步极速通道、05 抖音防死锁与防后台降频、赛程选手头像、16 强对阵全槽手动编辑及 Windows 报错一键工具包**，重新构建并覆盖桌面五端正式版 ZIP，并同步推送至 GitHub 源码仓库与私有交付 Release。
 
 ---
@@ -70,11 +70,20 @@
    - `c292809`：`packaging/electron/main.js` 注入 `disable-background-timer-throttling`、`disable-renderer-backgrounding`、`disable-backgrounding-occluded-windows` 防止 `05` 被 KOOK/OBS 遮挡后降速，并透传 `--no-proxy-server`。
    - `652a10e`：根治现场录屏观测到的 46 秒导播切场延迟与 35 秒「本机已保存，发送中 ↔ 频道已连接」互踢死循环——`broadcast-model.js` 新增 CRDT 增量 `extractPatch`/`applyPatch`，`broadcast-session.js` 新增 ~101 B 明文（加密 ~400 B）`_fastPatch` 极速通道、同机多标签 4.5s 兜底禁止抢发重复大图包、在途去重与 `>12KB` 重包排队合并、`isStaleLiveEcho` 迟到旧回显免疫防护，并重建 `broadcast-runtime.js`；新增 `tests/broadcast-fast-sync.test.js`。
 
+6. **2026-12-29 晚直播联调后新增修复（`4dfe01c` → `b1fadc7`，本地已提交，尚未推送 GitHub / Release）**：
+   - `4dfe01c`：导播台恢复可见的每队重开(5/5)与计分(2/2)控制条（`.stu-attempt-card`，A/B 方切换），保留 `.stu-legacy-hidden` 与 `.attempt-tools{display:none!important}` 测试契约。
+   - `b65fe34` + `2e9d241`（05）：新增 `packaging/electron/live-preload.js`（document-start 注入：常驻 `visibilityState=visible`；抖音域名下隐藏 `VideoDecoder`、让 `MediaSource.isTypeSupported`/`canPlayType`/`mediaCapabilities` 对 HEVC 返回不支持，使抖音始终选通用 H.264 原画，并清理 `IS_SUPPORT_HEVC*`/`live_h265*` 旧缓存，不动登录态；8 秒台前无画面兜底自动降档蓝光/超清）；`live-view-manager.js` 待命槽位在 `loadURL` 前就 `setBounds` 非零舞台尺寸（`ensureSlot` 内先 `setBounds` 再 `setVisible(false)`），切场先显示新路再隐藏旧路；`build_windows_client.py` 与 `build_windows_sfx_exes.py` 已把 `live-preload.js` 纳入 `resources/app`。macOS Electron 33.4.11 实测 BP 隐藏待命后 A/B 切换 ~82–91ms 无灰底暂停。
+   - `f1ba8c3`（比分预测/切场漏同步）：`broadcast-model.js` `sync.edit(base,patch,actor,now,forceFields)` 支持强制提升字段版本；`broadcast-session.js` 的 `set(patch,{force:true})` 令重复点击当前场景也会重发；`_fastPatch` 升级为 QoS1 并在 `pendingFastPatch` 队列里重连后优先补发；>12KB 重包 15 秒无回执看门狗自动断线重连；`jiuyu-sync-rejected` 显示到状态栏；`broadcast-controls.js` 场景/来源按钮用 `{force:true}`，嘉宾预测输入 350ms 防抖、失焦/切场前 `flushPredictDrafts()`；`broadcast.js` `subscribe` 各渲染步骤独立 try/catch，`switchScene` 优先执行。
+   - `b1fadc7`（矩阵积分记录）：状态新增 `scoreHistory`（≤30 局，同步字段，走全量包不走 `_fastPatch`）；导播台新增实时 A/B 总分与领先差值、`💾 记录本局积分`（同数据去重更新）、`🔄 一键开下一局` 自动归档后清空六队、记录回填/删除/清空、`📋 复制战报`、`⬇ 导出表格(CSV, BOM)`；`#result-view` 新增 `#res-matrix-1/2` 矩阵积分条（优先实时分，清空后读最新归档局）。
+
 ### 已完成的桌面重打包产物（2026-12-29 最新，已同步私有交付 Release）
 - 交付目录：`/Users/macbook/Desktop/旧雨杯S2-Windows五端EXE-正式版/`
-- 压缩包：`/Users/macbook/Desktop/旧雨杯S2-Windows五端EXE-正式版.zip`
-  - 大小：`470,883,846` bytes（494 entries，CRC32 与内部 `文件校验.json` SHA-256 全清）
-  - SHA-256：`b5b1f799db26eb88e33dec10070dea686229ffb4475bbc65c2a50ec767f4b283`
+- 压缩包：`/Users/macbook/Desktop/旧雨杯S2-Windows五端EXE-正式版.zip`（对应提交 `b1fadc7`）
+  - 大小：`464,360,235` bytes（495 entries，CRC 全通过）
+  - SHA-256：`add30021bcc4a33d8d6f426f615b5a2f95afb081d001258c7ebb800e0385c891`
+  - 构建码：`01`=`20261229-C94294`、`04`=`20261229-327CE8`、`05`=`20261229-2541A9`（`02`/`03` 未改动）
+  - 注意：本包尚未覆盖 GitHub 私有交付 Release 与 `/Volumes/Soft/旧雨杯S2全部资料/`（Soft 内仍是旧包）。
+  - 以下 `01`/`04` 字节数与构建码为上一版历史记录，以本条为准。
 - 包内文件（沿用既有正式赛事频道与全部角色签名密钥，已发出的 `02`/`03` 选手包无缝互通）：
   - `01-导播与组织者-旧雨杯.exe`：`102,880,661 B`（`build=20261229-923D50`，manifest `1501/1501`，已同步 `00-导播工作台上手图解.html`）
   - `02-A方选手-旧雨杯.exe`：`37,067,489 B`（`build=20261226-76D467`，manifest `1332/1332`）
@@ -150,8 +159,9 @@
 ## 7. 测试状态与下一步计划
 
 ### 已验证通过的测试（2026-12-29）
-- `node --test tests/*.test.js`：**335/335 PASS**（含 `schedule-avatars.test.js`、`live-douyin-freeze.test.js`、`broadcast-fast-sync.test.js`）。
+- `node --test tests/*.test.js`：**341/341 PASS**（含 `schedule-avatars.test.js`、`live-douyin-freeze.test.js`、`broadcast-fast-sync.test.js`）。
 - `PYTHONDONTWRITEBYTECODE=1 python3 -B -m unittest discover -s tests -p "test_*.py" -q`：**91/91 PASS**。
+- 真实公网联调（macOS Electron 33，一次性临时频道与密钥，未触碰正式频道）：EMQX WSS 握手、115KB 重包同步 ~2s、点「4·比分预测」到 OBS 可见 ~0.9s、重复点击版本号递增、矩阵积分归档与赛果页矩阵条、重开/计分标签同步、05 打包目录 live-preload（VideoDecoder 未定义、HEVC=false、H.264=true）全部通过；**仍未在 Windows 真机验证**。
 - 重打包产物验证：**PASS**（五端 ZIP `494` 条目 CRC32 清零、`01/02/03/04` PE64 壳体边界与内部 `文件校验.json` SHA-256 100% 匹配、`05` 应用文件 0 差异、`7/7` Windows 修复 `.bat` 均为 CRLF）。
 
 ### 下一步开发计划
@@ -165,7 +175,7 @@
 - **沟通规范**：一律使用中文，结论先行，简洁直接，不列 A/B/C/D 选择题；严禁编造未执行的测试（尤其是 Windows 真机测试）。
 - **交付路径规范**：所有最终交付物默认输出到 `/Users/macbook/Desktop/`，及时清理 `/tmp/` 等构建缓存。
 - **工具命令规范**：使用 `/usr/bin/git`、`PYTHONDONTWRITEBYTECODE=1 python3 -B`；修改 `broadcast-runtime.js` 的 10 个源模块后必须执行 `python3 -B build-broadcast.py`。
-- **Git 安全**：未经用户明确授权，严禁执行 `git push`。
+- **Git 安全**：未经用户明确授权，严禁执行 `git push`（当前 `main` 领先 `origin/main` 5 个提交：`4dfe01c`/`b65fe34`/`2e9d241`/`f1ba8c3`/`b1fadc7`）。
 - **不可破坏的测试契约**：
   - `tests/test_integrated_delivery.py:172`：同源 `POST /api/shutdown` 无需自定义 token。
   - `tests/fix-delivery-config.test.js:27,41`：允许合法 `wss://` 的 `?broker=` 透传，拒绝 `ws://`。

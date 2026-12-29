@@ -314,7 +314,69 @@
     else c.used[actor]=(c.used[actor]||0)+1;
     next.versions[path]=[clock,actor];put(next.state,path,counterValue(c));next.state.revision=clock;next.pending=true;return next;
   }
-  const api = {waitingClock,waitingRemaining,waitingAction,scenes,safeAvatar,safePoster,sourceConfig,normalize,update,teamCounterPatch,formatScore,sync:{decode,encode,merge,edit,consume,fingerprint,measure}};
+  const IMAGE_FIELDS=new Set(['p1avatar','p2avatar','casters','predictions','promotionData','scheduleData','prematchData']);
+  function extractPatch(base,next){
+    const values={},versions={},counters={};
+    let count=0;
+    for(const path of fields){
+      if(compare(next.versions[path],base.versions[path])<=0)continue;
+      if(IMAGE_FIELDS.has(path))return null;
+      values[path]=at(next.state,path);
+      versions[path]=next.versions[path];
+      if(limitOf(path)){
+        const c=next.counters[path];
+        counters[path]={reset:c.reset,base:c.base,used:Object.fromEntries(Object.entries(c.used).sort())};
+      }
+      count++;
+    }
+    if(!count)return null;
+    const out={_fastPatch:1,revision:next.state.revision,values,versions};
+    if(Object.keys(counters).length)out.counters=counters;
+    return out;
+  }
+  function applyPatch(base,msg){
+    if(!msg||msg._fastPatch!==1||!msg.values||typeof msg.values!=='object'||!msg.versions||typeof msg.versions!=='object')return null;
+    const next=decode(encode(base,true));
+    let changed=false;
+    for(const path of Object.keys(msg.versions)){
+      if(!fields.includes(path)||IMAGE_FIELDS.has(path))continue;
+      const mv=stamp(msg.versions[path],null);
+      if(!mv)continue;
+      const bv=next.versions[path],cmp=compare(mv,bv),limit=limitOf(path);
+      if(limit){
+        const mc=msg.counters?.[path];
+        if(!mc||typeof mc!=='object')continue;
+        const used={};
+        for(const [a,n] of Object.entries(mc.used||{}).sort())if(actorOK(a)&&a&&Number.isInteger(n)&&n>=0&&n<=limit)used[a]=n;
+        const inc={reset:stamp(mc.reset,mv),base:remaining(mc.base,limit),used};
+        const cur=next.counters[path],resetCmp=compare(inc.reset,cur.reset);
+        let merged;
+        if(resetCmp!==0)merged=resetCmp>0?inc:cur;
+        else{
+          const u={};for(const a of [...new Set([...Object.keys(cur.used),...Object.keys(inc.used)])].sort())u[a]=Math.max(cur.used[a]||0,inc.used[a]||0);
+          merged={reset:cur.reset,base:Math.min(cur.base,inc.base),used:u};
+        }
+        if(cmp>0||JSON.stringify(merged)!==JSON.stringify(cur)){
+          if(cmp>0)next.versions[path]=mv;
+          next.counters[path]=merged;
+          put(next.state,path,counterValue(merged));
+          changed=true;
+        }
+      }else{
+        if(cmp<0)continue;
+        const cand=normalize(next.state);put(cand,path,msg.values[path]);
+        const safeVal=at(normalize(cand),path),curVal=at(next.state,path);
+        if(cmp>0||(cmp===0&&JSON.stringify(safeVal)>JSON.stringify(curVal))){
+          next.versions[path]=mv;put(next.state,path,safeVal);changed=true;
+        }
+      }
+    }
+    if(!changed)return null;
+    const rev=Number.isSafeInteger(msg.revision)&&msg.revision>0?msg.revision:0;
+    next.state=normalize({...next.state,revision:Math.max(next.state.revision,rev,...Object.values(next.versions).map(v=>v[0]))});
+    return next;
+  }
+  const api = {waitingClock,waitingRemaining,waitingAction,scenes,safeAvatar,safePoster,sourceConfig,normalize,update,teamCounterPatch,formatScore,sync:{decode,encode,merge,edit,consume,extractPatch,applyPatch,fingerprint,measure}};
   if(typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.BroadcastModel = api;
 })(typeof window !== 'undefined' ? window : globalThis);

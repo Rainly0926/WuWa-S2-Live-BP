@@ -664,6 +664,21 @@ body.console-studio .stu-attempt-consume:hover:not(:disabled) {
   border-color: #e4be63 !important;
   color: #fff3cf !important;
 }
+body.console-studio .stu-matrix-totals {
+  background: #0d1816;
+  border-color: #2b433b;
+}
+body.console-studio .stu-matrix-history {
+  background: #101d1b;
+  border-color: #2e443d;
+}
+body.console-studio .stu-mh-item {
+  background: rgba(11, 20, 18, 0.86);
+  border-color: #273c35;
+}
+body.console-studio .stu-mh-side {
+  background: rgba(16, 30, 27, 0.72);
+}
 body.console-mode .stu-plat-row .plat-feedback[data-tone="draft"] { color: #ffdb85; }
 body.console-mode .stu-plat-row input[data-draft="true"]:not([aria-invalid="true"]) { border-color: #d6b267!important; }
 body.console-mode .stu-plat-row input[data-draft="true"] ~ .stu-plat-clr-btn { color: #ffdb85!important; font-size: 18px; }

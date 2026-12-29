@@ -353,3 +353,50 @@ test('导播工作台可见的每关重开/计分次数控制条支持切 A/B �
  assert.equal(b.session.get().teamStats2[0].scoreAttemptsRemaining,2);
  assert.equal(b.session.get().teamStats1[1].restartsRemaining,4);
 });
+
+test('矩阵积分记录支持实时总分计算、手动记录去重、一键开下一局自动归档与跨端同步合并',()=>{
+ const bpRaw=JSON.stringify({p1name:'An',p2name:'千江',scoreP1:1,scoreP2:0});
+ const b=boot({confirm:()=>true,localStorage:{getItem:k=>k==='wuwa_bp_state'?bpRaw:null}});
+ // 录入双方三队矩阵积分
+ [3626,4120,3980].forEach((v,i)=>{const el=b.el('team-score-1-'+(i+1));el.value=String(v);el.oninput();});
+ [3500,3890,4010].forEach((v,i)=>{const el=b.el('team-score-2-'+(i+1));el.value=String(v);el.oninput();});
+ assert.equal(b.el('stu-matrix-total-1').textContent,'11,726');
+ assert.equal(b.el('stu-matrix-total-2').textContent,'11,400');
+ assert.match(b.el('stu-matrix-diff').textContent,/A 领先 \+326/);
+
+ // 手动记录第 1 局
+ b.el('save-matrix-record').onclick();
+ assert.equal(b.session.get().scoreHistory.length,1);
+ assert.equal(b.session.get().scoreHistory[0].label,'第 1 局');
+ assert.equal(b.session.get().scoreHistory[0].p1name,'An');
+ assert.equal(b.session.get().scoreHistory[0].p2name,'千江');
+ assert.equal(b.session.get().scoreHistory[0].winner,1);
+ assert.equal(b.el('matrix-history-count').textContent,'1 局');
+
+ // 相同分数重复点击「记录本局积分」不产生重复垃圾记录
+ b.el('save-matrix-record').onclick();
+ assert.equal(b.session.get().scoreHistory.length,1);
+
+ // 修改分数后点「一键开下一局」自动归档为第 2 局并清空 6 队单局分
+ b.el('team-score-2-1').value='4300';b.el('team-score-2-1').oninput();
+ b.el('next-game-reset').onclick();
+ assert.equal(b.session.get().scoreHistory.length,2);
+ assert.equal(b.session.get().scoreHistory[0].label,'第 2 局');
+ assert.equal(b.session.get().scoreHistory[0].winner,2);
+ assert.equal(b.session.get().teamStats1[0].score,null);
+ assert.equal(b.session.get().teamStats2[0].score,null);
+
+ // 验证 BroadcastModel.sync 跨端合并保留 scoreHistory 且支持 _fastPatch
+ const envA=M.sync.decode(M.normalize({}));
+ const envB=M.sync.edit(envA,{scoreHistory:b.session.get().scoreHistory},'dir1',5000);
+ const patch=M.sync.extractPatch(envA,envB);
+ assert.ok(patch&&patch._fastPatch===1&&Array.isArray(patch.values.scoreHistory));
+ const applied=M.sync.applyPatch(envA,patch);
+ assert.equal(applied.state.scoreHistory.length,2);
+ assert.equal(applied.state.scoreHistory[0].scores2[0],4300);
+
+ // 清空记录
+ b.el('matrix-history-clear').onclick();
+ assert.equal(b.session.get().scoreHistory.length,0);
+ assert.equal(b.el('matrix-history-count').textContent,'0 局');
+});

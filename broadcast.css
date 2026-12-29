@@ -2064,6 +2064,49 @@ body.warmup-cutout .scene-sponsor-bar.is-warmup-foot{
 .stu-attempt-btns{display:inline-flex;align-items:center;gap:6px;margin-left:auto}
 .stu-attempt-consume{border-color:#d4a74a!important;color:#fde68a!important}
 .stu-attempt-card button:disabled{opacity:.38;cursor:not-allowed}
+.stu-inline-scores-btns{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.stu-matrix-totals{margin-top:8px;padding:7px 10px;border-radius:6px;background:rgba(10,18,30,.75);border:1px solid rgba(120,175,215,.22);display:flex;align-items:center;justify-content:space-between;gap:8px;font-variant-numeric:tabular-nums}
+.stu-matrix-totals .smt-side{display:flex;align-items:baseline;gap:6px;font-size:12px}
+.stu-matrix-totals .smt-side small{color:#9ab0c7}
+.stu-matrix-totals .smt-side.blue strong{color:#8ce2f7;font-size:16px}
+.stu-matrix-totals .smt-side.red strong{color:#ffa0ae;font-size:16px}
+.stu-matrix-totals .smt-diff{font-size:12px;font-weight:700;padding:2px 8px;border-radius:999px;background:rgba(255,255,255,.06);color:#c2d4e6}
+.stu-matrix-totals .smt-diff[data-lead="1"]{background:rgba(102,213,237,.16);color:#9fe8fa}
+.stu-matrix-totals .smt-diff[data-lead="2"]{background:rgba(255,131,149,.16);color:#ffb0bc}
+.stu-matrix-history{margin-top:10px;padding:10px 12px;border-radius:8px;background:#101a27;border:1px solid #26364c;display:grid;gap:8px}
+.stu-matrix-history-head{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.stu-mh-title{display:flex;align-items:center;gap:8px}
+.stu-mh-badge{font-size:11px;font-weight:700;padding:2px 8px;border-radius:999px;background:rgba(102,213,237,.14);color:#9fe8fa;font-variant-numeric:tabular-nums}
+.stu-mh-actions{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.stu-matrix-history-list{display:grid;gap:7px;max-height:260px;overflow-y:auto;padding-right:2px}
+.stu-mh-empty{font-size:12px;color:#8fa6be;line-height:1.5;padding:6px 2px}
+.stu-mh-item{padding:8px 10px;border-radius:6px;background:rgba(7,13,22,.78);border:1px solid rgba(130,170,210,.18);display:grid;gap:6px}
+.stu-mh-row-top{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.stu-mh-meta{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap;min-width:0}
+.stu-mh-meta strong{font-size:13px;color:#edf5ff}
+.stu-mh-meta small{font-size:11px;color:#93abc3;font-variant-numeric:tabular-nums}
+.stu-mh-row-ops{display:flex;align-items:center;gap:5px;flex-shrink:0}
+.stu-mh-win{font-style:normal;font-size:11px;font-weight:800;padding:2px 7px;border-radius:4px;background:rgba(255,255,255,.08);color:#c2d4e6}
+.stu-mh-win.side-1{background:rgba(102,213,237,.2);color:#9ae8fa}
+.stu-mh-win.side-2{background:rgba(255,131,149,.2);color:#ffb0bc}
+.stu-mh-sides{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.stu-mh-side{padding:6px 8px;border-radius:5px;background:rgba(16,26,40,.7);border-left:3px solid #66d5ed;display:grid;gap:3px;min-width:0}
+.stu-mh-side.red{border-left-color:#ff8395}
+.stu-mh-sname{display:flex;align-items:baseline;justify-content:space-between;gap:6px;font-size:12px}
+.stu-mh-sname b{color:#dce9f7;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.stu-mh-sname strong{color:#ffe08a;font-size:13px;font-variant-numeric:tabular-nums;flex-shrink:0}
+.stu-mh-detail{font-size:11px;color:#9bb2c9;font-variant-numeric:tabular-nums}
+.res-matrix-bar{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 14px;border-radius:10px;background:rgba(8,14,24,.72);border:1px solid rgba(148,184,216,.24);font-variant-numeric:tabular-nums}
+.res-matrix-bar[hidden]{display:none!important}
+.res-matrix-bar .rmb-cap{font-size:13px;font-weight:700;letter-spacing:1.5px;color:#9dc3df;white-space:nowrap}
+.res-card.red .res-matrix-bar .rmb-cap{color:#fda4af}
+.res-matrix-bar .rmb-team{display:flex;align-items:baseline;gap:5px;font-size:14px;color:#dce8f5}
+.res-matrix-bar .rmb-team small{font-size:12px;color:#8fa7c0}
+.res-matrix-bar .rmb-team b{font-weight:700}
+.res-matrix-bar .rmb-total{display:flex;align-items:baseline;gap:6px;padding:3px 10px;border-radius:6px;background:rgba(245,196,81,.14);border:1px solid rgba(245,196,81,.36)}
+.res-matrix-bar .rmb-total small{font-size:12px;color:#f5d585}
+.res-matrix-bar .rmb-total strong{font-size:20px;font-weight:900;color:#ffe08a}
+@media(max-width:720px){.stu-mh-sides{grid-template-columns:1fr}}
 
 
 

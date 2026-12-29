@@ -181,6 +181,41 @@
   const LIVE_QUALITIES=['auto','origin','uhd','hd','sd','ld','md'];
   function normalizeLiveQuality(v){return LIVE_QUALITIES.includes(v)?v:'auto';}
   function normalizeLiveVol(v){return Number.isFinite(v)?Math.max(0,Math.min(1,Math.round(v*100)/100)):0.8;}
+  function sumTeamScores(scores){
+    if(!Array.isArray(scores))return null;
+    const nums=scores.filter(v=>Number.isFinite(v)&&v>=0);
+    return nums.length?Math.round(nums.reduce((a,b)=>a+b,0)*10000)/10000:null;
+  }
+  function normalizeScoreHistory(v){
+    if(!Array.isArray(v))return [];
+    const clampInt=(n,lo,hi)=>Number.isFinite(Number(n))?Math.max(lo,Math.min(hi,Math.trunc(Number(n)))):0;
+    const norm3=(arr)=>Array.from({length:3},(_,i)=>validScore(Array.isArray(arr)?arr[i]:null));
+    const normR3=(arr)=>Array.from({length:3},(_,i)=>clampInt(Array.isArray(arr)?arr[i]:0,0,5));
+    const out=[];
+    for(const raw of v){
+      if(!raw||typeof raw!=='object')continue;
+      const scores1=norm3(raw.scores1),scores2=norm3(raw.scores2);
+      const t1=sumTeamScores(scores1),t2=sumTeamScores(scores2);
+      if(t1===null&&t2===null)continue;
+      const autoWin=(t1??-1)>(t2??-1)?1:(t2??-1)>(t1??-1)?2:0;
+      const winner=raw.winner===1||raw.winner===2?raw.winner:autoWin;
+      out.push({
+        id:cleanText(raw.id,36)||('rec_'+out.length),
+        label:cleanText(raw.label,24)||('第 '+(out.length+1)+' 局'),
+        savedAt:cleanText(raw.savedAt,24)||'',
+        p1name:cleanText(raw.p1name,24)||'玩家一',
+        p2name:cleanText(raw.p2name,24)||'玩家二',
+        matchScore1:clampInt(raw.matchScore1,0,99),
+        matchScore2:clampInt(raw.matchScore2,0,99),
+        scores1,scores2,
+        restartsUsed1:normR3(raw.restartsUsed1),
+        restartsUsed2:normR3(raw.restartsUsed2),
+        winner,
+      });
+      if(out.length>=30)break;
+    }
+    return out;
+  }
   function normalize(value){
     const s = value && typeof value === 'object' && !Array.isArray(value) ? value : {};
     const squad1=teamNumber(s.squad1),squad2=teamNumber(s.squad2);
@@ -206,6 +241,7 @@
       scheduleData:normalizeSchedule(s.scheduleData),
       promotionData:normalizePromotion(s.promotionData),
       prematchData:normalizePrematch(s.prematchData),
+      scoreHistory:normalizeScoreHistory(s.scoreHistory),
       revision:Number.isFinite(s.revision) && s.revision >= 0 ? s.revision : 0};
   }
   function update(current,patch,now){
@@ -226,7 +262,7 @@
   }
   // Merge independent edits per field. Counter use accumulates per actor in a
   // reset generation, so concurrent consumes count once and replays are safe.
-  const fields=['scene','p1avatar','p2avatar','volume','activeSource','source1','source2','roomUrl1','roomUrl2','muteLiveAudio','liveVol1','liveVol2','liveMuted1','liveMuted2','liveQuality1','liveQuality2','warmupCutout','predictions','squad1','squad2','waitingClock','casters','platformUrls1.douyin','platformUrls1.kuaishou','platformUrls1.bilibili','platformUrls2.douyin','platformUrls2.kuaishou','platformUrls2.bilibili','activePlatform','matchScore1','matchScore2','matchScoreTouched','matchScoreAt','resultWinner','scheduleData','promotionData','prematchData'];
+  const fields=['scene','p1avatar','p2avatar','volume','activeSource','source1','source2','roomUrl1','roomUrl2','muteLiveAudio','liveVol1','liveVol2','liveMuted1','liveMuted2','liveQuality1','liveQuality2','warmupCutout','predictions','squad1','squad2','waitingClock','casters','platformUrls1.douyin','platformUrls1.kuaishou','platformUrls1.bilibili','platformUrls2.douyin','platformUrls2.kuaishou','platformUrls2.bilibili','activePlatform','matchScore1','matchScore2','matchScoreTouched','matchScoreAt','resultWinner','scheduleData','promotionData','prematchData','scoreHistory'];
   for(const p of [1,2])for(const t of [0,1,2])for(const f of ['score','restartsRemaining','scoreAttemptsRemaining'])fields.push('teamStats'+p+'.'+t+'.'+f);
   const at=(s,path)=>path.split('.').reduce((v,k)=>v[k],s);
   function put(s,path,value){const parts=path.split('.'),last=parts.pop();parts.reduce((v,k)=>v[k],s)[last]=value;}
@@ -383,7 +419,7 @@
     next.state=normalize({...next.state,revision:Math.max(next.state.revision,rev,...Object.values(next.versions).map(v=>v[0]))});
     return next;
   }
-  const api = {waitingClock,waitingRemaining,waitingAction,scenes,safeAvatar,safePoster,sourceConfig,normalize,update,teamCounterPatch,formatScore,sync:{decode,encode,merge,edit,consume,extractPatch,applyPatch,fingerprint,measure}};
+  const api = {waitingClock,waitingRemaining,waitingAction,scenes,safeAvatar,safePoster,sourceConfig,normalize,update,teamCounterPatch,formatScore,sumTeamScores,sync:{decode,encode,merge,edit,consume,extractPatch,applyPatch,fingerprint,measure}};
   if(typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.BroadcastModel = api;
 })(typeof window !== 'undefined' ? window : globalThis);
@@ -1096,11 +1132,34 @@
 
       <section class="team-score-tools stu-inline-scores" aria-label="三队分数明细">
         <div class="stu-inline-scores-head">
-          <h4 class="stu-section-label" style="margin:0;">三队分数明细（实时保存）</h4>
-          <button type="button" id="next-game-reset" class="stu-mini-btn" style="border-color:#d4a74a;color:#f5d68a;">🔄 一键开下一局</button>
+          <h4 class="stu-section-label" style="margin:0;">三队分数明细（矩阵积分 · 实时保存）</h4>
+          <div class="stu-inline-scores-btns">
+            <button type="button" id="save-matrix-record" class="stu-mini-btn is-primary">💾 记录本局积分</button>
+            <button type="button" id="next-game-reset" class="stu-mini-btn" style="border-color:#d4a74a;color:#f5d68a;">🔄 一键开下一局</button>
+          </div>
         </div>
         <div class="team-score-sides">${[1,2].map(p=>`<div><strong id="score-player-${p}">${p===1?'A':'B'} · 玩家${p===1?'一':'二'}</strong><div class="team-score-fields">${[1,2,3].map(t=>`<label for="team-score-${p}-${t}">第${t}队<input id="team-score-${p}-${t}" type="number" min="0" step="any" placeholder="— " aria-invalid="false"></label>`).join('')}</div></div>`).join('')}</div>
+        <div class="stu-matrix-totals" id="stu-matrix-totals" aria-live="polite">
+          <span class="smt-side blue"><small>A 总分</small><strong id="stu-matrix-total-1">—</strong></span>
+          <span class="smt-diff" id="stu-matrix-diff">等待录入</span>
+          <span class="smt-side red"><small>B 总分</small><strong id="stu-matrix-total-2">—</strong></span>
+        </div>
         <div class="team-score-status"><span id="team-scores-feedback" role="status">输入即更新，清空显示 —</span></div>
+      </section>
+
+      <section class="stu-matrix-history" id="matrix-history-card" aria-label="矩阵积分记录">
+        <div class="stu-matrix-history-head">
+          <div class="stu-mh-title">
+            <h4 class="stu-section-label" style="margin:0;">📊 矩阵积分记录</h4>
+            <span class="stu-mh-badge" id="matrix-history-count">0 局</span>
+          </div>
+          <div class="stu-mh-actions">
+            <button type="button" id="matrix-history-copy" class="stu-mini-btn">📋 复制战报</button>
+            <button type="button" id="matrix-history-csv" class="stu-mini-btn">⬇ 导出表格</button>
+            <button type="button" id="matrix-history-clear" class="stu-mini-btn">清空</button>
+          </div>
+        </div>
+        <div class="stu-matrix-history-list" id="matrix-history-list"></div>
       </section>
     </section>
   </div>
@@ -1305,19 +1364,241 @@
     const vbtn=document.getElementById('stu-'+action+'-'+kind);
     if(vbtn)vbtn.onclick=runCounter;
   }
+  function fmtMatrixScore(v){return window.BroadcastModel.formatScore(v);}
+  function sumMatrixScores(arr){
+    if(typeof window.BroadcastModel.sumTeamScores==='function')return window.BroadcastModel.sumTeamScores(arr);
+    const nums=(arr||[]).filter(v=>Number.isFinite(v)&&v>=0);
+    return nums.length?Math.round(nums.reduce((a,b)=>a+b,0)*10000)/10000:null;
+  }
+  function formatLocalStamp(d=new Date()){
+    const pad=n=>String(n).padStart(2,'0');
+    return `${pad(d.getMonth()+1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
+  }
+  function buildCurrentMatrixRecord(s){
+    const bp=readBpStateObj();
+    const p1name=String(bp.p1name||'玩家一').trim()||'玩家一';
+    const p2name=String(bp.p2name||'玩家二').trim()||'玩家二';
+    const scores1=(s.teamStats1||[]).map(t=>t?.score??null);
+    const scores2=(s.teamStats2||[]).map(t=>t?.score??null);
+    const t1=sumMatrixScores(scores1),t2=sumMatrixScores(scores2);
+    if(t1===null&&t2===null)return null;
+    const restartsUsed1=(s.teamStats1||[]).map(t=>Math.max(0,5-(Number.isFinite(t?.restartsRemaining)?t.restartsRemaining:5)));
+    const restartsUsed2=(s.teamStats2||[]).map(t=>Math.max(0,5-(Number.isFinite(t?.restartsRemaining)?t.restartsRemaining:5)));
+    const existing=Array.isArray(s.scoreHistory)?s.scoreHistory:[];
+    const samePairCount=existing.filter(r=>r&&r.p1name===p1name&&r.p2name===p2name).length;
+    const bScoreTs=Math.max(Number(s.matchScoreAt)||0,Number(s._sync?.versions?.matchScore1?.[0])||0,Number(s._sync?.versions?.matchScore2?.[0])||0),bpScoreTs=Number(bp.scoreUpdatedAt)||0;
+    const bpScoreWins=bpScoreTs>bScoreTs;
+    const touched=!bpScoreWins&&(s.matchScoreTouched===true||(Number(s.matchScore1)||0)>0||(Number(s.matchScore2)||0)>0);
+    const ms1=touched?(Number(s.matchScore1)||0):(Number(bp.scoreP1)||0);
+    const ms2=touched?(Number(s.matchScore2)||0):(Number(bp.scoreP2)||0);
+    const winner=(t1??-1)>(t2??-1)?1:(t2??-1)>(t1??-1)?2:0;
+    return {
+      id:'m_'+Date.now().toString(36)+'_'+Math.random().toString(36).slice(2,5),
+      label:`第 ${samePairCount+1} 局`,
+      savedAt:formatLocalStamp(new Date()),
+      p1name,p2name,
+      matchScore1:ms1,matchScore2:ms2,
+      scores1,scores2,restartsUsed1,restartsUsed2,winner,
+    };
+  }
+  function isSameMatrixRecord(a,b){
+    if(!a||!b)return false;
+    return a.p1name===b.p1name&&a.p2name===b.p2name
+      &&JSON.stringify(a.scores1)===JSON.stringify(b.scores1)
+      &&JSON.stringify(a.scores2)===JSON.stringify(b.scores2)
+      &&a.matchScore1===b.matchScore1&&a.matchScore2===b.matchScore2;
+  }
+  function appendMatrixRecordToHistory(existingList,rec){
+    const list=Array.isArray(existingList)?existingList.slice():[];
+    if(!rec)return {list,action:'empty'};
+    if(list.length&&isSameMatrixRecord(list[0],rec)){
+      const updated={...list[0],savedAt:rec.savedAt,restartsUsed1:rec.restartsUsed1,restartsUsed2:rec.restartsUsed2,winner:rec.winner};
+      list[0]=updated;
+      return {list,action:'updated',record:updated};
+    }
+    return {list:[rec,...list].slice(0,30),action:'added',record:rec};
+  }
+  function renderMatrixTotals(s){
+    const t1=sumMatrixScores((s.teamStats1||[]).map(t=>t?.score??null));
+    const t2=sumMatrixScores((s.teamStats2||[]).map(t=>t?.score??null));
+    const e1=document.getElementById('stu-matrix-total-1'),e2=document.getElementById('stu-matrix-total-2'),ed=document.getElementById('stu-matrix-diff');
+    if(e1)e1.textContent=fmtMatrixScore(t1);
+    if(e2)e2.textContent=fmtMatrixScore(t2);
+    if(ed){
+      if(t1===null&&t2===null){ed.textContent='等待录入';ed.dataset.lead='0';}
+      else{
+        const a=t1??0,b=t2??0,diff=Math.round(Math.abs(a-b)*10000)/10000;
+        if(a>b){ed.textContent='A 领先 +'+fmtMatrixScore(diff);ed.dataset.lead='1';}
+        else if(b>a){ed.textContent='B 领先 +'+fmtMatrixScore(diff);ed.dataset.lead='2';}
+        else{ed.textContent='双方持平';ed.dataset.lead='0';}
+      }
+    }
+  }
+  function renderMatrixHistory(s){
+    const list=Array.isArray(s.scoreHistory)?s.scoreHistory:[];
+    const cntEl=document.getElementById('matrix-history-count');
+    if(cntEl)cntEl.textContent=list.length+' 局';
+    const box=document.getElementById('matrix-history-list');
+    if(!box)return;
+    const sig=JSON.stringify(list);
+    if(box.dataset.sig===sig&&box.innerHTML)return;
+    box.dataset.sig=sig;
+    if(typeof document.createElement!=='function'||typeof box.replaceChildren!=='function'){
+      box.textContent=list.length?list.map(r=>`${r.label} ${r.p1name} ${fmtMatrixScore(sumMatrixScores(r.scores1))} : ${fmtMatrixScore(sumMatrixScores(r.scores2))} ${r.p2name}`).join('\n'):'暂无矩阵积分记录';
+      return;
+    }
+    box.replaceChildren();
+    if(!list.length){
+      const empty=document.createElement('div');
+      empty.className='stu-mh-empty';
+      empty.textContent='暂无已归档局次 · 录完三队分数后点「记录本局积分」，或点「一键开下一局」自动归档并实时同步给所有导播。';
+      box.append(empty);
+      return;
+    }
+    list.forEach((rec,idx)=>{
+      const t1=sumMatrixScores(rec.scores1),t2=sumMatrixScores(rec.scores2);
+      const card=document.createElement('div');
+      card.className='stu-mh-item';
+      const top=document.createElement('div');
+      top.className='stu-mh-row-top';
+      const meta=document.createElement('span');
+      meta.className='stu-mh-meta';
+      const lbl=document.createElement('strong');lbl.textContent=rec.label||`第 ${list.length-idx} 局`;
+      const tm=document.createElement('small');tm.textContent=(rec.savedAt?rec.savedAt+' · ':'')+`${rec.p1name} vs ${rec.p2name}（大比分 ${rec.matchScore1}:${rec.matchScore2}）`;
+      meta.append(lbl,tm);
+      const ops=document.createElement('span');ops.className='stu-mh-row-ops';
+      const tag=document.createElement('em');
+      tag.className='stu-mh-win side-'+(rec.winner||0);
+      tag.textContent=rec.winner===1?'A 胜':rec.winner===2?'B 胜':'平局';
+      const restoreBtn=document.createElement('button');restoreBtn.type='button';restoreBtn.className='stu-mini-btn';restoreBtn.textContent='回填';restoreBtn.title='把这局三队分数填回上方输入框';
+      restoreBtn.onclick=()=>{
+        teamScoreDirty.clear();
+        window.BroadcastSession.set(cur=>({
+          teamStats1:cur.teamStats1.map((t,i)=>({...t,score:rec.scores1[i]??null})),
+          teamStats2:cur.teamStats2.map((t,i)=>({...t,score:rec.scores2[i]??null})),
+        }));
+        msg(`已将「${rec.label}」矩阵三队积分回填到上方输入框`);
+      };
+      const delBtn=document.createElement('button');delBtn.type='button';delBtn.className='stu-mini-btn';delBtn.textContent='删除';
+      delBtn.onclick=()=>{
+        window.BroadcastSession.set(cur=>({scoreHistory:(cur.scoreHistory||[]).filter(x=>x.id!==rec.id)}));
+        msg(`已删除「${rec.label}」积分记录`);
+      };
+      ops.append(tag,restoreBtn,delBtn);
+      top.append(meta,ops);
+
+      const grid=document.createElement('div');grid.className='stu-mh-sides';
+      const mkSide=(side,name,scores,total,restarts)=>{
+        const el=document.createElement('div');el.className='stu-mh-side '+(side===1?'blue':'red');
+        const nm=document.createElement('div');nm.className='stu-mh-sname';
+        const b=document.createElement('b');b.textContent=(side===1?'A · ':'B · ')+name;
+        const tot=document.createElement('strong');tot.textContent='总分 '+fmtMatrixScore(total);
+        nm.append(b,tot);
+        const det=document.createElement('div');det.className='stu-mh-detail';
+        det.textContent=`1队 ${fmtMatrixScore(scores[0])} · 2队 ${fmtMatrixScore(scores[1])} · 3队 ${fmtMatrixScore(scores[2])}`+((restarts||[]).some(n=>n>0)?` · 重开 ${(restarts||[0,0,0]).join('/')}`:'');
+        el.append(nm,det);
+        return el;
+      };
+      grid.append(mkSide(1,rec.p1name,rec.scores1,t1,rec.restartsUsed1),mkSide(2,rec.p2name,rec.scores2,t2,rec.restartsUsed2));
+      card.append(top,grid);
+      box.append(card);
+    });
+  }
+  function formatMatrixHistoryReport(list){
+    if(!list.length)return '暂无矩阵积分记录';
+    const lines=['【旧雨杯 S2 · 矩阵积分记录】'];
+    list.slice().reverse().forEach((r,idx)=>{
+      const t1=sumMatrixScores(r.scores1),t2=sumMatrixScores(r.scores2);
+      const winTxt=r.winner===1?`${r.p1name} 胜`:r.winner===2?`${r.p2name} 胜`:'平局';
+      lines.push(`${idx+1}. ${r.label} (${r.savedAt||'—'}) ${r.p1name} vs ${r.p2name} | 大比分 ${r.matchScore1}:${r.matchScore2} | ${winTxt}`);
+      lines.push(`   A方 ${r.p1name}：${r.scores1.map(fmtMatrixScore).join(' / ')} → 总分 ${fmtMatrixScore(t1)}（重开 ${(r.restartsUsed1||[0,0,0]).join('/')}）`);
+      lines.push(`   B方 ${r.p2name}：${r.scores2.map(fmtMatrixScore).join(' / ')} → 总分 ${fmtMatrixScore(t2)}（重开 ${(r.restartsUsed2||[0,0,0]).join('/')}）`);
+    });
+    return lines.join('\n');
+  }
+  const saveMatrixRecBtn=document.getElementById('save-matrix-record');
+  if(saveMatrixRecBtn)saveMatrixRecBtn.onclick=()=>{
+    const cur=window.BroadcastSession.get();
+    const rec=buildCurrentMatrixRecord(cur);
+    if(!rec){msg('请先在上方至少录入一队的矩阵积分，再点「记录本局积分」。');return;}
+    let resAction='added';
+    const ok=window.BroadcastSession.set(s=>{
+      const r=appendMatrixRecordToHistory(s.scoreHistory,rec);
+      resAction=r.action;
+      return {scoreHistory:r.list};
+    });
+    if(ok===false){msg('记录保存失败，请检查存储空间后重试。');return;}
+    msg(resAction==='updated'?`已更新最新记录「${rec.label}」的矩阵积分。`:`已记录「${rec.label}」矩阵积分并同步给所有导播。`);
+  };
+  const copyMatrixBtn=document.getElementById('matrix-history-copy');
+  if(copyMatrixBtn)copyMatrixBtn.onclick=async()=>{
+    const list=window.BroadcastSession.get().scoreHistory||[];
+    if(!list.length){msg('当前暂无矩阵积分记录可复制。');return;}
+    const text=formatMatrixHistoryReport(list);
+    try{
+      if(window.JiuyuDesktop?.copyText){await window.JiuyuDesktop.copyText(text);}
+      else if(navigator.clipboard?.writeText){await navigator.clipboard.writeText(text);}
+      else{throw Error('no clipboard');}
+      msg(`已复制 ${list.length} 局矩阵积分战报，可直接粘贴到微信群。`);
+    }catch(_){
+      try{
+        const ta=document.createElement('textarea');ta.value=text;ta.style.cssText='position:fixed;opacity:0';
+        document.body.appendChild(ta);ta.select();document.execCommand('copy');ta.remove();
+        msg(`已复制 ${list.length} 局矩阵积分战报，可直接粘贴到微信群。`);
+      }catch(__){msg('复制失败，请使用「导出表格」保存记录。');}
+    }
+  };
+  const csvMatrixBtn=document.getElementById('matrix-history-csv');
+  if(csvMatrixBtn)csvMatrixBtn.onclick=()=>{
+    const list=window.BroadcastSession.get().scoreHistory||[];
+    if(!list.length){msg('当前暂无矩阵积分记录可导出。');return;}
+    const esc=v=>`"${String(v??'').replace(/"/g,'""')}"`;
+    const header=['局次','记录时间','A方选手','A第1队','A第2队','A第3队','A总分','A重开(1/2/3队)','B方选手','B第1队','B第2队','B第3队','B总分','B重开(1/2/3队)','大比分','胜方'];
+    const rows=[header.map(esc).join(',')];
+    list.slice().reverse().forEach(r=>{
+      const t1=sumMatrixScores(r.scores1),t2=sumMatrixScores(r.scores2);
+      const winTxt=r.winner===1?r.p1name:r.winner===2?r.p2name:'平局';
+      rows.push([r.label,r.savedAt,r.p1name,r.scores1[0]??'',r.scores1[1]??'',r.scores1[2]??'',t1??'',(r.restartsUsed1||[0,0,0]).join('/'),r.p2name,r.scores2[0]??'',r.scores2[1]??'',r.scores2[2]??'',t2??'',(r.restartsUsed2||[0,0,0]).join('/'),`${r.matchScore1}:${r.matchScore2}`,winTxt].map(esc).join(','));
+    });
+    try{
+      const blob=new Blob(['\uFEFF'+rows.join('\r\n')+'\r\n'],{type:'text/csv;charset=utf-8;'});
+      const url=URL.createObjectURL(blob);
+      const a=document.createElement('a');
+      const d=new Date();
+      a.href=url;a.download=`旧雨杯S2-矩阵积分记录-${d.getFullYear()}${String(d.getMonth()+1).padStart(2,'0')}${String(d.getDate()).padStart(2,'0')}.csv`;
+      document.body.appendChild(a);a.click();a.remove();
+      setTimeout(()=>URL.revokeObjectURL(url),1000);
+      msg(`已导出 ${list.length} 局矩阵积分表格（CSV）。`);
+    }catch(_){msg('导出表格失败，请使用「复制战报」。');}
+  };
+  const clearMatrixBtn=document.getElementById('matrix-history-clear');
+  if(clearMatrixBtn)clearMatrixBtn.onclick=()=>{
+    const list=window.BroadcastSession.get().scoreHistory||[];
+    if(!list.length){msg('当前已是空的。');return;}
+    if(typeof confirm==='function'&&!confirm(`确定清空全部 ${list.length} 条矩阵积分记录吗？清空后无法恢复。`))return;
+    window.BroadcastSession.set({scoreHistory:[]});
+    msg('已清空矩阵积分记录。');
+  };
   const nextGameBtn=document.getElementById('next-game-reset');
   if(nextGameBtn)nextGameBtn.onclick=()=>{
-    if(typeof confirm==='function'&&!confirm('确定开启下一局吗？将清空双方 6 个队的单局得分，并将重开(5/5)与计分(2/2)全部还原；选手姓名、头像、直播间链接与大比分均会保留。'))return;
+    if(typeof confirm==='function'&&!confirm('确定开启下一局吗？将先自动把当前三队矩阵积分归档到「矩阵积分记录」，再清空 6 队单局得分并还原重开(5/5)与计分(2/2)；选手姓名、头像、直播间链接与大比分均会保留。'))return;
     const fresh=()=>[1,2,3].map(()=>({score:null,restartsRemaining:5,scoreAttemptsRemaining:2}));
     teamScoreDirty.clear();
-    const ok=window.BroadcastSession.set(s=>({
-      squad1:1,squad2:1,
-      teamStats1:fresh(),teamStats2:fresh(),
-      resultWinner:0,
-      waitingClock:window.BroadcastModel.waitingAction(s.waitingClock,'reset')
-    }));
+    let archivedLabel='';
+    const ok=window.BroadcastSession.set(s=>{
+      const rec=buildCurrentMatrixRecord(s);
+      const merged=rec?appendMatrixRecordToHistory(s.scoreHistory,rec):null;
+      if(merged&&merged.record)archivedLabel=merged.record.label;
+      return {
+        squad1:1,squad2:1,
+        teamStats1:fresh(),teamStats2:fresh(),
+        resultWinner:0,
+        waitingClock:window.BroadcastModel.waitingAction(s.waitingClock,'reset'),
+        ...(merged?{scoreHistory:merged.list}:{}),
+      };
+    });
     if(ok===false){msg('本地保存失败，下一局数据未重置，请检查存储后重试。');return;}
-    msg('已清空 6 队单局分数并还原重开/计分次数（保留大比分与链接）；如需重新选角请在 BP 页点「重置整场 BP」。');
+    msg((archivedLabel?`已自动归档「${archivedLabel}」到矩阵积分记录，并`:'已')+'清空 6 队单局分数、还原重开/计分次数（保留大比分与链接）。');
   };
   for(const p of [1,2])for(const t of [1,2,3]){
     document.getElementById('team-'+p+'-'+t).onclick=()=>window.BroadcastSession.set({['squad'+p]:t});
@@ -2878,7 +3159,7 @@
     }
     if(predictEditor&&!predictPendingRows.size&&!(predictEditor.contains?.(document.activeElement))){const sig=JSON.stringify(s.predictions.map(x=>[x.enabled,x.name,x.handle,x.avatar.slice(0,40),x.score1,x.score2]));if(predictEditor.dataset.sig!==sig||!predictEditor.innerHTML){predictEditor.dataset.sig=sig;predictBuild(s.predictions);}}
     if(cutout)cutout.checked=s.warmupCutout===true;
-    renderAttemptContext(s);waitingDisplay();
+    renderAttemptContext(s);renderMatrixTotals(s);renderMatrixHistory(s);waitingDisplay();
     document.getElementById('source-audio').checked=s.sourceAudio;
     const qa=document.getElementById('quick-audio');if(qa&&document.activeElement!==qa)qa.checked=s.sourceAudio;
 
@@ -3271,12 +3552,41 @@
     document.querySelectorAll('[data-score="1"]').forEach(e=>{e.textContent=String(ms1);});
     document.querySelectorAll('[data-score="2"]').forEach(e=>{e.textContent=String(ms2);});
     const winner=s.resultWinner===1||s.resultWinner===2?s.resultWinner:(ms1>ms2?1:ms2>ms1?2:0);
+    const liveScores1=(s.teamStats1||[]).map(t=>t?.score??null),liveScores2=(s.teamStats2||[]).map(t=>t?.score??null);
+    const hasLiveMatrix=[...liveScores1,...liveScores2].some(v=>Number.isFinite(v)&&v>=0);
+    const p1nRes=String(bp.p1name||'玩家一').trim(),p2nRes=String(bp.p2name||'玩家二').trim();
+    const latestHist=(Array.isArray(s.scoreHistory)?s.scoreHistory:[]).find(r=>r&&r.p1name===p1nRes&&r.p2name===p2nRes)||((Array.isArray(s.scoreHistory)?s.scoreHistory:[])[0]||null);
     for(const p of [1,2]){
       const box=document.getElementById('res-box-'+p),vd=document.getElementById('res-verdict-'+p);
       if(box&&vd){
         box.classList.toggle('is-winner',winner===p);
         box.classList.toggle('is-loser',winner!==0&&winner!==p);
         vd.textContent=winner===p?'本场胜者 · VICTORY':winner!==0?'遗憾落败':'比赛进行中';
+      }
+      const matEl=document.getElementById('res-matrix-'+p);
+      if(matEl){
+        const scArr=hasLiveMatrix?(p===1?liveScores1:liveScores2):(latestHist?(p===1?latestHist.scores1:latestHist.scores2):null);
+        const tot=Array.isArray(scArr)?window.BroadcastModel.sumTeamScores?.(scArr):null;
+        const mKey=JSON.stringify([scArr,tot,hasLiveMatrix?'live':(latestHist?.label||'')]);
+        if(matEl.dataset.k!==mKey){
+          matEl.dataset.k=mKey;
+          if(tot===null){matEl.hidden=true;matEl.replaceChildren();}
+          else{
+            matEl.hidden=false;matEl.replaceChildren();
+            const cap=document.createElement('span');cap.className='rmb-cap';cap.textContent=hasLiveMatrix?'矩阵积分':((latestHist?.label||'最近一局')+' · 矩阵积分');
+            matEl.append(cap);
+            for(let i=0;i<3;i++){
+              const pill=document.createElement('span');pill.className='rmb-team';
+              const sm=document.createElement('small');sm.textContent='第'+(i+1)+'队';
+              const b=document.createElement('b');b.textContent=window.BroadcastModel.formatScore(scArr[i]);
+              pill.append(sm,b);matEl.append(pill);
+            }
+            const totEl=document.createElement('span');totEl.className='rmb-total';
+            const sm=document.createElement('small');sm.textContent='总分';
+            const b=document.createElement('strong');b.textContent=window.BroadcastModel.formatScore(tot);
+            totEl.append(sm,b);matEl.append(totEl);
+          }
+        }
       }
       const picksEl=document.getElementById('res-picks-'+p);
       if(picksEl){

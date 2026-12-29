@@ -362,12 +362,41 @@
     document.querySelectorAll('[data-score="1"]').forEach(e=>{e.textContent=String(ms1);});
     document.querySelectorAll('[data-score="2"]').forEach(e=>{e.textContent=String(ms2);});
     const winner=s.resultWinner===1||s.resultWinner===2?s.resultWinner:(ms1>ms2?1:ms2>ms1?2:0);
+    const liveScores1=(s.teamStats1||[]).map(t=>t?.score??null),liveScores2=(s.teamStats2||[]).map(t=>t?.score??null);
+    const hasLiveMatrix=[...liveScores1,...liveScores2].some(v=>Number.isFinite(v)&&v>=0);
+    const p1nRes=String(bp.p1name||'玩家一').trim(),p2nRes=String(bp.p2name||'玩家二').trim();
+    const latestHist=(Array.isArray(s.scoreHistory)?s.scoreHistory:[]).find(r=>r&&r.p1name===p1nRes&&r.p2name===p2nRes)||((Array.isArray(s.scoreHistory)?s.scoreHistory:[])[0]||null);
     for(const p of [1,2]){
       const box=document.getElementById('res-box-'+p),vd=document.getElementById('res-verdict-'+p);
       if(box&&vd){
         box.classList.toggle('is-winner',winner===p);
         box.classList.toggle('is-loser',winner!==0&&winner!==p);
         vd.textContent=winner===p?'本场胜者 · VICTORY':winner!==0?'遗憾落败':'比赛进行中';
+      }
+      const matEl=document.getElementById('res-matrix-'+p);
+      if(matEl){
+        const scArr=hasLiveMatrix?(p===1?liveScores1:liveScores2):(latestHist?(p===1?latestHist.scores1:latestHist.scores2):null);
+        const tot=Array.isArray(scArr)?window.BroadcastModel.sumTeamScores?.(scArr):null;
+        const mKey=JSON.stringify([scArr,tot,hasLiveMatrix?'live':(latestHist?.label||'')]);
+        if(matEl.dataset.k!==mKey){
+          matEl.dataset.k=mKey;
+          if(tot===null){matEl.hidden=true;matEl.replaceChildren();}
+          else{
+            matEl.hidden=false;matEl.replaceChildren();
+            const cap=document.createElement('span');cap.className='rmb-cap';cap.textContent=hasLiveMatrix?'矩阵积分':((latestHist?.label||'最近一局')+' · 矩阵积分');
+            matEl.append(cap);
+            for(let i=0;i<3;i++){
+              const pill=document.createElement('span');pill.className='rmb-team';
+              const sm=document.createElement('small');sm.textContent='第'+(i+1)+'队';
+              const b=document.createElement('b');b.textContent=window.BroadcastModel.formatScore(scArr[i]);
+              pill.append(sm,b);matEl.append(pill);
+            }
+            const totEl=document.createElement('span');totEl.className='rmb-total';
+            const sm=document.createElement('small');sm.textContent='总分';
+            const b=document.createElement('strong');b.textContent=window.BroadcastModel.formatScore(tot);
+            totEl.append(sm,b);matEl.append(totEl);
+          }
+        }
       }
       const picksEl=document.getElementById('res-picks-'+p);
       if(picksEl){

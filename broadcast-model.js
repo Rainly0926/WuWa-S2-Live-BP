@@ -178,6 +178,41 @@
   const LIVE_QUALITIES=['auto','origin','uhd','hd','sd','ld','md'];
   function normalizeLiveQuality(v){return LIVE_QUALITIES.includes(v)?v:'auto';}
   function normalizeLiveVol(v){return Number.isFinite(v)?Math.max(0,Math.min(1,Math.round(v*100)/100)):0.8;}
+  function sumTeamScores(scores){
+    if(!Array.isArray(scores))return null;
+    const nums=scores.filter(v=>Number.isFinite(v)&&v>=0);
+    return nums.length?Math.round(nums.reduce((a,b)=>a+b,0)*10000)/10000:null;
+  }
+  function normalizeScoreHistory(v){
+    if(!Array.isArray(v))return [];
+    const clampInt=(n,lo,hi)=>Number.isFinite(Number(n))?Math.max(lo,Math.min(hi,Math.trunc(Number(n)))):0;
+    const norm3=(arr)=>Array.from({length:3},(_,i)=>validScore(Array.isArray(arr)?arr[i]:null));
+    const normR3=(arr)=>Array.from({length:3},(_,i)=>clampInt(Array.isArray(arr)?arr[i]:0,0,5));
+    const out=[];
+    for(const raw of v){
+      if(!raw||typeof raw!=='object')continue;
+      const scores1=norm3(raw.scores1),scores2=norm3(raw.scores2);
+      const t1=sumTeamScores(scores1),t2=sumTeamScores(scores2);
+      if(t1===null&&t2===null)continue;
+      const autoWin=(t1??-1)>(t2??-1)?1:(t2??-1)>(t1??-1)?2:0;
+      const winner=raw.winner===1||raw.winner===2?raw.winner:autoWin;
+      out.push({
+        id:cleanText(raw.id,36)||('rec_'+out.length),
+        label:cleanText(raw.label,24)||('第 '+(out.length+1)+' 局'),
+        savedAt:cleanText(raw.savedAt,24)||'',
+        p1name:cleanText(raw.p1name,24)||'玩家一',
+        p2name:cleanText(raw.p2name,24)||'玩家二',
+        matchScore1:clampInt(raw.matchScore1,0,99),
+        matchScore2:clampInt(raw.matchScore2,0,99),
+        scores1,scores2,
+        restartsUsed1:normR3(raw.restartsUsed1),
+        restartsUsed2:normR3(raw.restartsUsed2),
+        winner,
+      });
+      if(out.length>=30)break;
+    }
+    return out;
+  }
   function normalize(value){
     const s = value && typeof value === 'object' && !Array.isArray(value) ? value : {};
     const squad1=teamNumber(s.squad1),squad2=teamNumber(s.squad2);
@@ -203,6 +238,7 @@
       scheduleData:normalizeSchedule(s.scheduleData),
       promotionData:normalizePromotion(s.promotionData),
       prematchData:normalizePrematch(s.prematchData),
+      scoreHistory:normalizeScoreHistory(s.scoreHistory),
       revision:Number.isFinite(s.revision) && s.revision >= 0 ? s.revision : 0};
   }
   function update(current,patch,now){
@@ -223,7 +259,7 @@
   }
   // Merge independent edits per field. Counter use accumulates per actor in a
   // reset generation, so concurrent consumes count once and replays are safe.
-  const fields=['scene','p1avatar','p2avatar','volume','activeSource','source1','source2','roomUrl1','roomUrl2','muteLiveAudio','liveVol1','liveVol2','liveMuted1','liveMuted2','liveQuality1','liveQuality2','warmupCutout','predictions','squad1','squad2','waitingClock','casters','platformUrls1.douyin','platformUrls1.kuaishou','platformUrls1.bilibili','platformUrls2.douyin','platformUrls2.kuaishou','platformUrls2.bilibili','activePlatform','matchScore1','matchScore2','matchScoreTouched','matchScoreAt','resultWinner','scheduleData','promotionData','prematchData'];
+  const fields=['scene','p1avatar','p2avatar','volume','activeSource','source1','source2','roomUrl1','roomUrl2','muteLiveAudio','liveVol1','liveVol2','liveMuted1','liveMuted2','liveQuality1','liveQuality2','warmupCutout','predictions','squad1','squad2','waitingClock','casters','platformUrls1.douyin','platformUrls1.kuaishou','platformUrls1.bilibili','platformUrls2.douyin','platformUrls2.kuaishou','platformUrls2.bilibili','activePlatform','matchScore1','matchScore2','matchScoreTouched','matchScoreAt','resultWinner','scheduleData','promotionData','prematchData','scoreHistory'];
   for(const p of [1,2])for(const t of [0,1,2])for(const f of ['score','restartsRemaining','scoreAttemptsRemaining'])fields.push('teamStats'+p+'.'+t+'.'+f);
   const at=(s,path)=>path.split('.').reduce((v,k)=>v[k],s);
   function put(s,path,value){const parts=path.split('.'),last=parts.pop();parts.reduce((v,k)=>v[k],s)[last]=value;}
@@ -380,7 +416,7 @@
     next.state=normalize({...next.state,revision:Math.max(next.state.revision,rev,...Object.values(next.versions).map(v=>v[0]))});
     return next;
   }
-  const api = {waitingClock,waitingRemaining,waitingAction,scenes,safeAvatar,safePoster,sourceConfig,normalize,update,teamCounterPatch,formatScore,sync:{decode,encode,merge,edit,consume,extractPatch,applyPatch,fingerprint,measure}};
+  const api = {waitingClock,waitingRemaining,waitingAction,scenes,safeAvatar,safePoster,sourceConfig,normalize,update,teamCounterPatch,formatScore,sumTeamScores,sync:{decode,encode,merge,edit,consume,extractPatch,applyPatch,fingerprint,measure}};
   if(typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.BroadcastModel = api;
 })(typeof window !== 'undefined' ? window : globalThis);

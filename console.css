@@ -638,6 +638,32 @@ body.console-mode .stu-ext-box .sched-av-btn img {
   object-fit: cover;
   display: block;
 }
+body.console-studio .stu-attempt-card {
+  background: #101d1b;
+  border-color: #2e443d;
+  border-radius: 7px;
+}
+body.console-studio .stu-attempt-row {
+  background: rgba(13, 24, 22, 0.72);
+  border-color: #273c35;
+}
+body.console-studio .stu-attempt-lbl { color: #aac3b7; }
+body.console-studio .stu-attempt-target { color: #e7f2ed; }
+body.console-studio .stu-attempt-sides .stu-mini-btn.is-active {
+  background: var(--console-accent) !important;
+  color: var(--console-accent-ink) !important;
+  border-color: var(--console-accent) !important;
+}
+body.console-studio .stu-attempt-consume {
+  background: #2f2a1a !important;
+  border-color: #b79447 !important;
+  color: #f8dfa0 !important;
+}
+body.console-studio .stu-attempt-consume:hover:not(:disabled) {
+  background: #3f3720 !important;
+  border-color: #e4be63 !important;
+  color: #fff3cf !important;
+}
 body.console-mode .stu-plat-row .plat-feedback[data-tone="draft"] { color: #ffdb85; }
 body.console-mode .stu-plat-row input[data-draft="true"]:not([aria-invalid="true"]) { border-color: #d6b267!important; }
 body.console-mode .stu-plat-row input[data-draft="true"] ~ .stu-plat-clr-btn { color: #ffdb85!important; font-size: 18px; }

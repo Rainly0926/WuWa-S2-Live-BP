@@ -75,6 +75,36 @@
       <h4 class="stu-section-label">当前队伍（<span id="stu-squad-target">当前 A 方</span>）</h4>
       <div class="stu-team-row">${[1,2,3].map(t=>`<button type="button" class="stu-team-btn" data-quick-squad="${t}">第${t}队</button>`).join('')}</div>
 
+      <section class="stu-attempt-card" aria-label="每关重开与计分次数">
+        <div class="stu-attempt-head">
+          <strong class="stu-attempt-target" id="stu-attempt-target">A · 玩家一 · 第 1 队</strong>
+          <div class="stu-attempt-sides" role="group" aria-label="切换编辑选手">
+            <button type="button" class="stu-mini-btn" id="stu-attempt-side-1" data-attempt-side="1">A 方</button>
+            <button type="button" class="stu-mini-btn" id="stu-attempt-side-2" data-attempt-side="2">B 方</button>
+          </div>
+        </div>
+        <div class="stu-attempt-rows">
+          <div class="stu-attempt-row">
+            <span class="stu-attempt-lbl">重开剩余</span>
+            <strong class="stu-attempt-val"><span id="stu-restart-val">5</span><small>/5</small></strong>
+            <div class="stu-attempt-btns">
+              <button type="button" class="stu-mini-btn stu-attempt-consume" id="stu-consume-restarts">−1 重开</button>
+              <button type="button" class="stu-mini-btn" id="stu-restore-restarts">+1</button>
+              <button type="button" class="stu-mini-btn" id="stu-reset-restarts">重置</button>
+            </div>
+          </div>
+          <div class="stu-attempt-row">
+            <span class="stu-attempt-lbl">计分剩余</span>
+            <strong class="stu-attempt-val"><span id="stu-score-attempt-val">2</span><small>/2</small></strong>
+            <div class="stu-attempt-btns">
+              <button type="button" class="stu-mini-btn stu-attempt-consume" id="stu-consume-scoreAttempts">−1 计分</button>
+              <button type="button" class="stu-mini-btn" id="stu-restore-scoreAttempts">+1</button>
+              <button type="button" class="stu-mini-btn" id="stu-reset-scoreAttempts">重置</button>
+            </div>
+          </div>
+        </div>
+      </section>
+
       <h4 class="stu-section-label">大比分（直播端顶部居中展示）</h4>
       <div class="stu-inline-row"><span data-plat-owner="1">玩家一</span><input id="match-score-1" type="number" min="0" max="99" value="0"><span data-plat-owner="2">玩家二</span><input id="match-score-2" type="number" min="0" max="99" value="0"><button type="button" id="apply-match-score">应用比分</button></div>
 
@@ -246,22 +276,47 @@
   const sourceDirty={},avatarDirty={},avatarPending={},teamScoreDirty=new Set();
   function renderAttemptContext(state){
     let bp={};try{bp=JSON.parse(localStorage.getItem((window.BP_STATE_KEY||'wuwa_bp_state'))||'{}')||{};}catch(e){}
-    const p=state.activeSource,team=state['squad'+p],stats=state['teamStats'+p][team-1];
+    const p=state.activeSource===2?2:1,team=state['squad'+p]||1,stats=state['teamStats'+p][team-1];
     const name=bp['p'+p+'name']||'玩家'+(p===1?'一':'二');
-    document.getElementById('current-attempt-target').textContent='当前计次：'+(p===1?'A':'B')+' · '+name+' · 第 '+team+' 队';
+    const targetTxt=(p===1?'A':'B')+' · '+name+' · 第 '+team+' 队';
+    document.getElementById('current-attempt-target').textContent='当前计次：'+targetTxt;
     document.getElementById('restart-remaining').textContent=stats.restartsRemaining;
     document.getElementById('score-attempt-remaining').textContent=stats.scoreAttemptsRemaining;
     document.getElementById('consume-restarts').disabled=stats.restartsRemaining===0;
     document.getElementById('consume-scoreAttempts').disabled=stats.scoreAttemptsRemaining===0;
     const rr=document.getElementById('restore-restarts');if(rr)rr.disabled=stats.restartsRemaining>=5;
     const rs=document.getElementById('restore-scoreAttempts');if(rs)rs.disabled=stats.scoreAttemptsRemaining>=2;
+    const vTarget=document.getElementById('stu-attempt-target');if(vTarget)vTarget.textContent=targetTxt;
+    const vR=document.getElementById('stu-restart-val');if(vR)vR.textContent=stats.restartsRemaining;
+    const vS=document.getElementById('stu-score-attempt-val');if(vS)vS.textContent=stats.scoreAttemptsRemaining;
+    const vCR=document.getElementById('stu-consume-restarts');if(vCR)vCR.disabled=stats.restartsRemaining===0;
+    const vRR=document.getElementById('stu-restore-restarts');if(vRR)vRR.disabled=stats.restartsRemaining>=5;
+    const vCS=document.getElementById('stu-consume-scoreAttempts');if(vCS)vCS.disabled=stats.scoreAttemptsRemaining===0;
+    const vRS=document.getElementById('stu-restore-scoreAttempts');if(vRS)vRS.disabled=stats.scoreAttemptsRemaining>=2;
+    for(const side of [1,2]){
+      const sb=document.getElementById('stu-attempt-side-'+side);
+      if(sb){sb.classList?.toggle?.('is-active',p===side);sb.setAttribute?.('aria-pressed',String(p===side));}
+    }
+  }
+  for(const side of [1,2]){
+    const sb=document.getElementById('stu-attempt-side-'+side);
+    if(sb)sb.onclick=()=>{
+      window.BroadcastSession.set({activeSource:side});
+      msg('已切至 '+(side===1?'A':'B')+' 方（可继续选第 1/2/3 队调整重开与计分次数）');
+    };
   }
   for(const kind of ['restarts','scoreAttempts'])for(const action of ['consume','restore','reset']){
-    const btn=document.getElementById(action+'-'+kind);
-    if(btn)btn.onclick=()=>{
-      const current=window.BroadcastSession.get(),player=current.activeSource;
-      window.BroadcastSession.counter(kind,action,player,current['squad'+player]);
+    const runCounter=()=>{
+      const current=window.BroadcastSession.get(),player=current.activeSource===2?2:1,team=current['squad'+player]||1;
+      if(window.BroadcastSession.counter(kind,action,player,team)===false)return;
+      const after=window.BroadcastSession.get()['teamStats'+player][team-1];
+      const lbl=kind==='restarts'?'重开':'计分',lim=kind==='restarts'?5:2,val=after[kind+'Remaining'];
+      msg((player===1?'A':'B')+' 方第 '+team+' 队'+lbl+'剩余：'+val+'/'+lim);
     };
+    const btn=document.getElementById(action+'-'+kind);
+    if(btn)btn.onclick=runCounter;
+    const vbtn=document.getElementById('stu-'+action+'-'+kind);
+    if(vbtn)vbtn.onclick=runCounter;
   }
   const nextGameBtn=document.getElementById('next-game-reset');
   if(nextGameBtn)nextGameBtn.onclick=()=>{

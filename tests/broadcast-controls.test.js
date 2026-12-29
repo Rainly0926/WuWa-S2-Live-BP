@@ -327,3 +327,29 @@ test('赛前候场导入16强抽签：本机无缓存时可跨电脑从同频道
  assert.equal(b.session.get().prematchData.bracket.r16[15],'选手16');
  assert.ok(savedStore.has('jiuyu_draw__v3::channel::jiuyu_cross_pc_test_16'));
 });
+test('导播工作台可见的每关重开/计分次数控制条支持切 A/B 方与每队独立扣减、撤回和重置',()=>{
+ const b=boot();
+ assert.equal(b.el('stu-restart-val').textContent,5);
+ assert.equal(b.el('stu-score-attempt-val').textContent,2);
+ assert.equal(b.el('stu-restore-restarts').disabled,true);
+ // A 方第 2 队扣减 2 次重开再撤回 1 次
+ b.session.set({squad1:2});
+ b.el('stu-consume-restarts').onclick();
+ b.el('stu-consume-restarts').onclick();
+ assert.equal(b.session.get().teamStats1[1].restartsRemaining,3);
+ assert.equal(b.el('stu-restart-val').textContent,3);
+ assert.equal(b.el('stu-restore-restarts').disabled,false);
+ b.el('stu-restore-restarts').onclick();
+ assert.equal(b.session.get().teamStats1[1].restartsRemaining,4);
+ // 切到 B 方第 1 队扣减计分并重置，不影响 A 方第 2 队
+ b.el('stu-attempt-side-2').onclick();
+ assert.equal(b.session.get().activeSource,2);
+ assert.equal(b.el('stu-restart-val').textContent,5);
+ b.el('stu-consume-scoreAttempts').onclick();
+ b.el('stu-consume-scoreAttempts').onclick();
+ assert.equal(b.session.get().teamStats2[0].scoreAttemptsRemaining,0);
+ assert.equal(b.el('stu-consume-scoreAttempts').disabled,true);
+ b.el('stu-reset-scoreAttempts').onclick();
+ assert.equal(b.session.get().teamStats2[0].scoreAttemptsRemaining,2);
+ assert.equal(b.session.get().teamStats1[1].restartsRemaining,4);
+});

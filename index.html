@@ -520,6 +520,8 @@ function closeModal(){
 
 function setFilter(el, btn){
   currentFilter = el; currentGen = null;
+  const inp = document.getElementById('search-input');
+  if(inp && inp.value) inp.value = '';
   const target = btn || (typeof event !== 'undefined' && event?.target);
   document.querySelectorAll('.filter-btn').forEach(b => b.classList.remove('active'));
   if(target && target.classList) target.classList.add('active');
@@ -528,6 +530,8 @@ function setFilter(el, btn){
 
 function setGenFilter(gen, btn){
   currentFilter = 'all'; currentGen = gen;
+  const inp = document.getElementById('search-input');
+  if(inp && inp.value) inp.value = '';
   const target = btn || (typeof event !== 'undefined' && event?.target);
   document.querySelectorAll('.filter-btn').forEach(b => b.classList.remove('active'));
   if(target && target.classList) target.classList.add('active');
@@ -535,9 +539,11 @@ function setGenFilter(gen, btn){
 }
 
 function renderGrid(){
-  const search = (document.getElementById('search-input').value || '').trim();
+  const search = (document.getElementById('search-input')?.value || '').trim().toLowerCase();
   const list = (window.ALL_CHARACTERS || []).filter(c => {
-    if(search && !c.name.includes(search) && !c.en.toLowerCase().includes(search.toLowerCase())) return false;
+    const matchSearch = !search || (window.matchCharSearch ? window.matchCharSearch(c, search) : (c.name.includes(search) || (c.en && c.en.toLowerCase().includes(search))));
+    if(!matchSearch) return false;
+    if(search) return true;
     if(currentGen && c.gen !== currentGen) return false;
     if(currentFilter === 'fourStar' && c.role !== 'fourStar' && c.star !== 4) return false;
     if(currentFilter !== 'all' && currentFilter !== 'fourStar' && c.el !== currentFilter) return false;

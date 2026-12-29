@@ -89,6 +89,7 @@ ELECTRON_APP_FILES = [
     'package.json',
     'main.js',
     'preload.js',
+    'live-preload.js',
     'live-view-manager.js',
     'live-resolver.js',
     'server.js',

@@ -1,6 +1,11 @@
 'use strict';
 
+const fs = require('node:fs');
+const path = require('node:path');
+
 const LIVE_PARTITION = 'persist:live-embed';
+const LIVE_PRELOAD_PATH = path.join(__dirname, 'live-preload.js');
+const DEFAULT_STANDBY_BOUNDS = { x: 0, y: 0, width: 1280, height: 720 };
 const LOGIN_URLS = {
   douyin: 'https://live.douyin.com/',
   kuaishou: 'https://live.kuaishou.com/',
@@ -80,6 +85,7 @@ const LIVE_KEEPALIVE_SCRIPT = `(function(){
 
 const LIVE_WAKE_NOW_SCRIPT = `(function(){
   try {
+    window.__jiuyuSlotVisible = true;
     if (typeof window.__jiuyuWakeVideo === 'function') { window.__jiuyuWakeVideo(true); return; }
     var vids = document.querySelectorAll('video');
     for (var i = 0; i < vids.length; i++) {
@@ -89,7 +95,9 @@ const LIVE_WAKE_NOW_SCRIPT = `(function(){
         if (v.buffered && v.buffered.length > 0) {
           var end = v.buffered.end(v.buffered.length - 1);
           var start = v.buffered.start(0);
-          if (Number.isFinite(end) && (end - v.currentTime) > 2.5) v.currentTime = Math.max(start, end - 0.5);
+          if (Number.isFinite(end) && Number.isFinite(start) && (end - start) > 0.5 && (end - v.currentTime) > 1.8) {
+            v.currentTime = Math.max(start, end - 0.35);
+          }
         }
       } catch (_) {}
       if (v.paused && !v.ended) {
@@ -98,6 +106,8 @@ const LIVE_WAKE_NOW_SCRIPT = `(function(){
     }
   } catch (_) {}
 })();`;
+
+const LIVE_MARK_HIDDEN_SCRIPT = `(function(){ try { window.__jiuyuSlotVisible = false; } catch (_) {} })();`;
 
 function runSlotScript(wc, script) {
   if (!wc || wc.isDestroyed?.() || typeof wc.executeJavaScript !== 'function') return;
@@ -172,6 +182,7 @@ function createLiveViewManager(electronMod, opts = {}) {
   const resolveIconPath = typeof opts.resolveIconPath === 'function' ? opts.resolveIconPath : () => undefined;
   const onLog = typeof opts.onLog === 'function' ? opts.onLog : () => {};
   const hostMap = new WeakMap();
+  const hostBoundsMap = new WeakMap();
   const hostWindows = new Set();
   let loginWindow = null;
   let loginOpenedAt = 0;
@@ -357,6 +368,9 @@ function createLiveViewManager(electronMod, opts = {}) {
       sandbox: true,
       backgroundThrottling: false,
     };
+    if (fs.existsSync(LIVE_PRELOAD_PATH)) {
+      webPreferences.preload = LIVE_PRELOAD_PATH;
+    }
     if (typeof WebContentsView === 'function') {
       const view = new WebContentsView({ webPreferences });
       // Electron 33 WebContentsView 默认背景为纯白，加载或切流前强制改为深色避免刺眼白屏
@@ -483,7 +497,7 @@ function createLiveViewManager(electronMod, opts = {}) {
     } catch (_) {}
   }
 
-  function ensureSlot(hostWin, slotNum) {
+  function ensureSlot(hostWin, slotNum, initialBounds = null) {
     const slots = getHostSlots(hostWin);
     let entry = slots.get(slotNum);
     if (entry && entry.webContents && !entry.webContents.isDestroyed()) return entry;
@@ -582,6 +596,7 @@ function createLiveViewManager(electronMod, opts = {}) {
       try { cur = typeof wc.getURL === 'function' ? String(wc.getURL() || '') : ''; } catch (_) {}
       if (entry.url && (!cur || cur !== 'about:blank')) {
         runSlotScript(wc, LIVE_KEEPALIVE_SCRIPT);
+        runSlotScript(wc, entry.visible ? LIVE_WAKE_NOW_SCRIPT : LIVE_MARK_HIDDEN_SCRIPT);
         emitStatus(hostWin, slotNum, 'ready', '');
       }
     };
@@ -628,6 +643,12 @@ function createLiveViewManager(electronMod, opts = {}) {
       crashTimer: null,
     };
     attachView(hostWin, entry);
+    // 先在隐藏前赋予真实的非零尺寸，再 setVisible(false)，确保 WebContentsView 在后台就有完整视口尺寸并立即起播预热
+    const initB = (initialBounds && initialBounds.width >= 40 && initialBounds.height >= 40)
+      ? initialBounds
+      : resolveStandbyBounds(hostWin);
+    entry.boundsKey = `${initB.x},${initB.y},${initB.width},${initB.height}`;
+    try { entry.view.setBounds(initB); } catch (_) {}
     setViewVisible(hostWin, entry, false);
     slots.set(slotNum, entry);
     return entry;
@@ -694,16 +715,54 @@ function createLiveViewManager(electronMod, opts = {}) {
     if (sessionConfigured) flushLiveCookies(session.fromPartition(LIVE_PARTITION));
   }
 
+  function resolveStandbyBounds(hostWin) {
+    const cached = hostBoundsMap.get(hostWin);
+    if (cached && cached.width >= 40 && cached.height >= 40) return cached;
+    try {
+      if (typeof hostWin.getContentBounds === 'function') {
+        const cb = hostWin.getContentBounds();
+        if (cb && cb.width >= 40 && cb.height >= 40) {
+          return { x: 0, y: 0, width: Math.round(cb.width), height: Math.round(cb.height) };
+        }
+      }
+    } catch (_) {}
+    return DEFAULT_STANDBY_BOUNDS;
+  }
+
   function sync(hostWin, payload) {
     if (!hostWin || hostWin.isDestroyed()) return { ok: false, error: '宿主窗口已关闭' };
     const reqSlots = payload && typeof payload.slots === 'object' ? payload.slots : {};
     const slots = getHostSlots(hostWin);
 
+    const parsedSlots = {};
     for (const slotNum of [1, 2]) {
       const cfg = reqSlots[slotNum] || reqSlots[String(slotNum)] || null;
-      const existing = slots.get(slotNum);
       const url = cfg && typeof cfg.url === 'string' ? cfg.url.trim() : '';
       const enabled = Boolean(cfg && cfg.enabled && url && isAllowedLiveEmbedUrl(url));
+      const b = cfg && cfg.bounds && typeof cfg.bounds === 'object' ? cfg.bounds : null;
+      const bounds = {
+        x: Math.max(0, Math.round(Number(b?.x) || 0)),
+        y: Math.max(0, Math.round(Number(b?.y) || 0)),
+        width: Math.max(1, Math.round(Number(b?.width) || 1)),
+        height: Math.max(1, Math.round(Number(b?.height) || 1)),
+      };
+      const hasValidBounds = bounds.width >= 40 && bounds.height >= 40;
+      if (enabled && hasValidBounds) hostBoundsMap.set(hostWin, bounds);
+      const visible = Boolean(enabled && cfg.visible && hasValidBounds);
+      const muted = !enabled || cfg.muted !== false || !visible;
+      parsedSlots[slotNum] = { cfg, url, enabled, bounds, hasValidBounds, visible, muted };
+    }
+
+    // 先把即将切到台前的槽位显示出来，再隐藏切走的槽位，避免 A/B 切换瞬间闪黑底
+    const order = [1, 2].sort((a, b) => {
+      const aShowing = parsedSlots[a].visible && !slots.get(a)?.visible ? 1 : 0;
+      const bShowing = parsedSlots[b].visible && !slots.get(b)?.visible ? 1 : 0;
+      return bShowing - aShowing;
+    });
+
+    for (const slotNum of order) {
+      const { cfg, url, enabled, bounds, hasValidBounds, visible, muted } = parsedSlots[slotNum];
+      const existing = slots.get(slotNum);
 
       if (!enabled) {
         if (existing) {
@@ -712,6 +771,7 @@ function createLiveViewManager(electronMod, opts = {}) {
           existing.muted = true;
           existing.zoomFactor = 1.0;
           setViewVisible(hostWin, existing, false);
+          runSlotScript(existing.webContents, LIVE_MARK_HIDDEN_SCRIPT);
           try {
             if (!existing.webContents.isDestroyed()) {
               existing.webContents.setAudioMuted(true);
@@ -727,37 +787,30 @@ function createLiveViewManager(electronMod, opts = {}) {
         continue;
       }
 
-      const entry = ensureSlot(hostWin, slotNum);
+      const effectiveBounds = hasValidBounds ? bounds : resolveStandbyBounds(hostWin);
+      const entry = ensureSlot(hostWin, slotNum, effectiveBounds);
+      // 无论当前是否可见，都保持真实的非零舞台尺寸，让后台待命槽位在 loadURL 之初就正常创建并预缓冲 <video>
+      const bKey = `${effectiveBounds.x},${effectiveBounds.y},${effectiveBounds.width},${effectiveBounds.height}`;
+      if (entry.boundsKey !== bKey) {
+        entry.boundsKey = bKey;
+        try { entry.view.setBounds(effectiveBounds); } catch (_) {}
+      }
+
       if (entry.url !== url || cfg.forceReload === true) {
         entry.url = url;
         emitStatus(hostWin, slotNum, 'loading', '');
         entry.webContents.loadURL(url, cleanUA ? { userAgent: cleanUA } : undefined).catch(() => {});
       }
 
-      const b = cfg.bounds && typeof cfg.bounds === 'object' ? cfg.bounds : null;
-      const bounds = {
-        x: Math.max(0, Math.round(Number(b?.x) || 0)),
-        y: Math.max(0, Math.round(Number(b?.y) || 0)),
-        width: Math.max(1, Math.round(Number(b?.width) || 1)),
-        height: Math.max(1, Math.round(Number(b?.height) || 1)),
-      };
-      const visible = Boolean(cfg.visible && bounds.width >= 40 && bounds.height >= 40);
-      const muted = cfg.muted !== false || !visible;
-
-      const bKey = `${bounds.x},${bounds.y},${bounds.width},${bounds.height}`;
-      if (visible && entry.boundsKey !== bKey) {
-        entry.boundsKey = bKey;
-        try { entry.view.setBounds(bounds); } catch (_) {}
-      }
       if (entry.visible !== visible) {
         const becameVisible = !entry.visible && visible;
         entry.visible = visible;
         setViewVisible(hostWin, entry, visible);
         if (visible) {
-          try { entry.view.setBounds(bounds); } catch (_) {}
-        }
-        if (becameVisible) {
-          runSlotScript(entry.webContents, LIVE_WAKE_NOW_SCRIPT);
+          try { entry.view.setBounds(effectiveBounds); } catch (_) {}
+          if (becameVisible) runSlotScript(entry.webContents, LIVE_WAKE_NOW_SCRIPT);
+        } else {
+          runSlotScript(entry.webContents, LIVE_MARK_HIDDEN_SCRIPT);
         }
       }
       if (entry.muted !== muted) {

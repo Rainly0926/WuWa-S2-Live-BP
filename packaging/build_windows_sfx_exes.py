@@ -218,7 +218,7 @@ def build_native_broadcast_window(obs_role_dir: Path, out_dir: Path, electron_zi
 
     app_dir = out_dir / 'resources' / 'app'
     app_dir.mkdir(parents=True, exist_ok=True)
-    for fname in ('package.json', 'main.js', 'preload.js', 'live-view-manager.js', 'live-resolver.js', 'server.js'):
+    for fname in ('package.json', 'main.js', 'preload.js', 'live-preload.js', 'live-view-manager.js', 'live-resolver.js', 'server.js'):
         shutil.copy2(electron_src / fname, app_dir / fname)
     assets_src = electron_src / 'assets'
     if assets_src.is_dir():

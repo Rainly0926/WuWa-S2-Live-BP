@@ -133,3 +133,161 @@ test('live-view-manager injects Page Visibility keep-alive on load and wakes/cat
   assert.ok(executed.length > countBeforeSwitch, 'switching slot onto stage must immediately wake video and catch up live buffer');
   assert.ok(executed[executed.length - 1].includes('__jiuyuWakeVideo(true)'));
 });
+
+test('standby pre-sizing sets non-zero bounds BEFORE loadURL, attaches live-preload.js, and shows incoming slot before hiding outgoing slot', () => {
+  const fs = require('node:fs');
+  const preloadPath = path.join(__dirname, '..', 'packaging', 'electron', 'live-preload.js');
+  assert.equal(fs.existsSync(preloadPath), true, 'live-preload.js must exist');
+  const clientBuildPy = fs.readFileSync(path.join(__dirname, '..', 'packaging', 'electron', 'build_windows_client.py'), 'utf8');
+  const sfxBuildPy = fs.readFileSync(path.join(__dirname, '..', 'packaging', 'build_windows_sfx_exes.py'), 'utf8');
+  assert.ok(clientBuildPy.includes("'live-preload.js'"), 'build_windows_client.py must package live-preload.js');
+  assert.ok(sfxBuildPy.includes("'live-preload.js'"), 'build_windows_sfx_exes.py must package live-preload.js');
+
+  const events = [];
+  const viewOpts = [];
+  let seq = 0;
+  class TrackingView {
+    constructor(opts) {
+      this._id = ++seq;
+      viewOpts.push(opts);
+      const id = this._id;
+      this.webContents = Object.assign(new EventEmitter(), {
+        _url: 'about:blank',
+        isDestroyed: () => false,
+        getURL() { return this._url; },
+        setUserAgent() {},
+        setAudioMuted() {},
+        setWindowOpenHandler() {},
+        setZoomFactor() {},
+        executeJavaScript() { return Promise.resolve(); },
+        loadURL(u) { this._url = u; events.push({ id, op: 'loadURL', u }); return Promise.resolve(); },
+        destroy() {},
+      });
+    }
+    setBackgroundColor() {}
+    setVisible(v) { events.push({ id: this._id, op: 'setVisible', v }); }
+    setBounds(b) { events.push({ id: this._id, op: 'setBounds', b }); }
+  }
+
+  const mgr = createLiveViewManager({
+    BrowserWindow: class {},
+    WebContentsView: TrackingView,
+    session: { fromPartition: () => ({ getUserAgent: () => 'Chrome/130.0', setUserAgent() {}, setPermissionRequestHandler() {} }) },
+    Menu: null,
+  });
+  const hostWin = Object.assign(new EventEmitter(), {
+    isDestroyed: () => false,
+    getContentBounds: () => ({ x: 0, y: 0, width: 1600, height: 900 }),
+    contentView: { addChildView() {}, removeChildView() {} },
+    webContents: { send() {} },
+  });
+
+  // Load slot 1 visible (1400x780) and slot 2 hidden standby with 0x0 bounds (like during BP / hidden feed)
+  mgr.sync(hostWin, {
+    slots: {
+      1: { enabled: true, url: 'https://live.douyin.com/111111', visible: true, muted: false, bounds: { x: 100, y: 80, width: 1400, height: 780 } },
+      2: { enabled: true, url: 'https://live.douyin.com/222222', visible: false, muted: true, bounds: { x: 0, y: 0, width: 0, height: 0 } },
+    },
+  });
+
+  assert.equal(viewOpts.length, 2);
+  assert.equal(viewOpts[0].webPreferences.preload, preloadPath);
+  assert.equal(viewOpts[1].webPreferences.preload, preloadPath);
+
+  // Slot 2 MUST receive non-zero stage bounds (inherited from active slot 1: 1400x780) BEFORE loadURL even while visible=false
+  const slot2BoundsIdx = events.findIndex(e => e.id === 2 && e.op === 'setBounds' && e.b.width === 1400 && e.b.height === 780);
+  const slot2LoadIdx = events.findIndex(e => e.id === 2 && e.op === 'loadURL');
+  assert.ok(slot2BoundsIdx >= 0, 'hidden standby slot must receive real stage bounds');
+  assert.ok(slot2LoadIdx > slot2BoundsIdx, 'standby setBounds must run BEFORE loadURL so player mounts video immediately');
+
+  // Switch A (slot 1) -> B (slot 2): slot 2 setVisible(true) must fire BEFORE slot 1 setVisible(false)
+  events.length = 0;
+  mgr.sync(hostWin, {
+    slots: {
+      1: { enabled: true, url: 'https://live.douyin.com/111111', visible: false, muted: true, bounds: { x: 100, y: 80, width: 1400, height: 780 } },
+      2: { enabled: true, url: 'https://live.douyin.com/222222', visible: true, muted: false, bounds: { x: 100, y: 80, width: 1400, height: 780 } },
+    },
+  });
+  const show2 = events.findIndex(e => e.id === 2 && e.op === 'setVisible' && e.v === true);
+  const hide1 = events.findIndex(e => e.id === 1 && e.op === 'setVisible' && e.v === false);
+  assert.ok(show2 >= 0 && hide1 >= 0 && show2 < hide1, 'incoming slot must become visible before outgoing slot hides');
+});
+
+test('live-preload.js disables VideoDecoder & HEVC on Douyin (preserving H.264 & login data) while leaving non-Douyin codecs intact', async () => {
+  const vm = require('node:vm');
+  const { buildLiveSlotInitScript } = require(path.join(__dirname, '..', 'packaging', 'electron', 'live-preload.js'));
+  const script = buildLiveSlotInitScript();
+
+  function runOnHost(hostname) {
+    const store = new Map([
+      ['IS_SUPPORT_HEVC_TEST_1', '1'],
+      ['live_h265_error_num_v2', '0'],
+      ['playRoom', '7724663734202813235'],
+      ['login_token_keep', 'abc'],
+    ]);
+    const localStorage = {
+      get length() { return store.size; },
+      key: i => Array.from(store.keys())[i] ?? null,
+      getItem: k => store.has(k) ? store.get(k) : null,
+      removeItem: k => store.delete(k),
+    };
+    class FakeHTMLMediaElement {}
+    FakeHTMLMediaElement.prototype.canPlayType = mime => /hvc1|avc1/i.test(mime) ? 'probably' : '';
+    const ctx = {
+      location: { hostname },
+      document: {
+        hidden: true,
+        webkitHidden: true,
+        visibilityState: 'hidden',
+        addEventListener() {},
+        querySelectorAll: () => [],
+        body: { innerText: '' },
+      },
+      navigator: {
+        mediaCapabilities: {
+          decodingInfo: async () => ({ supported: true, smooth: true, powerEfficient: true }),
+        },
+      },
+      MediaSource: {
+        isTypeSupported: mime => /hvc1|hev1|avc1/i.test(mime),
+      },
+      HTMLMediaElement: FakeHTMLMediaElement,
+      VideoDecoder: function FakeVideoDecoder() {},
+      localStorage,
+      addEventListener() {},
+      setInterval: () => 1,
+      Date,
+      Number,
+      Math,
+      Object,
+      String,
+      Promise,
+    };
+    ctx.window = ctx;
+    vm.runInNewContext(script, ctx);
+    return { ctx, store };
+  }
+
+  // 1. On live.douyin.com: VideoDecoder undefined, HEVC false, H.264 true, stale HEVC localStorage cleared, non-HEVC keys preserved
+  const dy = runOnHost('live.douyin.com');
+  assert.equal(dy.ctx.document.hidden, false);
+  assert.equal(dy.ctx.document.visibilityState, 'visible');
+  assert.equal(dy.ctx.VideoDecoder, undefined);
+  assert.equal(dy.ctx.MediaSource.isTypeSupported('video/mp4; codecs="hvc1.1.6.L120.90"'), false);
+  assert.equal(dy.ctx.MediaSource.isTypeSupported('video/mp4; codecs="avc1.64002a"'), true);
+  assert.equal(new dy.ctx.HTMLMediaElement().canPlayType('video/mp4; codecs="hev1.1.6.L120.90"'), '');
+  assert.equal(new dy.ctx.HTMLMediaElement().canPlayType('video/mp4; codecs="avc1.64002a"'), 'probably');
+  assert.equal((await dy.ctx.navigator.mediaCapabilities.decodingInfo({ video: { contentType: 'video/mp4; codecs="hvc1.1.6.L120.90"' } })).supported, false);
+  assert.equal((await dy.ctx.navigator.mediaCapabilities.decodingInfo({ video: { contentType: 'video/mp4; codecs="avc1.64002a"' } })).supported, true);
+  assert.equal(dy.store.has('IS_SUPPORT_HEVC_TEST_1'), false);
+  assert.equal(dy.store.has('live_h265_error_num_v2'), false);
+  assert.equal(dy.store.get('playRoom'), '7724663734202813235');
+  assert.equal(dy.store.get('login_token_keep'), 'abc');
+
+  // 2. On live.bilibili.com: Page Visibility still visible, but VideoDecoder & HEVC MSE untouched
+  const bili = runOnHost('live.bilibili.com');
+  assert.equal(bili.ctx.document.hidden, false);
+  assert.equal(typeof bili.ctx.VideoDecoder, 'function');
+  assert.equal(bili.ctx.MediaSource.isTypeSupported('video/mp4; codecs="hvc1.1.6.L120.90"'), true);
+  assert.equal(bili.store.has('IS_SUPPORT_HEVC_TEST_1'), true);
+});

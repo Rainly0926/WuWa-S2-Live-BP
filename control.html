@@ -311,6 +311,13 @@ body::before {
     <span id="bp-ownership-text">⚠️ 当前为只读安全模式：请点击右侧按钮「成为 / 接管主导播」后再开始操作 BP 与自动禁用</span>
     <button type="button" id="bp-ownership-btn" onclick="bpTakeControl()" style="padding:6px 14px;border-radius:4px;border:1px solid #f59e0b;background:#f59e0b;color:#111;font-weight:800;cursor:pointer;white-space:nowrap;">立即成为 / 接管主导播</button>
   </div>
+  <div id="bp-conflict-banner" role="alert" hidden style="position:sticky;top:8px;z-index:950;padding:12px 16px;margin-bottom:10px;border-radius:6px;background:rgba(127,29,29,0.96);border:1.5px solid #f87171;color:#fee2e2;display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;box-shadow:0 8px 28px rgba(0,0,0,0.55);font-size:13px;font-weight:600;">
+    <span id="bp-conflict-banner-text">⚠️ 检测到 BP 状态不一致，已暂时锁定防止覆盖：请选择保留哪一边后即可立刻继续。</span>
+    <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+      <button type="button" id="bp-conflict-btn-remote" onclick="bpAdoptRemote()" style="padding:6px 14px;border-radius:4px;border:1px solid #38bdf8;background:#0284c7;color:#fff;font-weight:800;cursor:pointer;white-space:nowrap;">以远端为准继续</button>
+      <button type="button" id="bp-conflict-btn-local" onclick="bpEnforceLocal()" style="padding:6px 14px;border-radius:4px;border:1px solid #fbbf24;background:#d97706;color:#fff;font-weight:800;cursor:pointer;white-space:nowrap;">以本机为准继续</button>
+    </div>
+  </div>
 
   <div class="ctrl-single-operator-notice" style="padding:8px 14px;background:rgba(0,210,255,0.06);border:1px solid rgba(0,210,255,0.2);border-radius:4px;font-size:12px;color:var(--text-muted);display:flex;align-items:center;gap:8px;">
     <span style="color:var(--gold-hex);font-weight:700;">★ 赛事主控防并发提示：</span>本比赛频道仅限 1 位主导播负责推进控制，请勿多人多机同时操作。如遇选手压哨冲突，上方将自动弹出仲裁按钮，由裁判核对后单键裁决恢复。
@@ -558,6 +565,18 @@ function bpStatus(message){
   if(node)node.textContent=message;
   if(button)button.hidden=!(bpConflict && bpRemote);
   if(enforce)enforce.hidden=!bpConflict;
+  const cb=document.getElementById('bp-conflict-banner');
+  if(cb){
+    cb.hidden=!bpConflict;
+    if(bpConflict){
+      const cbt=document.getElementById('bp-conflict-banner-text');
+      const cbr=document.getElementById('bp-conflict-btn-remote');
+      const cbl=document.getElementById('bp-conflict-btn-local');
+      if(cbt)cbt.textContent='⚠️ '+String(message||'检测到 BP 状态不一致，已暂时锁定').replace(/^●\s*/,'')+'（点右侧任意按钮即可解锁继续）';
+      if(cbr){cbr.hidden=!bpRemote;if(button?.textContent)cbr.textContent=button.textContent;}
+      if(cbl){if(enforce?.textContent)cbl.textContent=enforce.textContent;}
+    }
+  }
 }
 function bpCanEdit(){
   if(bpConflict){
@@ -675,6 +694,22 @@ function publishPendingState(done = () => {}){
       character:name=>(window.ALL_CHARACTERS||[]).some(c=>c.name===name)?window.getCharInfo(name):null,
       onClient:client=>{mqttClient=client;},
       onState:next=>{
+        // 若刷新前遗留的 __conflict_snapshot 与当前权威状态并无实际禁选分歧，且权威引擎未冻结，则自动解除误锁
+        if(bpConflict && !bpLastFlags.frozen && next && next.conflict!==true){
+          try{
+            const snapRaw=readConflictSnapshot();
+            const snap=snapRaw?JSON.parse(snapRaw):null;
+            const bpSig=obj=>JSON.stringify(['mode','step','done','p1bans','p2bans','p1picks','p2picks','bpTimeline'].map(k=>obj?.[k]??null));
+            if(!snap || (!conflictingAutoBan(snap,next) && bpSig(snap)===bpSig(next))){
+              const key=window.BP_STATE_KEY||'wuwa_bp_state';
+              localStorage.removeItem(key+'__conflict_snapshot');
+              localStorage.removeItem(CONFLICT_ID_KEY);
+              localStorage.removeItem(CONFLICT_STEP_KEY);
+              bpConflict=false;bpConflictId=null;bpConflictStep=null;
+              bpStatus(bpLastFlags.owned?'● 主导播已连接 · '+ch:'● 本页只读；确认后点击成为／接管主导播');
+            }
+          }catch(_){}
+        }
         const keepSel=(!next.done&&next.step===S.step&&(next.mode||'ban_pick')===(S.mode||'ban_pick')&&S.selected&&!isCharUsedInState(next,S.selected.name))?S.selected:null;
         S={...next,selected:keepSel};delete S._bpLocalPending;SEQ=seqFor(S.mode);bpAppliedRaw=JSON.stringify(next);bpRemote=JSON.stringify(next);
         document.getElementById('confirm-btn').disabled=!keepSel;
@@ -842,7 +877,11 @@ function notifyNotCommitted(){
   const now=Date.now();if(now-lastNotCommitted<4000)return;lastNotCommitted=now;
   if(bpAuthoritySession){
     if(!bpLastFlags.owned&&(bpLastFlags.ready||bpLastFlags.frozen||bpConflict)){showToast('当前为只读模式：请先点击顶部「成为 / 接管主导播」后再操作或裁决');return;}
-    if(bpConflict||bpLastFlags.frozen){showToast('BP 状态冲突已冻结，请先点击顶部仲裁按钮裁决');return;}
+    if(bpConflict||bpLastFlags.frozen){
+      try{document.getElementById('bp-conflict-banner')?.scrollIntoView?.({behavior:'smooth',block:'center'});}catch(_){}
+      showToast('BP 已暂停：请点顶部红色横幅的「维持本机」或「采纳远端」继续');
+      return;
+    }
   }
   showToast('同步尚未就绪，或已被其他主导播接管：本次操作未提交，请稍候再试');
 }

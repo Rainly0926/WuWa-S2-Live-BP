@@ -13,6 +13,7 @@
  const authority=s=>s?._authority;
  const hasAuthority=s=>typeof authority(s)?.owner==='string'&&Number.isSafeInteger(authority(s)?.term)&&authority(s).term>0&&Number.isSafeInteger(s._revision)&&s._revision>=0&&Number.isSafeInteger(s._bpVersion)&&s._bpVersion>=0;
  const bpPart=s=>canonical(['mode','step','done','p1bans','p2bans','p1picks','p2picks','bpTimeline'].map(k=>s[k]));
+ const contentPart=value=>{const n=clean(value);delete n.preview;delete n._authority;delete n._revision;delete n.epoch;delete n._sentAt;delete n._bpOps;delete n._bpResults;return canonical(n);};
  function directorClientId(channel){let h=2166136261;for(let i=0;i<channel.length;i++)h=Math.imul(h^channel.charCodeAt(i),16777619);return 'jyb_director_'+(h>>>0).toString(16);}
  function create(o){
   const owner='director_'+Date.now().toString(36)+'_'+Math.random().toString(36).slice(2),role=o.role,isDirector=role==='director'&&!o.asPlayer,channel=o.channel,storage=o.storage,key=o.key;
@@ -31,13 +32,18 @@
     const a=authority(cached),b=authority(state);
     if(a.term>b.term||(a.term===b.term&&(a.owner!==b.owner||cached._revision>state._revision||(cached._revision===state._revision&&canonical(clean(cached))!==canonical(state))))){
      const aheadOnly=a.term>b.term||(a.term===b.term&&a.owner===b.owner&&cached._revision>state._revision);
+     // 同机只读控台或仅预览/元数据领先时直接跟随缓存，不误冻结整场 BP
+     if(isDirector&&!owned&&aheadOnly){state=clean(cached);pending=false;arbitrationPending=false;return true;}
+     if(isDirector&&owned&&a.term===b.term&&a.owner===b.owner&&cached._revision>state._revision&&contentPart(cached)===contentPart(state)){
+      state=clean(cached);pending=false;return true;
+     }
      freeze('● 本机缓存已变化，请暂停并核对主导播状态',clean(cached),aheadOnly?'cache_ahead':'conflict');return false;
     }
    }
    return true;
   }catch(e){freeze('● 本机缓存不可读取，请暂停并检查存储',null,'conflict');return false;}}
   function persist(next,isPending){try{const cached=JSON.parse(storage.getItem(key)||'null');
-    if(hasAuthority(cached)&&hasAuthority(next)){const a=authority(cached),b=authority(next);if(a.term>b.term||(a.term===b.term&&(a.owner!==b.owner||cached._revision>next._revision||(cached._revision===next._revision&&canonical(clean(cached))!==canonical(clean(next)))))){const aheadOnly=a.term>b.term||(a.term===b.term&&a.owner===b.owner&&cached._revision>next._revision);freeze(aheadOnly?'● 本机缓存已领先，等待同步最新状态':'● 本机缓存已有更新的主导播状态，请暂停核对',clean(cached),aheadOnly?'cache_ahead':'conflict');return false;}}
+    if(hasAuthority(cached)&&hasAuthority(next)){const a=authority(cached),b=authority(next);if(a.term>b.term||(a.term===b.term&&(a.owner!==b.owner||cached._revision>next._revision||(cached._revision===next._revision&&canonical(clean(cached))!==canonical(clean(next)))))){const aheadOnly=a.term>b.term||(a.term===b.term&&a.owner===b.owner&&cached._revision>next._revision);if(isDirector&&!owned&&aheadOnly){storage.setItem(key,JSON.stringify({...clean(cached),_bpLocalPending:false,_bpLocalArbitration:false}));return true;}freeze(aheadOnly?'● 本机缓存已领先，等待同步最新状态':'● 本机缓存已有更新的主导播状态，请暂停核对',clean(cached),aheadOnly?'cache_ahead':'conflict');return false;}}
     storage.setItem(key,JSON.stringify({...clean(next),_bpLocalPending:isPending,_bpLocalArbitration:isPending&&arbitrationPending}));return true;}catch(e){status('● 保存失败：本地存储不可用，操作未提交');return false;}}
   function emit(live=false){o.onState?.(copy(state),{live:!!live});}
   function freeze(message,incoming,reason='conflict'){
@@ -84,7 +90,7 @@
   function commandResult(command,accepted,reason,candidate=state){
    const next=copy(candidate);next._bpResults={...(next._bpResults||{}),[command.player]:{id:command.id,accepted,reason}};
    next._bpOps={...(next._bpOps||{}),[command.id]:true};
-   const ids=Object.keys(next._bpOps);for(const id of ids.slice(0,Math.max(0,ids.length-256)))delete next._bpOps[id];
+   const ids=Object.keys(next._bpOps);for(const id of ids.slice(0,Math.max(0,ids.length-64)))delete next._bpOps[id];
    return commit(next);
   }
   // 点选预览：选手/导播点选角色（尚未锁定）时，把“正在选择”写入状态，供播出端先显示该角色；不改变 BP 进度。
@@ -163,7 +169,12 @@
     if(pending&&b.owner===a.owner&&b.term===a.term&&incoming._revision<state._revision)return;
    }
    if(pending&&canonical(state)!==canonical(incoming)){
-    freeze('● 本机有未确认提交，请暂停并核对远端状态',incoming);return;
+    // 若本机未确认提交仅是预览或版本元数据（所有禁选、比分、队名内容完全一致），直接接受新状态，避免同机多窗或连点误冻结
+    if(!arbitrationPending&&contentPart(state)===contentPart(incoming)){
+     pending=false;
+    }else{
+     freeze('● 本机有未确认提交，请暂停并核对远端状态',incoming);return;
+    }
    }
    if(!persist(incoming,false)){if(!frozen){ready=false;freeze('● 本地保存失败，请暂停并修复存储',incoming);}return;}
    const resolution=incoming._bpResolution,entry=Array.isArray(incoming.bpTimeline)?incoming.bpTimeline.find(e=>e?.step===resolution?.step):null,arb=incoming.arbitrations?.[resolution?.step];
@@ -217,10 +228,17 @@
       owned=true;claimTerm=Math.max(authority(state)?.term||0,authority(lastRemote)?.term||0,claimTerm)+1;
       if(!frozen){
        if(pending){
-        // 唯一导播上次提交未发出（断网/关页面）：若远端没有更新的版本、没有他人接管、也不是未完成的裁决，直接补发，避免永久冻结。
+        // 唯一导播上次提交未发出（断网/关页面）：若远端没有更新的有效业务状态、或任期落后、或实际内容完全一致，直接平滑恢复，避免误冻结。
         const rA=authority(lastRemote),sA=authority(state);
-        const remoteNotNewer=!lastRemote||!hasAuthority(lastRemote)||(!!rA&&!!sA&&rA.term<=sA.term&&(lastRemote._revision||0)<(state._revision||0));
-        if(!arbitrationPending&&remoteNotNewer){status('● 检测到上次未发出的提交，正在补发');commit(state);return;}
+        const sameContent=!!lastRemote&&contentPart(lastRemote)===contentPart(state);
+        const remoteOlderTerm=!!rA&&!!sA&&rA.term<sA.term;
+        const remoteSameOrOlderRev=!!rA&&!!sA&&rA.term===sA.term&&(lastRemote._revision||0)<=(state._revision||0);
+        const remoteNotNewer=!lastRemote||!hasAuthority(lastRemote)||remoteOlderTerm||remoteSameOrOlderRev||sameContent;
+        if(!arbitrationPending&&remoteNotNewer){
+         status('● 检测到上次未发出的提交，正在补发');
+         const remoteIsNewerMeta=sameContent&&hasAuthority(lastRemote)&&rA&&(!sA||rA.term>sA.term||(rA.term===sA.term&&(lastRemote._revision||0)>(state._revision||0)));
+         commit(remoteIsNewerMeta?lastRemote:state);return;
+        }
         freeze('● 本机存在未确认提交，请裁决后再恢复发布',lastRemote);return;
        }
        commit(state);

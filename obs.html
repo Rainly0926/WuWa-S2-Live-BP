@@ -1086,7 +1086,11 @@ html, body {
       }
 
       updateObsClockSkew(incoming, isLive);
-      if (j !== localStorage.getItem(key)) {
+      // 同机与 control.html 共享 localStorage：不覆盖主导播尚未确认发出的待发提交，避免触发控台误冻结
+      const localPendingSameOrNewer = current && current._bpLocalPending === true && hasAuth(current) && hasAuth(incoming) &&
+        (current._authority.term > incoming._authority.term ||
+          (current._authority.term === incoming._authority.term && (current._revision || 0) >= (incoming._revision || 0)));
+      if (!localPendingSameOrNewer && j !== localStorage.getItem(key)) {
         localStorage.setItem(key, j);
         window.dispatchEvent(new StorageEvent('storage', { key: key }));
       }
@@ -2460,8 +2464,9 @@ function _obsCanWriteCache(incoming){
 }
 try{if(typeof BroadcastChannel==='function'){_obsBus=new BroadcastChannel('jiuyu_bp_bus::'+(window.BP_STATE_KEY||'wuwa_bp_state'));_obsBus.onmessage=ev=>{
   if(ev?.data?.type==='jiuyu-bp-state'&&ev.data.state&&typeof ev.data.state==='object'){
-    if(!_obsCanWriteCache(ev.data.state))return;
-    try{const k=window.BP_STATE_KEY||'wuwa_bp_state',raw=JSON.stringify(ev.data.state);if(localStorage.getItem(k)!==raw)localStorage.setItem(k,raw);}catch(_){}
+    if(_obsCanWriteCache(ev.data.state)){
+      try{const k=window.BP_STATE_KEY||'wuwa_bp_state',raw=JSON.stringify(ev.data.state);if(localStorage.getItem(k)!==raw)localStorage.setItem(k,raw);}catch(_){}
+    }
     const S=ev.data.state;checkSpotlight(S);renderFromState(S);checkDeathFlash(S);
   }else if(ev?.data?.type==='jiuyu-bp-direct-preview'&&ev.data.name){
     window.__showDirectPreview?.(ev.data.player,ev.data.name,ev.data.step,ev.data.phase);

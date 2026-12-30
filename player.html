@@ -124,7 +124,13 @@ body::before {
 #player-action-bar {
   display: flex; align-items: center; justify-content: space-between;
   background: var(--panel); border: 1px solid var(--panel-border); border-radius: 6px;
-  padding: 12px 18px;
+  padding: 12px 18px; transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+#player-action-bar.lock-flash-pick {
+  border-color: #38bdf8; box-shadow: 0 0 28px rgba(56, 189, 248, 0.55);
+}
+#player-action-bar.lock-flash-ban {
+  border-color: #ff3355; box-shadow: 0 0 28px rgba(255, 51, 85, 0.55);
 }
 .pab-phase-title { font-family: var(--font-title); font-size: 16px; font-weight: 700; letter-spacing: 2px; }
 .pab-phase-desc { font-size: 11px; color: var(--text-muted); letter-spacing: 1px; margin-top: 2px; }
@@ -137,19 +143,22 @@ body::before {
 .pab-selected-img { width: 46px; height: 52px; object-fit: cover; border: 1px solid var(--gold-hex); border-radius: 3px; box-shadow: 0 0 12px var(--gold-glow); }
 .pab-selected-img[hidden] { display: none; }
 .pab-lock-btn {
-  padding: 10px 36px; border-radius: 4px; cursor: pointer;
-  font-family: var(--font-title); font-size: 15px; font-weight: 700; letter-spacing: 6px; text-indent: 6px;
-  border: 1px solid var(--blue-team); background: rgba(0, 210, 255, 0.2); color: var(--blue-team);
-  transition: all 0.2s; min-width: 132px;
+  padding: 11px 38px; border-radius: 5px; cursor: pointer;
+  font-family: var(--font-title); font-size: 16px; font-weight: 800; letter-spacing: 6px; text-indent: 6px;
+  border: 1.5px solid #38bdf8; background: linear-gradient(135deg, #00c6ff, #0284c7); color: #020817;
+  box-shadow: 0 0 20px rgba(0, 210, 255, 0.42);
+  transition: transform 0.08s ease, box-shadow 0.14s ease, filter 0.14s ease; min-width: 142px;
 }
-.pab-lock-btn:hover:not(:disabled) { background: var(--blue-team); color: #000; box-shadow: 0 0 20px var(--blue-glow); }
+.pab-lock-btn:hover:not(:disabled) { filter: brightness(1.12); box-shadow: 0 0 28px rgba(0, 210, 255, 0.72); transform: translateY(-1px); }
+.pab-lock-btn:active:not(:disabled) { transform: scale(0.96); }
 .pab-lock-btn.is-ban {
-  border-color: var(--ban-red); background: rgba(255, 34, 51, 0.22); color: #ff6b7a;
+  border-color: #ff4d6d; background: linear-gradient(135deg, #ff2a4b, #c8102e); color: #fff;
+  box-shadow: 0 0 20px rgba(255, 34, 51, 0.48);
 }
 .pab-lock-btn.is-ban:hover:not(:disabled) {
-  background: var(--ban-red); color: #fff; box-shadow: 0 0 20px rgba(255, 34, 51, 0.6);
+  filter: brightness(1.12); box-shadow: 0 0 28px rgba(255, 34, 51, 0.78);
 }
-.pab-lock-btn:disabled { opacity: 0.28; cursor: not-allowed; border-color: rgba(255, 255, 255, 0.15); color: var(--text-muted); background: rgba(255, 255, 255, 0.04); }
+.pab-lock-btn:disabled { opacity: 0.3; cursor: not-allowed; border-color: rgba(255, 255, 255, 0.15); color: var(--text-muted); background: rgba(255, 255, 255, 0.05); box-shadow: none; transform: none; }
 
 /* 双方实时阵容迷你概览 (Roster Mini Bar) */
 #roster-overview {
@@ -205,6 +214,22 @@ body::before {
 }
 .cs-hero-card:hover { border-color: var(--blue-team); transform: translateY(-2px); box-shadow: 0 4px 16px var(--blue-glow); }
 .cs-hero-card.selected { border: 2px solid var(--gold-hex); box-shadow: 0 0 20px var(--gold-glow); }
+.cs-hero-card.queued { border: 2px dashed #38bdf8; box-shadow: 0 0 16px rgba(56, 189, 248, 0.45); }
+.cs-card-quick-lock {
+  position: absolute; left: 4px; right: 4px; bottom: 24px; z-index: 4;
+  padding: 4px 0; border-radius: 4px; border: 1px solid #7dd3fc; cursor: pointer;
+  background: linear-gradient(135deg, rgba(2, 132, 199, 0.96), rgba(0, 210, 255, 0.96));
+  color: #020817; font-size: 11px; font-weight: 900; letter-spacing: 2px;
+  box-shadow: 0 2px 12px rgba(0, 0, 0, 0.65); transition: transform 0.08s ease, filter 0.12s ease;
+}
+.cs-card-quick-lock:hover { filter: brightness(1.12); transform: scale(1.03); }
+.cs-card-quick-lock:active { transform: scale(0.95); }
+.cs-card-quick-lock.is-ban {
+  border-color: #fda4af; background: linear-gradient(135deg, rgba(225, 29, 72, 0.96), rgba(255, 51, 85, 0.96)); color: #fff;
+}
+.cs-card-quick-lock.is-queued {
+  border-color: rgba(56, 189, 248, 0.6); background: rgba(15, 23, 42, 0.92); color: #7dd3fc; cursor: default; font-size: 10px; letter-spacing: 0.5px;
+}
 .cs-hero-card.disabled { filter: grayscale(0.65) brightness(0.9); opacity: 0.62; cursor: not-allowed; pointer-events: none; }
 .cs-hero-card.disabled.is-banned { filter: grayscale(0.42) brightness(0.96); opacity: 0.74; border: 1.5px solid rgba(255, 77, 109, 0.78); }
 
@@ -394,7 +419,60 @@ let bpConflictStep=bpConflict && readConflictValue(CONFLICT_STEP_KEY)!==null?Num
 if(!Number.isInteger(bpConflictStep))bpConflictStep=null;
 if(!bpConflict){try{localStorage.removeItem(CONFLICT_ID_KEY);localStorage.removeItem(CONFLICT_STEP_KEY);}catch(e){}}
 // 锁定后一直等不到主导播确认：超过 5 秒才提示异常，正常确认期间由 optimisticLock 做到 0ms 即时锁定体验。
-let bpWaitSince=0,bpWaitTimer=null,bpLastTurnKey=null,optimisticLock=null;
+let bpWaitSince=0,bpWaitTimer=null,bpLastTurnKey=null,optimisticLock=null,queuedNextHero=null,playerLockFlashTimer=null,playerSfxCtx=null;
+function playLockSfx(phase){
+  try{
+    const AC = typeof window !== 'undefined' && (window.AudioContext || window.webkitAudioContext);
+    if(!AC) return;
+    if(!playerSfxCtx) playerSfxCtx = new AC();
+    if(playerSfxCtx.state === 'suspended') playerSfxCtx.resume().catch(()=>{});
+    const now = playerSfxCtx.currentTime;
+    const osc = playerSfxCtx.createOscillator();
+    const gain = playerSfxCtx.createGain();
+    osc.connect(gain); gain.connect(playerSfxCtx.destination);
+    if(phase === 'ban'){
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(240, now);
+      osc.frequency.exponentialRampToValueAtTime(110, now + 0.11);
+      gain.gain.setValueAtTime(0.14, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.13);
+      osc.start(now); osc.stop(now + 0.14);
+    }else{
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(587.33, now);
+      osc.frequency.setValueAtTime(880, now + 0.055);
+      gain.gain.setValueAtTime(0.12, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.15);
+      osc.start(now); osc.stop(now + 0.16);
+    }
+  }catch(_){}
+}
+function flashLockBar(phase){
+  try{
+    const bar = document.getElementById('player-action-bar');
+    if(!bar || !bar.classList) return;
+    bar.classList.remove('lock-flash-pick', 'lock-flash-ban');
+    bar.classList.add(phase === 'ban' ? 'lock-flash-ban' : 'lock-flash-pick');
+    if(playerLockFlashTimer) clearTimeout(playerLockFlashTimer);
+    playerLockFlashTimer = setTimeout(() => {
+      bar.classList.remove('lock-flash-pick', 'lock-flash-ban');
+      playerLockFlashTimer = null;
+    }, 280);
+  }catch(_){}
+}
+function promoteQueuedNextHero(){
+  if(!queuedNextHero || !bpAuthoritySession || bpAuthoritySession.hasPendingCommand?.()) return;
+  const candidate = queuedNextHero;
+  queuedNextHero = null;
+  if(!bpCanEdit() || isCharUsed(candidate.name)) return;
+  const seq = seqFor(S.mode), cur = seq[S.step];
+  if(S.done || !cur || cur.player !== myPlayer || isTurnExpired(cur)) return;
+  selectedHero = candidate;
+  try{ bpAuthoritySession.preview?.(myPlayer, candidate); }catch(_){}
+  const lbl = document.getElementById('pab-selected-text');
+  if(lbl) lbl.textContent = candidate.name;
+  syncSelectedThumb();
+}
 function effectiveViewState(){
   if(!optimisticLock) return S;
   const seq = seqFor(S.mode);
@@ -550,12 +628,12 @@ function publishPendingState(done = () => {}){
       sequence:s=>seqFor(s.mode),
       character:name=>(window.ALL_CHARACTERS||[]).some(c=>c.name===name)?window.getCharInfo(name):null,
       onClient:client=>{mqttClient=client;},
-      onState:(next,meta)=>{updateClockOffset(next,meta);S={...next};delete S._bpLocalPending;if(optimisticLock){const authOwner=S._authority?.owner||'',authTerm=S._authority?.term||0,bpVer=S._bpVersion||0;if(S.done||S.step!==optimisticLock.step||(optimisticLock.owner&&authOwner!==optimisticLock.owner)||(optimisticLock.term&&authTerm!==optimisticLock.term)||(optimisticLock.bpVersion!==undefined&&bpVer!==optimisticLock.bpVersion))optimisticLock=null;}syncSelectedForState();bpAppliedRaw=JSON.stringify(next);bpRemote=JSON.stringify(next);renderAll();},
+      onState:(next,meta)=>{updateClockOffset(next,meta);S={...next};delete S._bpLocalPending;if(optimisticLock){const authOwner=S._authority?.owner||'',authTerm=S._authority?.term||0,bpVer=S._bpVersion||0;if(S.done||S.step!==optimisticLock.step||(optimisticLock.owner&&authOwner!==optimisticLock.owner)||(optimisticLock.term&&authTerm!==optimisticLock.term)||(optimisticLock.bpVersion!==undefined&&bpVer!==optimisticLock.bpVersion))optimisticLock=null;}syncSelectedForState();promoteQueuedNextHero();bpAppliedRaw=JSON.stringify(next);bpRemote=JSON.stringify(next);renderAll();},
       onStatus:(message,flags)=>{
         bpReady=flags.ready;
         const broken=!!(flags.publishFailed||flags.turnChanged||flags.connected===false);
         const hadOpt=!!optimisticLock;
-        if(flags.publishFailed||flags.turnChanged)optimisticLock=null;
+        if(flags.publishFailed||flags.turnChanged){optimisticLock=null;queuedNextHero=null;}
         const showPendingWarn=!!flags.pendingCommand&&(broken||!optimisticLock);
         const optAct=optimisticLock?.phase==='ban'?'已禁用':'已确认';
         bpStatus(!broken&&optimisticLock&&flags.pendingCommand?('● '+optAct+'：'+optimisticLock.char.name):message);
@@ -563,9 +641,9 @@ function publishPendingState(done = () => {}){
         const button=document.getElementById('bp-discard-command');if(button)button.hidden=!showPendingWarn;
         if(hadOpt&&!optimisticLock)renderAll();
       },
-      onCommandResult:result=>{if(result.accepted){optimisticLock=null;selectedHero=null;renderAll();}else{optimisticLock=null;selectedHero=null;renderAll();showToast(result.reason);}},
-      onResolved:()=>{optimisticLock=null;try{const key=window.BP_STATE_KEY||'wuwa_bp_state';localStorage.removeItem(conflictSnapshotKey());localStorage.removeItem(key+'__conflict_snapshot');localStorage.removeItem(CONFLICT_ID_KEY);localStorage.removeItem(CONFLICT_STEP_KEY);bpConflict=false;bpConflictId=null;bpConflictStep=null;}catch(e){bpStatus('● 裁决已收到，冲突标记清理失败，请刷新核对');}},
-      onConflict:incoming=>{optimisticLock=null;if(incoming)bpRemote=JSON.stringify(incoming);markBPConflict();}
+      onCommandResult:result=>{if(result.accepted){optimisticLock=null;if(selectedHero&&isCharUsed(selectedHero.name))selectedHero=null;promoteQueuedNextHero();renderAll();}else{optimisticLock=null;queuedNextHero=null;selectedHero=null;renderAll();showToast(result.reason);}},
+      onResolved:()=>{optimisticLock=null;queuedNextHero=null;try{const key=window.BP_STATE_KEY||'wuwa_bp_state';localStorage.removeItem(conflictSnapshotKey());localStorage.removeItem(key+'__conflict_snapshot');localStorage.removeItem(CONFLICT_ID_KEY);localStorage.removeItem(CONFLICT_STEP_KEY);bpConflict=false;bpConflictId=null;bpConflictStep=null;}catch(e){bpStatus('● 裁决已收到，冲突标记清理失败，请刷新核对');}},
+      onConflict:incoming=>{optimisticLock=null;queuedNextHero=null;if(incoming)bpRemote=JSON.stringify(incoming);markBPConflict();}
     });
     return;
   }
@@ -730,7 +808,7 @@ function isCharUsed(name){
 function syncSelectedThumb(){
   try{// 头像只是即时反馈，任何异常都不能影响选角和锁定
     const img=document.getElementById('pab-selected-img');if(!img)return;
-    const h=typeof selectedHero!=='undefined'?selectedHero:null;
+    const h=(typeof selectedHero!=='undefined'&&selectedHero)||(typeof queuedNextHero!=='undefined'&&queuedNextHero)||null;
     const portrait=window.getBPPortrait?.(h);
     if(portrait){if(img._src!==portrait){img.src=portrait;img._src=portrait;}img.style.objectPosition='center 42%';img.alt=h.name||'';img.hidden=false;}
     else{
@@ -742,12 +820,22 @@ function syncSelectedThumb(){
 }
 function selectHero(name){
   if(!bpCanEdit()) return;
-  if(bpAuthoritySession?.hasPendingCommand?.()) return;
   if(isCharUsed(name)) return;
   const VS = effectiveViewState();
   const seq = seqFor(VS.mode);
   const isMyTurn = !VS.done && VS.step < seq.length && seq[VS.step].player === myPlayer;
   if(!isMyTurn) return;
+  // 连选场景：上一手仍在网络同步中（optimisticLock 推进到己方下一手）时，支持原地预选下一名角色，回包毫秒级自动就绪，不再吞点击
+  if(bpAuthoritySession?.hasPendingCommand?.()){
+    if(!optimisticLock) return;
+    const char = window.getCharInfo ? window.getCharInfo(name) : { name, img: './images/jx.jpg' };
+    queuedNextHero = char;
+    const lbl = document.getElementById('pab-selected-text');
+    if(lbl) lbl.textContent = char.name + '（同步上一步中…）';
+    syncSelectedThumb();
+    renderGrid();
+    return;
+  }
   if(isTurnExpired(seq[VS.step])){
     selectedHero=null;
     document.getElementById('lock-btn').disabled=true;
@@ -757,9 +845,13 @@ function selectHero(name){
   }
 
   const char = window.getCharInfo ? window.getCharInfo(name) : { name, img: './images/jx.jpg' };
+  const sameChoice = selectedHero && selectedHero.name === char.name;
   selectedHero = char;
-  try{bpAuthoritySession?.preview?.(myPlayer,char);}catch(e){}// 点选即预览：让播出舞台先显示该角色
-  try{if(!bpAuthoritySession&&typeof BroadcastChannel==='function'){const ch='jiuyu_bp_bus::'+(window.BP_STATE_KEY||'wuwa_bp_state');if(!window._playerBpBus||window._playerBpBus.name!==ch)window._playerBpBus=new BroadcastChannel(ch);window._playerBpBus.postMessage({type:'jiuyu-bp-direct-preview',player:myPlayer,name:char.name,step:VS.step,phase:seq[VS.step].phase});}}catch(e){}
+  queuedNextHero = null;
+  if(!sameChoice){
+    try{bpAuthoritySession?.preview?.(myPlayer,char);}catch(e){}// 点选即预览：让播出舞台先显示该角色
+    try{if(!bpAuthoritySession&&typeof BroadcastChannel==='function'){const ch='jiuyu_bp_bus::'+(window.BP_STATE_KEY||'wuwa_bp_state');if(!window._playerBpBus||window._playerBpBus.name!==ch)window._playerBpBus=new BroadcastChannel(ch);window._playerBpBus.postMessage({type:'jiuyu-bp-direct-preview',player:myPlayer,name:char.name,step:VS.step,phase:seq[VS.step].phase});}}catch(e){}
+  }
   document.getElementById('pab-selected-text').textContent = char.name;
   syncSelectedThumb();
   document.getElementById('lock-btn').disabled = false;
@@ -784,6 +876,9 @@ function confirmLock(){
     optimisticLock = { step: S.step, player: myPlayer, phase: cur.phase, char: locked, lockedAt: bpNow(), owner: S._authority?.owner || '', term: S._authority?.term || 0, bpVersion: S._bpVersion || 0 };
     if(bpAuthoritySession.submit(myPlayer,locked)){
       selectedHero = null;
+      queuedNextHero = null;
+      playLockSfx(cur.phase);
+      flashLockBar(cur.phase);
       syncSelectedThumb();
       document.getElementById('lock-btn').disabled=true;
       document.getElementById('pab-selected-text').textContent='— 未选择 —';
@@ -818,7 +913,7 @@ function confirmLock(){
   next[arrKey]=[...(next[arrKey]||[]),locked];next.bpTimeline=[...(Array.isArray(next.bpTimeline)?next.bpTimeline:[]),{step:next.step,player:cur.player,phase:cur.phase,char:locked}];
   next.step++;next.done=next.step>=seq.length;delete next.preview;next.timerStart=Date.now();
   if(!saveState(next))return;
-  selectedHero=null;syncSelectedThumb();document.getElementById('lock-btn').disabled=true;document.getElementById('pab-selected-text').textContent='— 未选择 —';
+  selectedHero=null;queuedNextHero=null;playLockSfx(cur.phase);flashLockBar(cur.phase);syncSelectedThumb();document.getElementById('lock-btn').disabled=true;document.getElementById('pab-selected-text').textContent='— 未选择 —';
   const searchEl=document.getElementById('search-input');if(searchEl&&searchEl.value)searchEl.value='';
   renderAll();showToast(actLabel+': '+locked.name);
 }
@@ -869,6 +964,11 @@ function renderGrid(){
   });
 
   const VS = effectiveViewState();
+  const seq = seqFor(VS.mode);
+  const curTurn = (!VS.done && VS.step < seq.length) ? seq[VS.step] : null;
+  const isMyTurnNow = !!curTurn && curTurn.player === myPlayer;
+  const isBanNow = curTurn?.phase === 'ban';
+  const canQuickLockNow = isMyTurnNow && canSubmitNow() && !bpAuthoritySession?.hasPendingCommand?.() && !isTurnExpired(curTurn);
   const bannedSet = new Set([...(VS.p1bans || []), ...(VS.p2bans || [])].map(x => typeof x === 'string' ? x : (x?.name || '')).filter(Boolean));
   let h = '';
   if(list.length === 0 && rawSearch){
@@ -878,12 +978,20 @@ function renderGrid(){
     list.forEach(c => {
       const disabled = isCharUsed(c.name);
       const banned = bannedSet.has(c.name);
-      const selected = selectedHero && selectedHero.name === c.name;
+      const selected = !disabled && selectedHero && selectedHero.name === c.name;
+      const queued = !disabled && !selected && queuedNextHero && queuedNextHero.name === c.name;
       const elInfo = window.WUWA_ELEMENTS?.[c.el];
       const elBadge = elInfo ? `<span class="cs-hero-el" style="--el-color:${elInfo.color}">${elInfo.name}</span>` : '';
-      h += `<div class="cs-hero-card ${disabled ? 'disabled' : ''} ${banned ? 'is-banned' : ''} ${selected ? 'selected' : ''}" onclick="selectHero('${c.name}')">
+      let quickBtn = '';
+      if(selected && canQuickLockNow){
+        quickBtn = `<button type="button" class="cs-card-quick-lock ${isBanNow ? 'is-ban' : ''}" onclick="event.stopPropagation();confirmLock()">${isBanNow ? '禁用' : '确认'}</button>`;
+      }else if(queued){
+        quickBtn = `<span class="cs-card-quick-lock is-queued">已预选</span>`;
+      }
+      h += `<div class="cs-hero-card ${disabled ? 'disabled' : ''} ${banned ? 'is-banned' : ''} ${selected ? 'selected' : ''} ${queued ? 'queued' : ''}" onclick="selectHero('${c.name}')">
         ${elBadge}
         <img src="${window.getBPPortrait(c)}" alt="${c.name}">
+        ${quickBtn}
         <div class="cs-hero-name">${c.name}</div>
       </div>`;
     });
@@ -1012,8 +1120,8 @@ function renderAll(){
       badge.className = 'ph-state-badge your-turn';
       document.getElementById('pab-phase-name').textContent = '正在轮到你进行 · ' + (isBan ? '【禁用】' : '【选择】');
       document.getElementById('pab-phase-hint').textContent = isBan
-        ? '请在下方列表点击要禁用的角色，然后点击右侧「禁用」'
-        : '请在下方列表点击心仪的角色，然后点击右侧「确认」';
+        ? '点一下角色选中，再点卡片上的「禁用」或按 Enter 立即锁定'
+        : '点一下角色选中，再点卡片上的「确认」或按 Enter 立即锁定';
     } else {
       badge.textContent = '等待对方操作...';
       badge.className = 'ph-state-badge wait';
@@ -1069,6 +1177,49 @@ window.addEventListener('storage', () => {
   if(!BP_REMOTE_ENABLED && !bpConflict)loadState();
   if(myPlayer) renderAll();
 });
+
+// 快捷键：Enter 直接锁定（搜索框仅剩 1 名可用角色时先自动选中，再按 Enter 锁定）；Esc 清空搜索/取消选中
+if(typeof document!=='undefined'&&typeof document.addEventListener==='function'){
+  document.addEventListener('keydown', e => {
+    if(!myPlayer || e.isComposing) return;
+    const active = document.activeElement;
+    const inSearch = active && active.id === 'search-input';
+    if(e.key === 'Escape'){
+      if(inSearch && active.value){ clearCharSearch(); return; }
+      if(selectedHero || queuedNextHero){
+        selectedHero = null; queuedNextHero = null;
+        const lbl = document.getElementById('pab-selected-text'); if(lbl) lbl.textContent = '— 未选择 —';
+        const btn = document.getElementById('lock-btn'); if(btn) btn.disabled = true;
+        syncSelectedThumb(); renderGrid();
+      }
+      return;
+    }
+    if(e.key === 'Enter'){
+      if(inSearch){
+        const q = (active.value || '').trim().toLowerCase();
+        if(q){
+          const matches = (window.ALL_CHARACTERS || []).filter(c => !isCharUsed(c.name) && (window.matchCharSearch ? window.matchCharSearch(c, q) : c.name.toLowerCase().includes(q)));
+          if(matches.length === 1){
+            e.preventDefault();
+            if(selectedHero && selectedHero.name === matches[0].name){
+              confirmLock();
+            }else{
+              selectHero(matches[0].name);
+            }
+            return;
+          }
+        }
+        return;
+      }
+      const tag = active?.tagName;
+      if(tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+      if(selectedHero && !document.getElementById('lock-btn')?.disabled){
+        e.preventDefault();
+        confirmLock();
+      }
+    }
+  });
+}
 </script>
 <script src="build-info.js"></script>
 </body>

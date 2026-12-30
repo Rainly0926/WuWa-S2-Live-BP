@@ -572,7 +572,8 @@ function bpStatus(message){
       const cbt=document.getElementById('bp-conflict-banner-text');
       const cbr=document.getElementById('bp-conflict-btn-remote');
       const cbl=document.getElementById('bp-conflict-btn-local');
-      if(cbt)cbt.textContent='⚠️ '+String(message||'检测到 BP 状态不一致，已暂时锁定').replace(/^●\s*/,'')+'（点右侧任意按钮即可解锁继续）';
+      let ownedNow=true;try{ownedNow=!!bpLastFlags.owned;}catch(_){ownedNow=true;}
+      if(cbt)cbt.textContent='⚠️ '+String(message||'检测到 BP 状态不一致，已暂时锁定').replace(/^●\s*/,'')+(ownedNow?'（点右侧任意按钮即可解锁继续）':'（请先点上方「成为 / 接管主导播」，再点右侧按钮裁决）');
       if(cbr){cbr.hidden=!bpRemote;if(button?.textContent)cbr.textContent=button.textContent;}
       if(cbl){if(enforce?.textContent)cbl.textContent=enforce.textContent;}
     }

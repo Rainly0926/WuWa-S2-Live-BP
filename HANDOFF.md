@@ -1,7 +1,7 @@
 # 旧雨杯 S2 赛事直播 BP 系统 · Agent 交接文档（HANDOFF）
 
-> 更新时间：2026-12-29 23:00 (Asia/Shanghai)
-> 本次交接范围：已完成 **2026-12-29 晚联调全部修复（导播重开/计分条、05 抖音 H.264 原画防卡顿与快速切换、比分预测切场强同步、矩阵积分记录、全 62 名角色属性/世代/别名全量排查与选角交互优化）**，全五端重新打包并同步推送至 GitHub 源码仓库、私有交付 Release 与 `/Volumes/Soft/旧雨杯S2全部资料/`。
+> 更新时间：2026-12-30 09:20 (Asia/Shanghai)
+> 本次交接范围：已完成 **2026-12-29~30 全部修复（导播重开/计分条、05 抖音 H.264 原画防卡顿与快速切换、比分预测切场强同步、矩阵积分记录、全 62 名角色属性/世代/别名全量排查、控台/OBS 同机防误冻结与置顶冲突横幅、选手端卡片原地确认/Enter 秒锁/连选预选/锁定音效）**，全五端重新打包到桌面并推送至 GitHub 源码仓库与私有交付 Release（未改动 `/Volumes/Soft/` 备份）。
 
 ---
 
@@ -70,24 +70,25 @@
    - `c292809`：`packaging/electron/main.js` 注入 `disable-background-timer-throttling`、`disable-renderer-backgrounding`、`disable-backgrounding-occluded-windows` 防止 `05` 被 KOOK/OBS 遮挡后降速，并透传 `--no-proxy-server`。
    - `652a10e`：根治现场录屏观测到的 46 秒导播切场延迟与 35 秒「本机已保存，发送中 ↔ 频道已连接」互踢死循环——`broadcast-model.js` 新增 CRDT 增量 `extractPatch`/`applyPatch`，`broadcast-session.js` 新增 ~101 B 明文（加密 ~400 B）`_fastPatch` 极速通道、同机多标签 4.5s 兜底禁止抢发重复大图包、在途去重与 `>12KB` 重包排队合并、`isStaleLiveEcho` 迟到旧回显免疫防护，并重建 `broadcast-runtime.js`；新增 `tests/broadcast-fast-sync.test.js`。
 
-6. **2026-12-29 晚直播联调后全量修复（`4dfe01c` → `593d20d`，已全量推送 GitHub / Release / Soft）**：
+6. **2026-12-29~30 联调全量修复（`4dfe01c` → `42730f1`，已推送 GitHub 源码与私有 Release）**：
    - `4dfe01c`：导播台恢复可见的每队重开(5/5)与计分(2/2)控制条（`.stu-attempt-card`，A/B 方切换），保留 `.stu-legacy-hidden` 与 `.attempt-tools{display:none!important}` 测试契约。
    - `b65fe34` + `2e9d241`（05）：新增 `packaging/electron/live-preload.js`（document-start 注入：常驻 `visibilityState=visible`；抖音域名下隐藏 `VideoDecoder`、让 `MediaSource.isTypeSupported`/`canPlayType`/`mediaCapabilities` 对 HEVC 返回不支持，使抖音始终选通用 H.264 原画，并清理 `IS_SUPPORT_HEVC*`/`live_h265*` 旧缓存，不动登录态；8 秒台前无画面兜底自动降档蓝光/超清）；`live-view-manager.js` 待命槽位在 `loadURL` 前就 `setBounds` 非零舞台尺寸（`ensureSlot` 内先 `setBounds` 再 `setVisible(false)`），切场先显示新路再隐藏旧路；`build_windows_client.py` 与 `build_windows_sfx_exes.py` 已把 `live-preload.js` 纳入 `resources/app`。macOS Electron 33.4.11 实测 BP 隐藏待命后 A/B 切换 ~82–91ms 无灰底暂停。
    - `f1ba8c3`（比分预测/切场漏同步）：`broadcast-model.js` `sync.edit(base,patch,actor,now,forceFields)` 支持强制提升字段版本；`broadcast-session.js` 的 `set(patch,{force:true})` 令重复点击当前场景也会重发；`_fastPatch` 升级为 QoS1 并在 `pendingFastPatch` 队列里重连后优先补发；>12KB 重包 15 秒无回执看门狗自动断线重连；`jiuyu-sync-rejected` 显示到状态栏；`broadcast-controls.js` 场景/来源按钮用 `{force:true}`，嘉宾预测输入 350ms 防抖、失焦/切场前 `flushPredictDrafts()`；`broadcast.js` `subscribe` 各渲染步骤独立 try/catch，`switchScene` 优先执行。
    - `b1fadc7`（矩阵积分记录）：状态新增 `scoreHistory`（≤30 局，同步字段，走全量包不走 `_fastPatch`）；导播台新增实时 A/B 总分与领先差值、`💾 记录本局积分`（同数据去重更新）、`🔄 一键开下一局` 自动归档后清空六队、记录回填/删除/清空、`📋 复制战报`、`⬇ 导出表格(CSV, BOM)`；`#result-view` 新增 `#res-matrix-1/2` 矩阵积分条（优先实时分，清空后读最新归档局）。
    - `a4a0b85` + `593d20d`（全 62 角色全量排查与选角搜索交互优化）：逐一核对全部 62 名角色官方属性/版本世代/星级/图片/立绘/语音——修正 **尤诺**（`Glacio`→`Aero` 气动）、**达妮娅**（`Glacio`→`Fusion` 热熔）；修正 5 名角色版本世代（**珂莱塔** / **漂泊者·气动** `gen:1→2`，**琳奈** / **莫宁** / **露西** `gen:2→3`）；`characters-data.js` 补齐全部 62 人的高频俗称/简称/同音错字字典 `CHAR_SEARCH_ALIASES`（含优诺、达尼亚/达妮亚/达尼娅、心月狐、光主/暗主/风主/雷主、秧秧sp、蕾贝卡、洛瑟拉等）与 `matchCharSearch`（支持中文属性名搜索）；`player.html`/`control.html`/`index.html` 全面接入全局别名搜索、切换标签与锁定后自动清空搜索框、搜索空态一键清空按钮，并为选角卡片左上角加上属性色标；新增 62 人真值表回归测试 `tests/characters-search-elements.test.js`。
+   - `42730f1`（BP 控台防误冻结 + 选手端快准狠秒锁升级）：`bp-authority.js` 引入 `contentPart`（忽略纯 `preview` 与版本元数据差异），消除同机只读控台 `cache_ahead`、纯预览 pending 重连及同进度/旧任期接管误冻结，仍严格冻结真实比分或异手禁选分歧，并将 `_bpOps` 窗口收紧至 64 减小报文体积；`obs.html` 保护同机 `_bpLocalPending` 不被 MQTT 覆盖且不再因缓存保护跳过即时渲染；`control.html` 刷新无真实分歧时自动清理陈旧 `__conflict_snapshot`，真冲突时在视口顶部置顶悬浮红色横幅 `#bp-conflict-banner` 提供一键裁决；`player.html` 新增选中卡片原地赤红「禁用」/冰蓝「确认」按钮、高饱和实心顶栏按钮、`Enter` 键与搜索单结果双回车秒锁、`Esc` 清空/取消、0ms Web Audio 锁定音效与操作栏光效、以及连选（1→1 / 2→2 / 决胜局三连选）同步期无缝预选 `queuedNextHero`（回包毫秒级自动就绪不吞点击）；新增 `tests/bp-fast-lock-and-conflict.test.js`。
 
-### 已完成的桌面重打包产物（2026-12-29 最新，已同步私有交付 Release 与 `/Volumes/Soft/`）
+### 已完成的桌面重打包产物（2026-12-30 最新，已同步私有交付 Release；`/Volumes/Soft/` 保持原备份未动）
 - 交付目录：`/Users/macbook/Desktop/旧雨杯S2-Windows五端EXE-正式版/`
-- 压缩包：`/Users/macbook/Desktop/旧雨杯S2-Windows五端EXE-正式版.zip`（对应提交 `593d20d`）
-  - 大小：`464,347,058` bytes（416 文件，CRC 全通过）
-  - SHA-256：`0ddc684a07e842cf2b7cf18deda97b25baa6cd6c0e8eca8c500d92fcde73d315`
+- 压缩包：`/Users/macbook/Desktop/旧雨杯S2-Windows五端EXE-正式版.zip`（对应提交 `42730f1`）
+  - 大小：`464,356,788` bytes（416 文件，CRC 全通过）
+  - SHA-256：`6a6dc68d744f54c929850e625aa0d17a1eb5db154e0f657cf344791d3cfa7037`
 - 包内文件（沿用既有正式赛事频道与全部角色签名密钥，全五端已完成更新重打包与 100% 清单校验）：
-  - `01-导播与组织者-旧雨杯.exe`：`102,892,364 B`（`build=20261229-344C72`，manifest `1501/1501`，已同步 `00-导播工作台上手图解.html`）
-  - `02-A方选手-旧雨杯.exe`：`37,069,639 B`（`build=20261229-10B382`，manifest `1332/1332`）
-  - `03-B方选手-旧雨杯.exe`：`37,069,654 B`（`build=20261229-C50ADE`，manifest `1332/1332`）
-  - `04-OBS单独电脑-旧雨杯.exe`：`102,719,546 B`（`build=20261229-B886EB`，manifest `1476/1476`）
-  - `05-导播原画网页播出窗/旧雨杯S2-原画网页播出窗.exe`（Electron 33.4.11，`build=20261229-C2E4FD`，已同步 `resources/app` 全部改动）
+  - `01-导播与组织者-旧雨杯.exe`：`102,895,652 B`（`build=20261230-A2CD84`，manifest `1501/1501`，已同步 `00-导播工作台上手图解.html`）
+  - `02-A方选手-旧雨杯.exe`：`37,071,929 B`（`build=20261230-2CC9C0`，manifest `1332/1332`）
+  - `03-B方选手-旧雨杯.exe`：`37,071,936 B`（`build=20261230-6EA2E4`，manifest `1332/1332`）
+  - `04-OBS单独电脑-旧雨杯.exe`：`102,720,101 B`（`build=20261230-258354`，manifest `1476/1476`）
+  - `05-导播原画网页播出窗/旧雨杯S2-原画网页播出窗.exe`（Electron 33.4.11，`build=20261230-61947C`，已同步 `resources/app` 全部改动）
   - `常见报错一键修复工具/`（集成 `01`–`07` 共 7 个 Windows CRLF `.bat` 工具及使用说明，含备用同步服务器 `test.mosquitto.org` 切换与单文件版 `07-一键诊断05延迟原因.bat`）
   - `00-导播工作台上手图解.html`、`使用说明-Windows-EXE版.txt`、`选手头像/`
 - 桌面辅助核对图：`/Users/macbook/Desktop/旧雨杯S2-全62角色六属性核对图.png`（全 62 人六属性与修正标注总览图）
@@ -150,18 +151,18 @@
 
 ## 6. 当前 Git 仓库与交付状态
 
-- **公开源码仓库**：`Rainly0926/WuWa-S2-Live-BP`（`main` 分支已推送至 `593d20d` 及本交接文档更新；`tournament-overview-poster.html` 因含待填群号占位保持未追踪）。
+- **公开源码仓库**：`Rainly0926/WuWa-S2-Live-BP`（`main` 分支已推送至 `42730f1` 及本交接文档更新；`tournament-overview-poster.html` 因含待填群号占位保持未追踪）。
 - **私有交付仓库**：`Rainly0926/WuWa-S2-Windows-Delivery`（Release `windows-s2-2026.12.08-wuwa63` 已覆盖上传最新五端正式版 `JiuyuCup-S2-Windows-Five-Clients.zip`）。
-- **外置归档盘**：`/Volumes/Soft/旧雨杯S2全部资料/旧雨杯S2-Windows五端EXE-正式版.zip`（与桌面压缩包 SHA-256 一致）。
+- **外置归档盘**：`/Volumes/Soft/旧雨杯S2全部资料/` 为用户手动备份区，**未经用户明确要求严禁改动或覆盖**。
 
 ---
 
 ## 7. 测试状态与下一步计划
 
-### 已验证通过的测试（2026-12-29）
-- `node --test tests/*.test.js`：**344/344 PASS**（含 `characters-search-elements.test.js` 62 人属性/世代/星级真值表、`schedule-avatars.test.js`、`live-douyin-freeze.test.js`、`broadcast-fast-sync.test.js`）。
-- `PYTHONDONTWRITEBYTECODE=1 python3 -B -m unittest discover -s tests -p "test_*.py" -q`：**91/91 PASS**（合计 **435/435 PASS**）。
-- 真实浏览器交互与视觉验证（macOS Chrome Headless & Electron 33，一次性临时频道与密钥，未触碰正式频道）：选角页全 62 人属性角标、别名全局搜索（优诺/达尼亚/心月狐/风主）、切标签与锁定后自动清搜索框、空态清空、EMQX WSS 握手、115KB 重包同步 ~2s、点「4·比分预测」到 OBS 可见 ~0.9s、矩阵积分归档与赛果页矩阵条、05 抖音 H.264 原画与 82–94ms 切场全部通过；**仍未在 Windows 真机验证**。
+### 已验证通过的测试（2026-12-30）
+- `node --test tests/*.test.js`：**348/348 PASS**（含 `bp-fast-lock-and-conflict.test.js`、`characters-search-elements.test.js` 62 人属性/世代/星级真值表、`schedule-avatars.test.js`、`live-douyin-freeze.test.js`、`broadcast-fast-sync.test.js`）。
+- `PYTHONDONTWRITEBYTECODE=1 python3 -B -m unittest discover -s tests -p "test_*.py" -q`：**91/91 PASS**（合计 **439/439 PASS**）。
+- 真实浏览器交互与视觉验证（macOS Chrome Headless & Electron 33，一次性临时频道与密钥，未触碰正式频道）：选手端原地禁用/确认卡片按钮、`Enter` 键秒锁、搜索单结果双回车、连选预选、选角页全 62 人属性角标、别名全局搜索、EMQX WSS 握手与切场、矩阵积分归档、05 抖音 H.264 原画与 82–94ms 切场全部通过；**仍未在 Windows 真机验证**。
 - 重打包产物验证：**PASS**（五端 ZIP `416` 文件 CRC32 全通过、`01/02/03/04` PE64 壳体边界与内部 `文件校验.json` SHA-256 100% 匹配、`05` 应用文件 0 差异、`7/7` Windows 修复 `.bat` 均为 CRLF）。
 
 ### 下一步开发计划

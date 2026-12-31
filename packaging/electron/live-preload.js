@@ -107,17 +107,21 @@ function buildLiveSlotInitScript() {
       var vids = document.querySelectorAll('video');
       for (var i = 0; i < vids.length; i++) {
         var v = vids[i];
-        if (!isActiveVideo(v)) continue;
+        if (!isActiveVideo(v) || v.ended || (!forcePlay && userRecent)) continue;
         try {
-          if (v.buffered && v.buffered.length > 0) {
-            var end = v.buffered.end(v.buffered.length - 1);
-            var start = v.buffered.start(0);
-            if (Number.isFinite(end) && Number.isFinite(start) && (end - start) > 0.5 && (end - v.currentTime) > 1.8) {
-              v.currentTime = Math.max(start, end - 0.35);
+          if (!v.seeking && v.buffered && v.buffered.length > 0) {
+            var lastRange = v.buffered.length - 1;
+            var end = v.buffered.end(lastRange);
+            var start = v.buffered.start(lastRange);
+            // 仅在真正积压/落后来不及实时播放时才追帧，避免正常 3-4.8s 直播缓冲在切流或定时轮询时硬 seek 触发解码卡顿与重缓冲
+            var driftLimit = forcePlay ? 4.8 : (window.__jiuyuSlotVisible === false ? 9.0 : 5.5);
+            var targetEdge = forcePlay ? 1.2 : 1.4;
+            if (Number.isFinite(end) && Number.isFinite(start) && (end - start) >= 1.5 && (end - v.currentTime) > driftLimit) {
+              v.currentTime = Math.max(start, end - targetEdge);
             }
           }
         } catch (_) {}
-        if (v.paused && !v.ended && (forcePlay || !userRecent)) {
+        if (v.paused) {
           try {
             var p = v.play();
             if (p && typeof p.catch === 'function') p.catch(function () {});

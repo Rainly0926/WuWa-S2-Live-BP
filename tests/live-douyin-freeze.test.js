@@ -5,6 +5,34 @@ const EventEmitter = require('node:events');
 const path = require('node:path');
 const { createLiveViewManager } = require(path.join(__dirname, '..', 'packaging', 'electron', 'live-view-manager.js'));
 
+test('05 catches up a stalled live playback using the last usable buffer range without repeated seeking', () => {
+  const vm = require('node:vm');
+  const { buildLiveSlotInitScript } = require('../packaging/electron/live-preload.js');
+  const hooks = {};
+  const video = {
+    src: 'blob:live', currentTime: 4, seeking: true, paused: false, ended: false,
+    buffered: { length: 2, start: i => [0, 20][i], end: i => [6, 20.4][i] }
+  };
+  const context = {
+    window: { addEventListener: (name, fn) => { hooks[name] = fn; } },
+    document: { addEventListener() {}, querySelectorAll: () => [video] },
+    location: { hostname: 'live.bilibili.com' }, setInterval() {},
+  };
+  vm.runInNewContext(buildLiveSlotInitScript(), context);
+  const wake = context.window.__jiuyuWakeVideo;
+  wake(true);
+  assert.equal(video.currentTime, 4, 'wait for the in-progress seek');
+  video.seeking = false;
+  wake(true);
+  assert.equal(video.currentTime, 4, 'do not jump to a tiny disconnected range');
+  video.buffered.end = i => [6, 27][i];
+  hooks.pointerdown();
+  wake(false);
+  assert.equal(video.currentTime, 4, 'respect recent player controls');
+  wake(true);
+  assert.ok(video.currentTime >= 20 && video.currentTime <= 26.5, 'leave playable buffer after catching up');
+});
+
 test('live-view-manager blocks Douyin webcodecs-flv-player, sets dark WebContentsView background, ignores about:blank ready, and logs blocked nav', () => {
   let reqFilter = null;
   let reqHandler = null;
@@ -290,4 +318,76 @@ test('live-preload.js disables VideoDecoder & HEVC on Douyin (preserving H.264 &
   assert.equal(typeof bili.ctx.VideoDecoder, 'function');
   assert.equal(bili.ctx.MediaSource.isTypeSupported('video/mp4; codecs="hvc1.1.6.L120.90"'), true);
   assert.equal(bili.store.has('IS_SUPPORT_HEVC_TEST_1'), true);
+});
+
+test('live-preload leaves healthy live buffers alone and live-view-manager skips header rewriting for media/static assets', () => {
+  const vm = require('node:vm');
+  const { buildLiveSlotInitScript } = require('../packaging/electron/live-preload.js');
+  const video = {
+    src: 'blob:live', currentTime: 7.5, seeking: false, paused: false, ended: false,
+    buffered: { length: 1, start: () => 0, end: () => 10 }
+  };
+  const ctx = {
+    window: { __jiuyuSlotVisible: true, addEventListener() {} },
+    document: { addEventListener() {}, querySelectorAll: () => [video] },
+    location: { hostname: 'live.douyin.com' }, setInterval() {},
+  };
+  vm.runInNewContext(buildLiveSlotInitScript(), ctx);
+  ctx.window.__jiuyuWakeVideo(false);
+  assert.equal(video.currentTime, 7.5, 'healthy 2.5s live buffer must not be hard-seeked');
+  video.currentTime = 4.0;
+  ctx.window.__jiuyuWakeVideo(false);
+  assert.ok(video.currentTime >= 8.0 && video.currentTime <= 9.5, 'stalled 6s lag must catch up gently');
+
+  let headerHandler = null;
+  const wc = Object.assign(new EventEmitter(), {
+    _url: 'about:blank',
+    isDestroyed: () => false,
+    getURL() { return this._url; },
+    setUserAgent() {},
+    setAudioMuted() {},
+    setWindowOpenHandler() {},
+    setZoomFactor() {},
+    loadURL(u) { this._url = u; return Promise.resolve(); },
+    destroy() {},
+  });
+  class FakeView {
+    constructor() { this.webContents = wc; }
+    setBackgroundColor() {}
+    setVisible() {}
+    setBounds() {}
+  }
+  const fakeSession = {
+    getUserAgent: () => 'Mozilla/5.0 Chrome/130.0.6723.191 Electron/33.4.11 Safari/537.36',
+    setUserAgent() {},
+    setPermissionRequestHandler() {},
+    webRequest: {
+      onBeforeRequest() {},
+      onBeforeSendHeaders(fn) { headerHandler = fn; },
+    },
+    cookies: { on() {}, flushStore: async () => {} },
+  };
+  const mgr = createLiveViewManager({
+    BrowserWindow: class {},
+    WebContentsView: FakeView,
+    session: { fromPartition: () => fakeSession },
+    Menu: null,
+  });
+  const hostWin = Object.assign(new EventEmitter(), {
+    isDestroyed: () => false,
+    contentView: { addChildView() {}, removeChildView() {} },
+    webContents: { send() {} },
+  });
+  mgr.sync(hostWin, {
+    slots: { 1: { enabled: true, url: 'https://live.bilibili.com/12345', visible: true, muted: true, bounds: { x: 0, y: 0, width: 1280, height: 720 } } },
+  });
+  assert.equal(typeof headerHandler, 'function');
+  for (const rt of ['media', 'image', 'font', 'stylesheet']) {
+    let out = null;
+    headerHandler({ resourceType: rt, requestHeaders: { 'User-Agent': 'x' } }, r => { out = r; });
+    assert.deepEqual(out, {}, `${rt} requests should skip header rewriting`);
+  }
+  let docOut = null;
+  headerHandler({ resourceType: 'mainFrame', requestHeaders: {} }, r => { docOut = r; });
+  assert.equal(docOut.requestHeaders['Accept-Language'], 'zh-CN,zh;q=0.9');
 });

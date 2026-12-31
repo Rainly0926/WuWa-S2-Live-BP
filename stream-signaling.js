@@ -73,17 +73,17 @@
       close();const peer=createPeer();pc=peer;
       sessionId=Date.now().toString(36)+'_'+Math.random().toString(36).slice(2);const id=sessionId;
       const current=()=>pc===peer&&expectedEpoch===epoch;
-      stream.getTracks().forEach(track=>peer.addTrack(track,stream));
-      await applyVideoParams(peer);
-      if(!current())return;
-      peer.onicecandidate=e=>{if(current()&&e.candidate)send({type:'ice',sessionId:id,candidate:e.candidate.toJSON()});};
-      peer.onconnectionstatechange=()=>{if(current())notify();};
       try{
+        stream.getTracks().forEach(track=>peer.addTrack(track,stream));
+        await applyVideoParams(peer);
+        if(!current())return;
+        peer.onicecandidate=e=>{if(current()&&e.candidate)send({type:'ice',sessionId:id,candidate:e.candidate.toJSON()});};
+        peer.onconnectionstatechange=()=>{if(current())notify();};
         const description=await peer.createOffer();if(!current())return;
         const cfg=typeof options.getVideoConfig==='function'?options.getVideoConfig():videoEnc;
         const finalDesc=cfg?.bitrate?{type:description.type,sdp:tuneSdpBitrate(description.sdp,cfg.bitrate,cfg.minBitrate)}:description;
         await peer.setLocalDescription(finalDesc);if(!current())return;
-        await applyVideoParams(peer);
+        await applyVideoParams(peer);if(!current())return;
         send({type:'offer',sessionId:id,sdp:peer.localDescription.sdp});
       }catch(err){
         if(current()){close();sessionId='';}
@@ -94,9 +94,13 @@
       start(value,encCfg){epoch++;stream=value;if(encCfg)videoEnc=encCfg;const expected=epoch;close();return enqueue(()=>offer(expected));},
       replaceVideoTrack(track){
         if(!pc||typeof pc.getSenders!=='function'||!track)return Promise.resolve(false);
-        const vSender=pc.getSenders().find(s=>s.track?.kind==='video');
+        const peer=pc,vSender=peer.getSenders().find(s=>s.track?.kind==='video');
         if(!vSender||typeof vSender.replaceTrack!=='function')return Promise.resolve(false);
-        return vSender.replaceTrack(track).then(()=>applyVideoParams(pc)).then(()=>true).catch(()=>false);
+        return vSender.replaceTrack(track).then(async()=>{
+          if(pc!==peer)return false;
+          await applyVideoParams(peer);
+          return pc===peer;
+        }).catch(()=>false);
       },
       getPeer(){return pc;},
       receive(data){
@@ -127,7 +131,8 @@
     let pc=null,sessionId='',epoch=0;
     const pending=new Map(),retired=new Set();
     function retire(id){if(id){retired.add(id);if(retired.size>32)retired.delete(retired.values().next().value);}}
-    function close(){if(pc){const old=pc;pc=null;old.onicecandidate=null;old.ontrack=null;old.onconnectionstatechange=null;old.close();}}
+    function dispose(peer){peer.onicecandidate=null;peer.ontrack=null;peer.onconnectionstatechange=null;peer.close();}
+    function close(){if(pc){const old=pc;pc=null;dispose(old);}}
     function queue(id,candidate){
       if(retired.has(id))return;
       if(!pending.has(id)){if(pending.size>=8)pending.delete(pending.keys().next().value);pending.set(id,[]);}
@@ -141,7 +146,9 @@
           if(expected!==epoch)return;
           const id=sessionKey(data);if(!id||retired.has(id))return;
           if(data.type==='stop'){
-            if(pc&&(!id||id===sessionId)){retire(sessionId);close();sessionId='';options.onStop?.();}return;
+            retire(id);pending.delete(id);
+            if(pc&&id===sessionId){close();sessionId='';options.onStop?.();}
+            return;
           }
           if(data.type==='ice'&&data.candidate){
             if(pc&&id===sessionId&&pc.remoteDescription){try{await pc.addIceCandidate(data.candidate);}catch(_){}}
@@ -150,27 +157,45 @@
           }
           if(data.type!=='offer'||typeof data.sdp!=='string')return;
           if(pc&&id&&id===sessionId)return;
-          // Validate the incoming offer on a candidate PC first so a malformed SDP never tears down a healthy stream.
+          // Keep the current stream while negotiating its replacement.
           const candidate=createPeer();
+          const earlyTracks=[],earlyIce=[];
           let swapped=false;
           const isStale=()=>expected!==epoch||(swapped&&pc!==candidate);
-          candidate.onicecandidate=e=>{if(swapped&&pc===candidate&&expected===epoch&&e.candidate)send({type:'ice',sessionId:id,candidate:e.candidate.toJSON()});};
-          candidate.ontrack=e=>{if(swapped&&pc===candidate&&expected===epoch)options.onTrack?.(e,candidate);};
+          candidate.onicecandidate=e=>{
+            if(isStale()||!e.candidate)return;
+            const packet={type:'ice',sessionId:id,candidate:e.candidate.toJSON()};
+            if(swapped)send(packet);else earlyIce.push(packet);
+          };
+          candidate.ontrack=e=>{
+            if(isStale())return;
+            if(swapped)options.onTrack?.(e,candidate);else earlyTracks.push(e);
+          };
           candidate.onconnectionstatechange=()=>{if(swapped&&pc===candidate&&expected===epoch)options.onState?.(candidate.connectionState,candidate);};
           try{
             await candidate.setRemoteDescription({type:'offer',sdp:data.sdp});
-            if(isStale()){candidate.onicecandidate=null;candidate.ontrack=null;candidate.onconnectionstatechange=null;candidate.close();return;}
+            if(isStale()){dispose(candidate);return;}
+            const queuedIce=pending.get(id)||[];
+            pending.delete(id);
+            for(const ice of queuedIce){
+              try{await candidate.addIceCandidate(ice);}catch(_){}
+              if(isStale()){dispose(candidate);return;}
+            }
+            const answer=await candidate.createAnswer();
+            if(isStale()){dispose(candidate);return;}
+            await candidate.setLocalDescription(answer);
+            if(isStale()){dispose(candidate);return;}
             if(sessionId!==id)retire(sessionId);
             close();
             pc=candidate;sessionId=id;swapped=true;
             options.onConnecting?.();
-            for(const ice of pending.get(id)||[]){try{await candidate.addIceCandidate(ice);}catch(_){}if(isStale())return;}pending.delete(id);
-            const answer=await candidate.createAnswer();if(isStale())return;
-            await candidate.setLocalDescription(answer);if(isStale())return;
+            if(isStale())return;
             send({type:'answer',sessionId:id,sdp:candidate.localDescription.sdp});
+            for(const packet of earlyIce)if(!isStale())send(packet);
+            for(const event of earlyTracks)if(!isStale())options.onTrack?.(event,candidate);
+            if(!isStale()&&candidate.connectionState!=='new')options.onState?.(candidate.connectionState,candidate);
           }catch(err){
-            candidate.onicecandidate=null;candidate.ontrack=null;candidate.onconnectionstatechange=null;
-            candidate.close();
+            dispose(candidate);
             if(swapped&&pc===candidate){pc=null;sessionId='';}
             throw err;
           }

@@ -66,6 +66,114 @@ function baseState(extra = {}) {
   };
 }
 
+function watchPlayerConfirmation() {
+  const channel = 'confirm';
+  const mqtt = makeFakeMqtt();
+  const storage = makeStorage();
+  const status = [];
+  const results = [];
+  const initial = baseState({
+    _authority: { owner: 'director', term: 1 }, _revision: 1, _bpVersion: 0, epoch: 1,
+  });
+  const player = BpAuthority.create({
+    role: 'a', channel, mqtt, storage, key: 'bp', initial,
+    sequence: s => JiuyuBPRules.sequenceFor(s.mode), character: name => ({ name }),
+    onStatus: (message, flags) => status.push({ message, flags }), onCommandResult: result => results.push(result),
+  });
+  const client = mqtt.clients[0];
+  client.triggerConnect();
+  client.echoProbe(channel);
+  assert.equal(player.submit(1, { name: '今汐' }), true);
+  const publish = client.published.at(-1);
+  const command = JSON.parse(publish.payload);
+  const locked = {
+    ...initial, _revision: 2, _bpVersion: 1, epoch: 2, step: 1,
+    p1bans: [{ name: '今汐' }],
+    bpTimeline: [{ operationId: command.id, step: 0, player: 1, phase: 'ban', char: { name: '今汐' } }],
+  };
+  return { channel, storage, status, results, player, client, locked, command, publish };
+}
+
+test('retained BP timeline confirms an exact lock even after its one-slot response was overwritten', () => {
+  const { channel, storage, results, player, client, locked, command } = watchPlayerConfirmation();
+  const latestResult = { 1: { id: 'later-request', accepted: false, reason: '回合或版本已变化' } };
+  const first = { ...locked, bpTimeline: [{ ...locked.bpTimeline[0], operationId: 'another-request' }], _bpResults: latestResult };
+  client.deliver(channel, first, { retain: true });
+  assert.equal(player.hasPendingCommand(), true, 'same character alone does not confirm this request');
+  client.deliver(channel, { ...locked, _revision: 3, _bpResults: latestResult }, { retain: true });
+  assert.equal(player.hasPendingCommand(), false);
+  assert.equal(storage.getItem('bp__command_1'), null);
+  assert.equal(results.at(-1)?.id, command.id);
+  assert.equal(results.at(-1)?.accepted, true);
+});
+
+test('late publish error does not undo an already acknowledged lock on the player UI', () => {
+  const { channel, status, results, player, client, locked, command, publish } = watchPlayerConfirmation();
+  client.deliver(channel, { ...locked, _bpResults: { 1: { id: command.id, accepted: true } } });
+  assert.equal(results.at(-1)?.accepted, true);
+  assert.equal(player.hasPendingCommand(), false);
+  const before = status.length;
+  publish.cb(new Error('late error'));
+  assert.equal(status.length, before, 'late callback must not emit a publishFailed status');
+});
+
+test('missing BP handshake echo reconnects watchers without reacquiring the director', () => {
+  const timers = new Map();
+  let nextTimer = 0;
+  const mqtt = makeFakeMqtt();
+  const ctx = {
+    setTimeout(fn, ms) { const id = ++nextTimer; timers.set(id, { fn, ms }); return id; },
+    clearTimeout(id) { timers.delete(id); },
+  };
+  vm.runInNewContext(fs.readFileSync(path.join(root, 'bp-authority.js'), 'utf8'), ctx);
+  const session = ctx.BpAuthority.create({
+    role: 'director', channel: 'handshake', mqtt, storage: makeStorage(), key: 'bp', initial: baseState(),
+    sequence: s => JiuyuBPRules.sequenceFor(s.mode), character: name => ({ name }),
+  });
+  function expire(ms) {
+    const timer = [...timers].find(([, t]) => t.ms === ms);
+    assert.ok(timer, 'missing timer at ' + ms);
+    timers.delete(timer[0]);
+    timer[1].fn();
+  }
+  const watcher = mqtt.clients.at(-1);
+  watcher.triggerConnect();
+  expire(5000);
+  assert.equal(watcher.connected, false);
+  expire(3000);
+  assert.equal(mqtt.clients.length, 2);
+  session.takeControl();
+  const owner = mqtt.clients.at(-1);
+  owner.triggerConnect();
+  expire(5000);
+  owner.echoProbe('handshake');
+  assert.equal(session.canEdit(), false, 'late echo cannot claim ownership after timeout');
+  assert.equal(timers.size, 0, 'a director must explicitly resume control');
+});
+
+test('authority distinguishes selection previews from committed BP turns for director rendering', () => {
+  const key = 'state';
+  const channel = 'preview_render';
+  const mqtt = makeFakeMqtt();
+  const updates = [];
+  const session = BpAuthority.create({
+    role: 'director', channel, mqtt, storage: makeStorage(), key, initial: baseState(),
+    sequence: s => JiuyuBPRules.sequenceFor(s.mode), character: name => ({ name }),
+    onState: (state, flags) => updates.push({ state, flags }),
+  });
+  session.takeControl();
+  const owner = mqtt.clients.at(-1);
+  owner.triggerConnect();
+  owner.echoProbe(channel);
+  assert.equal(session.preview(1, { name: '今汐' }), true);
+  const preview = updates.at(-1);
+  assert.equal(preview.flags.previewOnly, true);
+  assert.equal(preview.state.step, 0);
+  assert.equal(preview.state.preview.char.name, '今汐');
+  assert.equal(session.commit({ ...preview.state, p1name: '选手 A' }), true);
+  assert.notEqual(updates.at(-1).flags.previewOnly, true);
+});
+
 test('bp-authority: 导播仅预览 pending 时重连或收到同进度新版本不会误冻结', () => {
   const key = 'wuwa_bp_state_test_preview';
   const ch = 'ch_preview_no_freeze';

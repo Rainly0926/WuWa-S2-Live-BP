@@ -198,7 +198,7 @@ test('P1 regression: bp-rules normalizeMode/isDeciderMode and bp-authority rejec
     if (obj._bpSyncProbe) sock.emit('message', t, Buffer.from(payload), { retain: false });
     cb && cb(null);
   };
-  sock.end = () => {};
+  sock.end = () => sock.removeAllListeners();
   const map = new Map();
   const storage = { getItem: k => map.get(k) || null, setItem: (k, v) => map.set(k, v), removeItem: k => map.delete(k) };
   const chars = { 忌炎: { id: 'jy', name: '忌炎' }, 今汐: { id: 'jx', name: '今汐' } };
@@ -242,4 +242,86 @@ test('P1 regression: broadcast ready bans have no diagonal slash, draw.html rese
   const playerHtml = fs.readFileSync(path.join(REPO, 'player.html'), 'utf8');
   assert.doesNotMatch(playerHtml, /fonts\.googleapis\.com/);
   assert.match(playerHtml, /flags\.publishFailed\|\|flags\.turnChanged/);
+  const indexHtml = fs.readFileSync(path.join(REPO, 'index.html'), 'utf8');
+  assert.doesNotMatch(indexHtml, /fonts\.googleapis\.com/);
+});
+
+test('latency regression: server.js caches static media/images/vendor with ETag/304 while keeping API & HTML no-store', async () => {
+  const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'jiuyu-cache-'));
+  try {
+    fs.mkdirSync(path.join(tmpRoot, 'images'), { recursive: true });
+    fs.writeFileSync(path.join(tmpRoot, 'images', 'avatar.png'), Buffer.from('PNGDATA12345'));
+    fs.writeFileSync(path.join(tmpRoot, 'ok.html'), '<h1>ok</h1>', 'utf8');
+    const srv = createDesktopServer({ webRoot: tmpRoot, appDir: tmpRoot, preferredPorts: [0] });
+    const handle = await srv.start();
+    try {
+      const imgRes = await httpReq(handle.port, '/images/avatar.png');
+      assert.equal(imgRes.status, 200);
+      assert.equal(imgRes.headers['cache-control'], 'private, max-age=3600');
+      assert.ok(imgRes.headers.etag);
+
+      const res304 = await httpReq(handle.port, '/images/avatar.png', {
+        headers: { 'If-None-Match': imgRes.headers.etag },
+      });
+      assert.equal(res304.status, 304);
+      assert.equal(res304.body.length, 0);
+
+      const rangeRes = await httpReq(handle.port, '/images/avatar.png', {
+        headers: { 'If-None-Match': imgRes.headers.etag, Range: 'bytes=0-3' },
+      });
+      assert.equal(rangeRes.status, 206);
+      assert.equal(rangeRes.body.toString('utf8'), 'PNGD');
+
+      const htmlRes = await httpReq(handle.port, '/ok.html');
+      assert.equal(htmlRes.headers['cache-control'], 'no-store');
+      const healthRes = await httpReq(handle.port, '/api/health');
+      assert.equal(healthRes.headers['cache-control'], 'no-store');
+    } finally {
+      await handle.close();
+    }
+  } finally {
+    fs.rmSync(tmpRoot, { recursive: true, force: true });
+  }
+});
+
+test('latency regression: sync-security isolates per-topic queues and handles clock rollback in pruneSeen', async () => {
+  const { EventEmitter } = require('node:events');
+  const roles = ['director', 'a', 'b', 'obs'];
+  const keys = {};
+  for (const r of roles) {
+    const p = crypto.generateKeyPairSync('ec', { namedCurve: 'prime256v1' });
+    keys[r] = { pub: p.publicKey.export({ format: 'jwk' }), priv: p.privateKey.export({ format: 'jwk' }) };
+  }
+  const readKey = crypto.randomBytes(32).toString('base64');
+  const cfg = r => ({ version: 1, role: r, readKey, publicKeys: Object.fromEntries(roles.map(k => [k, keys[k].pub])), privateKey: keys[r].priv });
+  const sock = new EventEmitter();
+  sock.connected = true;
+  sock.subscribe = (_t, _o, cb) => cb && cb(null);
+  sock.publish = (_t, _p, _o, cb) => cb && cb(null);
+  sock.end = () => sock.removeAllListeners();
+  const rejected = [];
+  const secure = SyncSecurity.install({ connect: () => sock }, { auth: () => cfg('obs'), channel: () => 'room_q', onRejected: e => rejected.push(e) });
+  const client = secure.connect('wss://broker.emqx.io:8084/mqtt', {});
+  const got = [];
+  client.on('message', (topic, data) => got.push({ topic, text: data.toString() }));
+
+  const validWire = await SyncSecurity.seal('room_q_bp_cmd_p1', JSON.stringify({ _bpPreview: true, id: 'prev_1', player: 1, char: '忌炎' }), { retain: false }, cfg('a'), 'room_q');
+  const origNow = Date.now;
+  try {
+    // Topic A gets invalid JSON, Topic B gets valid signed preview concurrently; clock rolls back between messages
+    sock.emit('message', 'room_q_broadcast_v2', Buffer.from('not-json'), { retain: false });
+    sock.emit('message', 'room_q_bp_cmd_p1', Buffer.from(validWire), { retain: false });
+    await new Promise(r => setTimeout(r, 80));
+    assert.equal(got.length, 1);
+    assert.equal(got[0].topic, 'room_q_bp_cmd_p1');
+    assert.equal(rejected.length, 1);
+    // Simulate clock rollback and replay same valid wire -> must still be deduplicated by seen cache
+    Date.now = () => origNow() - 10000;
+    sock.emit('message', 'room_q_bp_cmd_p1', Buffer.from(validWire), { retain: false });
+    await new Promise(r => setTimeout(r, 50));
+    assert.equal(got.length, 1, 'replayed message after clock rollback must remain rejected');
+  } finally {
+    Date.now = origNow;
+    client.end();
+  }
 });

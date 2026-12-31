@@ -426,7 +426,7 @@
       if (channel && window.mqtt) try {
         const client = mqtt.connect(window.MQTT_BROKER || 'wss://broker.emqx.io:8084/mqtt', {
           clientId: 'wuwa_transition_' + Math.random().toString(36).slice(2),
-          reconnectPeriod: 3000, clean: true
+          reconnectPeriod: 3000, connectTimeout: 10000, keepalive: 20, clean: true
         });
         client.on('connect', () => {
           syncConnected = true;

@@ -529,13 +529,14 @@ body.warmup-cutout #warmup-host .feed-screen{border:2px dashed #ffffff44}
 /* ===== 直播端顶栏：选手圆形头像圈 + 比分胶囊 + 本期解说头像圈（昵称 + 抖音号） ===== */
 .live-scorebar{gap:18px!important}
 .live-brand{width:auto!important;min-width:156px;flex-shrink:0}
-.live-scoreboard-mid{flex:1;min-width:0;display:flex;align-items:center;justify-content:center;gap:22px}
-.live-scoreboard-mid .live-competitor{flex:0 1 auto!important;display:flex;align-items:center;gap:12px!important;min-width:0}
-.live-scoreboard-mid .live-competitor.red{flex-direction:row}
+.live-scoreboard-mid .live-competitor{display:flex;align-items:center;gap:12px!important;min-width:0}
+.live-scoreboard-mid .live-competitor.blue{justify-content:flex-end}
+.live-scoreboard-mid .live-competitor.red{justify-content:flex-start}
 .live-player-avatar{position:relative;width:54px;height:54px;flex:0 0 54px;border-radius:50%;overflow:hidden;border:2px solid #f5c451;background:radial-gradient(circle at 35% 30%,#283c54,#101a28);display:grid;place-items:center;font-size:20px;font-weight:800;color:#ffe6a3;box-shadow:0 0 14px rgba(245,196,81,.32)}
 .live-player-avatar img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
-.live-player-info{display:flex;flex-direction:column;gap:2px;min-width:0}.live-competitor.red .live-player-info{align-items:flex-end;text-align:right}
-.live-player-info>span{font-size:24px;font-weight:800;color:#f3f7ff;max-width:210px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.live-player-info{display:flex;flex-direction:column;gap:2px;min-width:0}
+.live-competitor.blue .live-player-info{text-align:right}
+.live-player-info>span{font-weight:800;overflow-wrap:anywhere}
 .live-team-total{font-size:13px;color:#93adc7;letter-spacing:.5px}.live-team-total strong{font-size:16px;color:var(--side);margin-left:4px;font-variant-numeric:tabular-nums}
 .live-bo-score{display:flex;flex-direction:column;align-items:center;padding:5px 20px;border-radius:10px;background:rgba(14,24,40,.92);border:1px solid rgba(245,196,81,.38);box-shadow:0 0 18px rgba(0,0,0,.45)}
 .live-bo-score small{font-size:11px;letter-spacing:3px;color:#9eb5cb;line-height:1.2}
@@ -955,7 +956,10 @@ body.console-bp .stu-float-nav>strong{width:auto!important;border-bottom:0!impor
   top:auto !important;
   transform:none !important;
   justify-self:center;
-  display:flex;
+  display:grid;
+  grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);
+  width:1050px;
+  max-width:100%;
   align-items:center;
   flex:none !important;
   padding:0 10px;
@@ -1031,7 +1035,7 @@ body.console-bp .stu-float-nav>strong{width:auto!important;border-bottom:0!impor
   font-size:24px !important;
   font-weight:800;
   letter-spacing:.03em;
-  line-height:1.15;
+  line-height:1.05;
 }
 .live-team-total{
   color:#7e93b0;

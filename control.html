@@ -284,7 +284,7 @@ body::before {
 <script src="bp-rules.js"></script>
 <script src="./character-media.js"></script>
 <script src="./fast-tick.js"></script><script src="./mqtt.min.js"></script>
-<script src="sync-security.js"></script><script src="./bp-authority.js"></script>
+<script src="sync-security.js?v=20261231r5"></script><script src="./bp-authority.js?v=20261231r5"></script>
 <script src="./sync-config.js?v=20261024audit"></script>
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="stylesheet" href="broadcast.css?v=20261208wuwa63">
@@ -694,7 +694,7 @@ function publishPendingState(done = () => {}){
       sequence:s=>seqFor(s.mode),
       character:name=>(window.ALL_CHARACTERS||[]).some(c=>c.name===name)?window.getCharInfo(name):null,
       onClient:client=>{mqttClient=client;},
-      onState:next=>{
+      onState:(next,{previewOnly=false}={})=>{
         // 若刷新前遗留的 __conflict_snapshot 与当前权威状态并无实际禁选分歧，且权威引擎未冻结，则自动解除误锁
         if(bpConflict && !bpLastFlags.frozen && next && next.conflict!==true){
           try{
@@ -713,9 +713,11 @@ function publishPendingState(done = () => {}){
         }
         const keepSel=(!next.done&&next.step===S.step&&(next.mode||'ban_pick')===(S.mode||'ban_pick')&&S.selected&&!isCharUsedInState(next,S.selected.name))?S.selected:null;
         S={...next,selected:keepSel};delete S._bpLocalPending;SEQ=seqFor(S.mode);bpAppliedRaw=JSON.stringify(next);bpRemote=JSON.stringify(next);
+        postBpBusState(next);
+        // Hovering/clicking a candidate only changes the broadcast preview.
+        if(previewOnly)return;
         document.getElementById('confirm-btn').disabled=!keepSel;
         document.getElementById('action-selected').textContent=keepSel?(keepSel.name+' ('+(keepSel.en||'')+')'):'— 请在右侧选择角色 —';
-        postBpBusState(next);
         renderAll();
       },
       onStatus:(message,flags)=>{bpReady=flags.ready;bpLastFlags=flags;bpStatus(message);
@@ -749,7 +751,7 @@ function publishPendingState(done = () => {}){
 
   function connect(){
     let transport;
-    try{transport=mqtt.connect(window.MQTT_BROKER||'wss://broker.emqx.io:8084/mqtt',{clientId:'wuwa_control_'+(Math.random()*1e9|0).toString(36),reconnectPeriod:0,clean:true,resubscribe:false});}
+    try{transport=mqtt.connect(window.MQTT_BROKER||'wss://broker.emqx.io:8084/mqtt',{clientId:'wuwa_control_'+(Math.random()*1e9|0).toString(36),reconnectPeriod:0,keepalive:20,connectTimeout:10000,clean:true,resubscribe:false});}
     catch(e){bpReady=false;bpStatus('● 同步连接失败，请检查网络');return;}
     mqttClient=transport;
     transport.on('connect',()=>{
@@ -877,7 +879,11 @@ let lastNotCommitted=0,bpLastFlags={ready:false,owned:false,frozen:false,connect
 function notifyNotCommitted(){
   const now=Date.now();if(now-lastNotCommitted<4000)return;lastNotCommitted=now;
   if(bpAuthoritySession){
-    if(!bpLastFlags.owned&&(bpLastFlags.ready||bpLastFlags.frozen||bpConflict)){showToast('当前为只读模式：请先点击顶部「成为 / 接管主导播」后再操作或裁决');return;}
+    if(!bpLastFlags.owned&&(bpLastFlags.ready||bpLastFlags.frozen||bpConflict||!bpLastFlags.connected)){
+      try{document.getElementById('bp-ownership-banner')?.scrollIntoView?.({behavior:'smooth',block:'center'});}catch(_){}
+      showToast(!bpLastFlags.connected?'主导播已断开：请点击顶部红色横幅「恢复 / 接管主导播」':'当前为只读模式：请先点击顶部「成为 / 接管主导播」后再操作');
+      return;
+    }
     if(bpConflict||bpLastFlags.frozen){
       try{document.getElementById('bp-conflict-banner')?.scrollIntoView?.({behavior:'smooth',block:'center'});}catch(_){}
       showToast('BP 已暂停：请点顶部红色横幅的「维持本机」或「采纳远端」继续');
@@ -979,7 +985,7 @@ function selectCharUI(name){
       if(cur?.phase==='pick')playControlVoiceFallback(S.selected,'pick');
       else stopControlVoice();
       if(bpAuthoritySession?.preview){
-        if(bpAuthoritySession.preview(0,S.selected))postBpBusState(bpAuthoritySession.get());
+        bpAuthoritySession.preview(0,S.selected);
       }else if(cur&&!S.done){
         const next={...S,preview:{step:S.step,player:cur.player,phase:cur.phase,char:S.selected,at:Date.now()}};
         const out=JSON.parse(JSON.stringify(next));delete out.selected;
@@ -1368,7 +1374,7 @@ try{
 setInterval(()=>{if(Date.now()-banWorkerTick>1500){runBackgroundLoop();}},250);
 </script>
 
-<script src="broadcast-runtime.js?v=20261208wuwa63"></script>
+<script src="broadcast-runtime.js?v=20261231r5"></script>
 <script src="console-ui.js?v=20261026console"></script>
 <script src="build-info.js"></script>
 </body>

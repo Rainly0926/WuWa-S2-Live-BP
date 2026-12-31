@@ -192,14 +192,16 @@
        row.append(av,who,sc,pick);grid.append(row);
      });
    }
+  let lastClockText='',lastPmClockText='';
   function renderWaitingClock(){
     const left=window.BroadcastModel.waitingRemaining(state.waitingClock);
     const clock=document.getElementById('warmup-clock');
-    if(clock)clock.textContent=String(Math.floor(left/60)).padStart(2,'0')+':'+String(left%60).padStart(2,'0');
+    if(clock){const nextText=String(Math.floor(left/60)).padStart(2,'0')+':'+String(left%60).padStart(2,'0');if(nextText!==lastClockText){lastClockText=nextText;clock.textContent=nextText;}}
     const pmClock=document.getElementById('pm-countdown');
     if(pmClock){
       const hh=Math.floor(left/3600),mm=Math.floor((left%3600)/60),ss=left%60;
-      pmClock.textContent=String(hh).padStart(2,'0')+':'+String(mm).padStart(2,'0')+':'+String(ss).padStart(2,'0');
+      const nextPm=String(hh).padStart(2,'0')+':'+String(mm).padStart(2,'0')+':'+String(ss).padStart(2,'0');
+      if(nextPm!==lastPmClockText){lastPmClockText=nextPm;pmClock.textContent=nextPm;}
     }
   }
   setInterval(renderWaitingClock,250);

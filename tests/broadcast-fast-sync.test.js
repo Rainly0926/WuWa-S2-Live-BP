@@ -9,16 +9,18 @@ const code = fs.readFileSync(require.resolve('../broadcast-session.js'), 'utf8')
 const key = 'jiuyu_broadcast_v2';
 const inline = (n, ch = 'a') => 'data:image/webp;base64,' + ch.repeat(n - 23);
 
-function boot({ data = new Map(), channel = 'live_fast', role = 'director', autoAck = false } = {}) {
+function boot({ data = new Map(), channel = 'live_fast', role = 'director', autoAck = false, echoProbe = true } = {}) {
   const listeners = {}, events = {}, out = [], timers = [];
+  let connectOpts = null;
   const client = {
     connected: false,
+    end() { this.connected = false; },
     on: (k, f) => { listeners[k] = f; },
     subscribe(_t, _o, f) { f(null); },
     publish(topic, raw, opts, ack) {
       const parsed = JSON.parse(raw);
       if (parsed._syncProbe) {
-        listeners.message(topic, Buffer.from(raw), { retain: false });
+        if (echoProbe) listeners.message(topic, Buffer.from(raw), { retain: false });
         ack?.();
         return;
       }
@@ -26,7 +28,7 @@ function boot({ data = new Map(), channel = 'live_fast', role = 'director', auto
       if (autoAck) ack?.();
     }
   };
-  const win = { BroadcastModel: M, SYNC_CHANNEL: channel, SYNC_AUTH: { role }, mqtt: { connect: () => client } };
+  const win = { BroadcastModel: M, SYNC_CHANNEL: channel, SYNC_AUTH: { role }, mqtt: { connect: (_url, opts) => { connectOpts = opts; return client; } } };
   let tid = 0;
   vm.runInNewContext(code, {
     window: win, mqtt: win.mqtt, Date, TextEncoder, JSON, Set,
@@ -37,6 +39,7 @@ function boot({ data = new Map(), channel = 'live_fast', role = 'director', auto
   });
   return {
     api: win.BroadcastSession, out, data, events, listeners, timers,
+    getConnectOpts: () => connectOpts,
     connect() { client.connected = true; listeners.connect(); },
     receive(raw, retain = false) { listeners.message(channel + '_broadcast_v2', Buffer.from(raw), { retain }); },
   };
@@ -67,6 +70,41 @@ test('multi-tab director (studio + control) does not duplicate-publish on storag
     if (!t.cleared) t.fn();
   }
   assert.equal(control.out.length, 0);
+});
+
+test('fast patch retry keeps the newest scene when several callbacks fail out of order', () => {
+  const studio = boot();
+  const obs = boot({ role: 'obs' });
+  studio.connect();
+  obs.connect();
+  studio.out.forEach(m => m.ack?.());
+  studio.out.length = 0;
+  studio.api.set({ p1avatar: inline(55000, 'A') });
+  obs.receive(studio.out[0].body, true);
+
+  const clicks = ['versus', 'ready', 'result'];
+  for (const scene of clicks) studio.api.set({ scene }, { force: true });
+  const fast = studio.out.filter(m => m.parsed._fastPatch);
+  assert.equal(fast.length, clicks.length);
+  for (const i of [1, 0, 2]) fast[i].ack(new Error('delayed send failure'));
+  studio.timers.find(t => !t.cleared && t.ms === 250).fn();
+  const retry = studio.out.at(-1);
+  obs.receive(retry.body);
+  assert.equal(obs.api.get().scene, 'result');
+});
+
+test('broadcast keeps queued edits while reconnecting after a missing probe echo', () => {
+  const studio = boot({ echoProbe: false });
+  studio.connect();
+  studio.api.set({ scene: 'ready' });
+  assert.equal(studio.api.syncInfo().ready, false);
+  assert.equal(studio.out.length, 0);
+  const deadline = studio.timers.find(t => !t.cleared && t.ms === 5000);
+  assert.ok(deadline, 'a connected socket without a probe echo has a deadline');
+  deadline.fn();
+  assert.ok(studio.timers.some(t => !t.cleared && t.ms === 3000));
+  assert.equal(studio.api.get().scene, 'ready');
+  assert.equal(studio.api.syncInfo().pending, true);
 });
 
 test('stale non-retained MQTT echo while in-flight or recently ACKed does NOT cause re-publish ping-pong loop', () => {
@@ -221,4 +259,118 @@ test('force scene re-click bumps version and rebroadcasts QoS1 fastPatch even wh
   assert.equal(offlineStudio.out[0].opts.qos, 1);
   assert.equal(offlineStudio.out[0].parsed.values.scene, 'predict');
   assert.equal(offlineStudio.out[1].opts.retain, true);
+});
+
+test('a failed scene fast patch retries before an unacknowledged heavy snapshot', () => {
+  const studio = boot();
+  const obs = boot({ role: 'obs' });
+  studio.connect();
+  obs.connect();
+  studio.out.forEach(m => m.ack?.());
+  studio.out.length = 0;
+  studio.api.set({ p1avatar: inline(55000, 'A') });
+  const full = studio.out.find(m=>m.opts.retain);
+  assert.ok(full, 'a heavy snapshot must still be awaiting acknowledgement');
+  obs.receive(full.body, true);
+  assert.equal(studio.api.set({ scene: 'ready' }, { force: true }), true);
+  const first = studio.out.at(-1);
+  assert.equal(first.parsed._fastPatch, 1);
+  first.ack(new Error('temporary send failure'));
+
+  const retryTimer = studio.timers.find(t => !t.cleared && t.ms <= 1000);
+  assert.ok(retryTimer, 'retry must be scheduled without waiting on the full snapshot');
+  retryTimer.fn();
+  const retry = studio.out.at(-1);
+  assert.notEqual(retry, first);
+  assert.equal(retry.parsed._fastPatch, 1);
+  obs.receive(retry.body);
+  assert.equal(obs.api.get().scene, 'ready');
+  assert.equal(obs.api.get().p1avatar.length, 55000);
+  retry.ack(new Error('still offline'));
+  assert.equal(studio.timers.filter(t => t.ms <= 1000).length, 1);
+});
+
+test('a small retained update without echo or ACK times out without losing the edit', () => {
+  const studio = boot();
+  studio.connect();
+  studio.out.forEach(m=>m.ack?.());
+  studio.api.set({ scene:'ready' },{force:true});
+  const watchdog=studio.timers.find(t=>!t.cleared&&t.ms===15000);
+  assert.ok(watchdog);
+  watchdog.fn();
+  assert.equal(studio.api.syncInfo().ready,false);
+  assert.equal(studio.api.syncInfo().pending,true);
+  assert.equal(studio.api.get().scene,'ready');
+});
+
+test('a matching broker echo releases the heavy queue even if MQTT PUBACK is missing', () => {
+  const studio=boot();
+  studio.connect();
+  studio.out.forEach(m=>m.ack?.());
+  studio.out.length=0;
+  studio.api.set({p1avatar:inline(55000,'A')});
+  const first=studio.out[0];
+  studio.api.set({p1avatar:inline(55000,'B')});
+  assert.equal(studio.out.length,1);
+  studio.receive(first.body);
+  assert.equal(studio.out.length,2);
+  const latest=studio.out[1];
+  assert.equal(latest.parsed.p1avatar,inline(55000,'B'));
+  studio.receive(latest.body);
+  assert.equal(studio.api.syncInfo().phase,'sent');
+  assert.ok(!studio.timers.some(t=>!t.cleared&&t.ms===15000));
+});
+
+test('broadcast-session sets bounded connectTimeout/keepalive and invalidates read cache on external storage change', () => {
+  const shared = new Map();
+  const studio = boot({ data: shared, autoAck: true });
+  assert.equal(studio.getConnectOpts().connectTimeout, 10000);
+  assert.equal(studio.getConnectOpts().keepalive, 20);
+  studio.connect();
+  studio.api.set({ scene: 'versus' });
+  assert.equal(studio.api.get().scene, 'versus');
+  const nextEnv = JSON.parse(shared.get(key));
+  nextEnv.scene = 'result';
+  nextEnv.revision = (nextEnv.revision || 0) + 10;
+  nextEnv._sync.versions.scene = [nextEnv.revision, 'ext_tab'];
+  const nextRaw = JSON.stringify(nextEnv);
+  shared.set(key, nextRaw);
+  studio.events.storage({ key, newValue: nextRaw });
+  assert.equal(studio.api.get().scene, 'result');
+});
+
+test('debouncePublish coalesces rapid matrix score keystrokes into 1 fastPatch + 1 snapshot while keeping local state synchronous', () => {
+  const studio = boot({ autoAck: true });
+  studio.connect();
+  studio.api.set({ p1avatar: inline(55000, 'A'), p2avatar: inline(55000, 'B') });
+  studio.out.length = 0;
+
+  for (const val of [4, 49, 499, 4996]) {
+    assert.equal(studio.api.set(cur => ({
+      teamStats1: cur.teamStats1.map((t, i) => i === 0 ? { ...t, score: val } : t),
+    }), { debouncePublish: 350 }), true);
+    assert.equal(studio.api.get().teamStats1[0].score, val);
+  }
+  // Zero MQTT publishes burst during rapid typing
+  assert.equal(studio.out.length, 0);
+  // Fire the single active 350ms debounce timer
+  const debTimers = studio.timers.filter(t => !t.cleared && t.ms === 350);
+  assert.equal(debTimers.length, 1);
+  debTimers[0].fn();
+  assert.equal(studio.out.length, 2);
+  assert.equal(studio.out[0].parsed._fastPatch, 1);
+  assert.equal(studio.out[0].parsed.values['teamStats1.0.score'], 4996);
+  assert.equal(studio.out[1].opts.retain, true);
+  assert.equal(studio.out[1].parsed.teamStats1[0].score, 4996);
+
+  // Explicit flushPublish triggers immediately before timer expires
+  studio.out.length = 0;
+  studio.api.set(cur => ({
+    teamStats1: cur.teamStats1.map((t, i) => i === 1 ? { ...t, score: 3346 } : t),
+  }), { debouncePublish: 350 });
+  assert.equal(studio.out.length, 0);
+  assert.equal(studio.api.flushPublish(), true);
+  assert.equal(studio.out.length, 2);
+  assert.equal(studio.out[0].parsed.values['teamStats1.1.score'], 3346);
+  assert.equal(studio.out[1].parsed.teamStats1[1].score, 3346);
 });

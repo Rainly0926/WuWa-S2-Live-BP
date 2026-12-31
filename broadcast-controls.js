@@ -278,10 +278,10 @@
     }
   });
   host.querySelectorAll('[data-source]').forEach(b=>b.onclick=()=>window.BroadcastSession.set({activeSource:Number(b.dataset.source)},{force:true}));
-  let waitingDraft=false;
+  let waitingDraft=false,latestSessionState=window.BroadcastSession.get();
   document.getElementById('waiting-duration').oninput=()=>waitingDraft=true;
   function waitingDisplay(){
-    const c=window.BroadcastSession.get().waitingClock,left=window.BroadcastModel.waitingRemaining(c);
+    const c=latestSessionState.waitingClock,left=window.BroadcastModel.waitingRemaining(c);
     document.getElementById('waiting-time').textContent=String(Math.floor(left/60)).padStart(2,'0')+':'+String(left%60).padStart(2,'0');
     document.getElementById('waiting-start').disabled=c.startedAt!==null&&left>0;
     document.getElementById('waiting-pause').disabled=c.startedAt===null||left===0;
@@ -589,11 +589,12 @@
         feedback.textContent=(p===1?'A':'B')+' 方第 '+t+' 队请输入完整的非负数，原比分保持不变。';return;
       }
       input.setAttribute('aria-invalid','false');teamScoreDirty.delete(id);
-      const saved=window.BroadcastSession.set(current=>({['teamStats'+p]:current['teamStats'+p].map((team,i)=>i===t-1?{...team,score}:team)}));
+      const saved=window.BroadcastSession.set(current=>({['teamStats'+p]:current['teamStats'+p].map((team,i)=>i===t-1?{...team,score}:team)}),{debouncePublish:350});
       if(saved===false){teamScoreDirty.add(id);feedback.textContent='本地保存失败，请检查存储空间后重新输入。';return;}
       feedback.textContent=(p===1?'A':'B')+' 方第 '+t+' 队比分已实时更新'+(score===null?'（未录入）。':'。');
     };
     input.onblur=()=>{
+      window.BroadcastSession.flushPublish?.();
       if(!teamScoreDirty.has(id))input.value=window.BroadcastSession.get()['teamStats'+p][t-1].score??'';
     };
   }
@@ -825,11 +826,23 @@
       }
     };
     const vIn=document.getElementById('stu-live-vol-'+p);
-    if(vIn)vIn.oninput=()=>{
-      const pct=Math.max(0,Math.min(100,Number(vIn.value)||0));
-      const pctEl=document.getElementById('stu-live-pct-'+p);if(pctEl)pctEl.textContent=pct+'%';
-      window.BroadcastSession.set({...(pct>0?{muteLiveAudio:false}:{}),['liveVol'+p]:pct/100,['liveMuted'+p]:pct===0});
-    };
+    if(vIn){
+      let volTimer=null;
+      const commitVol=()=>{
+        if(volTimer!==null){clearTimeout(volTimer);volTimer=null;}
+        const pct=Math.max(0,Math.min(100,Number(vIn.value)||0));
+        window.BroadcastSession.set({...(pct>0?{muteLiveAudio:false}:{}),['liveVol'+p]:pct/100,['liveMuted'+p]:pct===0});
+      };
+      vIn.oninput=()=>{
+        const pct=Math.max(0,Math.min(100,Number(vIn.value)||0));
+        const pctEl=document.getElementById('stu-live-pct-'+p);if(pctEl)pctEl.textContent=pct+'%';
+        if(typeof setTimeout==='function'){
+          if(volTimer!==null)clearTimeout(volTimer);
+          volTimer=setTimeout(commitVol,120);
+        }else commitVol();
+      };
+      vIn.onchange=commitVol;
+    }
     const rBtn=host.querySelector('[data-av-reload="'+p+'"]');
     if(rBtn)rBtn.onclick=()=>{
       const s=window.BroadcastSession.get(),src=s['source'+p];
@@ -1124,7 +1137,21 @@
     }catch(err){msg('无法加载头像：'+err.message);}finally{if(url)URL.revokeObjectURL(url);e.target.value='';}
   });
   const cutout=document.getElementById('warmup-cutout');if(cutout)cutout.onchange=()=>window.BroadcastSession.set({warmupCutout:cutout.checked});
-  document.getElementById('show-volume').oninput=e=>window.BroadcastSession.set({volume:Number(e.target.value)});
+  {
+    const showVolEl=document.getElementById('show-volume');
+    let showVolTimer=null;
+    const commitShowVol=()=>{
+      if(showVolTimer!==null){clearTimeout(showVolTimer);showVolTimer=null;}
+      window.BroadcastSession.set({volume:Number(showVolEl.value)});
+    };
+    showVolEl.oninput=()=>{
+      if(typeof setTimeout==='function'){
+        if(showVolTimer!==null)clearTimeout(showVolTimer);
+        showVolTimer=setTimeout(commitShowVol,120);
+      }else commitShowVol();
+    };
+    showVolEl.onchange=commitShowVol;
+  }
   document.getElementById('enable-audio').onclick=async()=>{
     try{await window.JiuyuSFX.unlock();window.dispatchEvent(new Event('jiuyu-audio-unlock'));msg('本页面音效已启用；纯净播出页也需单独启用。');}catch(e){msg('音效未能启用，请检查浏览器设置。');}
   };
@@ -1283,7 +1310,17 @@
     window.BroadcastSession.set({['squad'+p]:t});
     msg((p===1?'A':'B')+' 方当前队伍已设为第 '+t+' 队');
   });
-  function readBpStateObj(){try{return JSON.parse(localStorage.getItem((window.BP_STATE_KEY||'wuwa_bp_state'))||'{}')||{};}catch(e){return {};}}
+  let cachedBpRaw=null,cachedBpObj={};
+  function readBpStateObj(){
+    try{
+      const raw=localStorage.getItem((window.BP_STATE_KEY||'wuwa_bp_state'));
+      if(!raw){cachedBpRaw=null;cachedBpObj={};return cachedBpObj;}
+      if(raw===cachedBpRaw)return cachedBpObj;
+      const parsed=JSON.parse(raw);
+      cachedBpRaw=raw;cachedBpObj=parsed&&typeof parsed==='object'?parsed:{};
+      return cachedBpObj;
+    }catch(e){return {};}
+  }
   function effectiveMatchScores(s,bp){
     const bTs=Number(s?.matchScoreAt)||0,bpTs=Number(bp?.scoreUpdatedAt)||0;
     if(bpTs>bTs)return [Number(bp?.scoreP1)||0,Number(bp?.scoreP2)||0];
@@ -2016,6 +2053,7 @@
   };
 
   window.BroadcastSession.subscribe((s,status)=>{
+    latestSessionState=s;
     if(flowScenes.has(s.scene))lastFlowScene=s.scene;
     host.querySelectorAll('[data-scene]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.scene===s.scene)));
     (host.querySelectorAll?.('[data-float-scene]')||[]).forEach(b=>{
@@ -2159,7 +2197,9 @@
     document.getElementById('show-volume').value=s.volume;
     document.getElementById('show-sync').textContent=status+' · 当前：'+({prematch:'赛前候场大屏',bp:'BP 选角',versus:'BP结束 PK页面',warmup:'选手热身',predict:'比分预测',ready:'比赛实况',result:'本场赛果',schedule_today:'今日赛程',schedule_future:'未来赛程',promotion:'选手晋级'}[s.scene]||s.scene);
   });
-  function updateSourceNames(){try{const s=readBpStateObj(),bs=window.BroadcastSession.get();renderMatchScoreInputs(bs,s);for(const p of [1,2]){const name=s['p'+p+'name']||'玩家'+(p===1?'一':'二');const b=host.querySelector('[data-source="'+p+'"]');b.textContent=(p===1?'A':'B')+' · '+name+' · '+(bs.activeSource===p?'当前直播':'切换直播');document.getElementById('team-player-'+p).textContent=(p===1?'A':'B')+' · '+name;document.getElementById('score-player-'+p).textContent=(p===1?'A':'B')+' · '+name;const at=document.getElementById('stu-avatar-title-'+p);if(at)at.textContent=(p===1?'A':'B')+' 方 · '+name;const ai=document.getElementById('avatar-preview-init-'+p);if(ai)ai.textContent=Array.from(name).slice(0,1).join('');(host.querySelectorAll?.('[data-plat-owner="'+p+'"]')||[]).forEach(el=>{const caption=(p===1?'A':'B')+' 方 · '+name;if(el.textContent!==caption)el.textContent=caption;});}}catch(e){}}
-  function updateNamesAndContext(){updateSourceNames();renderAttemptContext(window.BroadcastSession.get());updateBpDirectorBanner();}
-  window.BroadcastSession.subscribe(updateNamesAndContext);addEventListener('storage',updateNamesAndContext);setInterval(updateNamesAndContext,500);
+  let lastSourceNamesSig='';
+  function setTextIfChanged(el,val){if(el&&el.textContent!==val)el.textContent=val;}
+  function updateSourceNames(force=false){try{const s=readBpStateObj(),bs=latestSessionState,sig=[cachedBpRaw||'',bs?.activeSource||'',bs?.matchScore1??'',bs?.matchScore2??'',bs?.matchScoreTouched?'1':'0',s?.scoreP1??'',s?.scoreP2??''].join('|');if(!force&&sig===lastSourceNamesSig)return;lastSourceNamesSig=sig;renderMatchScoreInputs(bs,s);for(const p of [1,2]){const name=s['p'+p+'name']||'玩家'+(p===1?'一':'二');const b=host.querySelector('[data-source="'+p+'"]');setTextIfChanged(b,(p===1?'A':'B')+' · '+name+' · '+(bs.activeSource===p?'当前直播':'切换直播'));setTextIfChanged(document.getElementById('team-player-'+p),(p===1?'A':'B')+' · '+name);setTextIfChanged(document.getElementById('score-player-'+p),(p===1?'A':'B')+' · '+name);setTextIfChanged(document.getElementById('stu-avatar-title-'+p),(p===1?'A':'B')+' 方 · '+name);setTextIfChanged(document.getElementById('avatar-preview-init-'+p),Array.from(name).slice(0,1).join(''));(host.querySelectorAll?.('[data-plat-owner="'+p+'"]')||[]).forEach(el=>{setTextIfChanged(el,(p===1?'A':'B')+' 方 · '+name);});}}catch(e){}}
+  function updateNamesAndContext(){updateSourceNames();renderAttemptContext(latestSessionState);updateBpDirectorBanner();}
+  window.BroadcastSession.subscribe(s=>{latestSessionState=s;updateNamesAndContext();});addEventListener('storage',updateNamesAndContext);setInterval(updateNamesAndContext,500);
 })();

@@ -26,10 +26,17 @@
       return { name, handle, avatar, score1, score2, enabled };
     });
   }
+  const VALID_AVATAR_CACHE=new Map(),VALID_POSTER_CACHE=new Map(),MAX_IMG_CACHE=64;
+  function rememberValid(cache,value){
+    if(cache.size>=MAX_IMG_CACHE)cache.delete(cache.keys().next().value);
+    cache.set(value,true);
+    return value;
+  }
   function safeAvatar(value){
     if(typeof value !== 'string' || value.length > 70000) return '';
     const s = value.trim();
-    if(/^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(s)) return s;
+    if(VALID_AVATAR_CACHE.has(s)) return s;
+    if(/^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(s)) return rememberValid(VALID_AVATAR_CACHE,s);
     if(/^https:\/\/[^\s<>"']+$/.test(s)) return s;
     if(/^(?:\.\/)?[\p{L}\p{N}_ .\/-]+\.(?:png|jpe?g|webp)$/iu.test(s) && !s.startsWith('/') && !s.includes('..')) return s;
     return '';
@@ -37,7 +44,8 @@
   function safePoster(value){
     if(typeof value !== 'string' || value.length > 96000) return '';
     const s = value.trim();
-    if(/^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(s)) return s;
+    if(VALID_POSTER_CACHE.has(s)) return s;
+    if(/^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(s)) return rememberValid(VALID_POSTER_CACHE,s);
     if(/^https:\/\/[^\s<>"']+$/.test(s)) return s;
     if(/^(?:\.\/)?[\p{L}\p{N}_ .\/-]+\.(?:png|jpe?g|webp)$/iu.test(s) && !s.startsWith('/') && !s.includes('..')) return s;
     return '';
@@ -324,7 +332,9 @@
         }
         put(state,path,counterValue(counters[path]));
       }else{
-        const va=at(a.state,path),vb=at(b.state,path);put(state,path,cmp>0?va:cmp<0?vb:JSON.stringify(va)>=JSON.stringify(vb)?va:vb);
+        const va=at(a.state,path),vb=at(b.state,path);
+        const picked=cmp>0?va:cmp<0?vb:va===vb?va:(JSON.stringify(va)>=JSON.stringify(vb)?va:vb);
+        put(state,path,picked);
       }
     }
     state.revision=Math.max(a.state.revision,b.state.revision);
@@ -335,10 +345,11 @@
     const desired=update(base.state,patch,clock);let changed=false;
     const forced=forceFields&&typeof forceFields==='object'?(forceFields instanceof Set?forceFields:new Set(forceFields)):null;
     for(const path of fields){
-      const valChanged=JSON.stringify(at(base.state,path))!==JSON.stringify(at(desired,path));
+      const prevVal=at(base.state,path),nextVal=at(desired,path);
+      const valChanged=prevVal!==nextVal&&JSON.stringify(prevVal)!==JSON.stringify(nextVal);
       if(valChanged||(forced&&forced.has(path))){
-        changed=true;next.versions[path]=[clock,actor];put(next.state,path,at(desired,path));
-        if(limitOf(path))next.counters[path]={reset:[clock,actor],base:at(desired,path),used:{}};
+        changed=true;next.versions[path]=[clock,actor];put(next.state,path,nextVal);
+        if(limitOf(path))next.counters[path]={reset:[clock,actor],base:nextVal,used:{}};
       }
     }
     if(!changed)return base;
@@ -436,11 +447,38 @@
   const writable=!window.SYNC_AUTH||window.SYNC_AUTH.role==='director';
   const listeners=new Set();
   let netStatus=topic?'远程同步连接中':'本机同步模式',status=netStatus;
-  function read(){try{const raw=localStorage.getItem(key);return raw?S.decode(JSON.parse(raw)):null;}catch(e){return null;}}
+  let lastReadRaw=null,lastReadEncoded=null;
+  const fpCache=new WeakMap();
+  function fpOf(value){
+    if(!value||typeof value!=='object')return S.fingerprint(value);
+    if(!fpCache.has(value))fpCache.set(value,S.fingerprint(value));
+    return fpCache.get(value);
+  }
+  function read(){
+    try{
+      const raw=localStorage.getItem(key);
+      if(!raw){lastReadRaw=null;lastReadEncoded=null;return null;}
+      if(raw===lastReadRaw&&lastReadEncoded)return S.decode(lastReadEncoded);
+      const parsed=JSON.parse(raw);
+      lastReadRaw=raw;lastReadEncoded=parsed;
+      return S.decode(parsed);
+    }catch(e){return null;}
+  }
   env=read()||(()=>{try{return S.decode(JSON.parse(localStorage.getItem(legacyKey)||'{}'));}catch(e){return env;}})();
   let blocked=null,writeFailed=false,sendFailed=false,confirmed=false;
-  let inFlight=null,inFlightTimer=null,lastAckedWire='',lastAckedAt=0,storageSendTimer=null,pendingFastPatch=null;
+  let inFlight=null,inFlightTimer=null,lastAckedWire='',lastAckedAt=0,storageSendTimer=null,pendingFastPatch=null,fastRetryTimer=null,publishDebounceTimer=null,publishDebounceBase=null;
   const FAST_PATCH_THRESHOLD=12000;
+  function clearPublishDebounce(){
+    if(publishDebounceTimer!==null&&typeof clearTimeout==='function')clearTimeout(publishDebounceTimer);
+    publishDebounceTimer=null;
+    publishDebounceBase=null;
+  }
+  function flushDebouncedPublish(fallbackBase,nextEnv){
+    const base=publishDebounceBase||fallbackBase;
+    clearPublishDebounce();
+    sendFastPatch(base,nextEnv);
+    send();
+  }
   const INFLIGHT_TIMEOUT_MS=15000;
   function clearInFlightTimer(){
     if(inFlightTimer!==null&&typeof clearTimeout==='function'){clearTimeout(inFlightTimer);inFlightTimer=null;}
@@ -454,7 +492,7 @@
     storageSendTimer=setTimeout(()=>{
       storageSendTimer=null;
       const latest=read();
-      if(latest&&latest.pending&&S.fingerprint(latest)===S.fingerprint(env)&&env.pending)send();
+      if(latest&&latest.pending&&fpOf(latest)===fpOf(env)&&env.pending)send();
     },4500);
   }
   const measured=new WeakMap();
@@ -482,28 +520,47 @@
   }
   function notify(){listeners.forEach(fn=>fn(M.normalize(env.state),status));}
   function persist(next){
-    try{localStorage.setItem(key,JSON.stringify(S.encode(next,true)));writeFailed=false;return true;}
-    catch(e){writeFailed=true;status='保存失败：本地空间不足或存储不可用';notify();return false;}
+    try{
+      const encoded=S.encode(next,true),raw=JSON.stringify(encoded);
+      localStorage.setItem(key,raw);
+      lastReadRaw=raw;lastReadEncoded=encoded;
+      writeFailed=false;return true;
+    }catch(e){writeFailed=true;status='保存失败：本地空间不足或存储不可用';notify();return false;}
   }
   function mergeFastPatch(prev,next){
     if(!next)return prev;
     if(!prev)return next;
-    const values={...prev.values,...next.values};
-    const versions={...prev.versions,...next.versions};
-    const counters={...(prev.counters||{}),...(next.counters||{})};
+    const values={...prev.values};
+    const versions={...prev.versions};
+    const counters={...prev.counters};
+    for(const [field,stamp] of Object.entries(next.versions)){
+      const existing=versions[field];
+      // A publish callback can arrive after a later edit has already been queued.
+      if(existing&&(stamp[0]<existing[0]||(stamp[0]===existing[0]&&stamp[1]<existing[1])))continue;
+      versions[field]=stamp;
+      values[field]=next.values[field];
+      if(next.counters?.[field])counters[field]=next.counters[field];
+    }
     const out={_fastPatch:1,revision:Math.max(prev.revision||0,next.revision||0),values,versions};
     if(Object.keys(counters).length)out.counters=counters;
     return out;
   }
-  function flushFastPatch(){
+  function flushFastPatch(allowRetry=true){
     if(!writable||!ready||!client?.connected||!pendingFastPatch)return;
     const patch=pendingFastPatch,transport=client;
     pendingFastPatch=null;
+    function requeue(error){
+      if(!error||transport!==client)return;
+      pendingFastPatch=mergeFastPatch(patch,pendingFastPatch);
+      if(!allowRetry||fastRetryTimer!==null||typeof setTimeout!=='function')return;
+      fastRetryTimer=setTimeout(()=>{
+        fastRetryTimer=null;
+        if(transport===client)flushFastPatch(false);
+      },250);
+    }
     try{
-      transport.publish(topic,JSON.stringify(patch),{qos:1,retain:false},err=>{
-        if(err&&transport===client)pendingFastPatch=mergeFastPatch(patch,pendingFastPatch);
-      });
-    }catch(_){pendingFastPatch=mergeFastPatch(patch,pendingFastPatch);}
+      transport.publish(topic,JSON.stringify(patch),{qos:1,retain:false},requeue);
+    }catch(error){requeue(error);}
   }
   function sendFastPatch(base,next){
     if(!writable||typeof S.extractPatch!=='function')return;
@@ -517,7 +574,7 @@
     if(!writable||!ready||!client?.connected||!env.pending)return;
     const info=sizeOf(env);
     if(info.bytes>info.limit)return;
-    const payload=S.fingerprint(env),transport=client;
+    const payload=fpOf(env),transport=client;
     if(inFlight&&inFlight.transport===transport&&inFlight.startedAt&&(Date.now()-inFlight.startedAt)>INFLIGHT_TIMEOUT_MS){
       dropAndRetry(transport,'远程同步发送超时，正在重连重发');
       return;
@@ -531,7 +588,7 @@
     clearInFlightTimer();
     const ticket={transport,payload,bytes:info.bytes,startedAt:Date.now()};
     inFlight=ticket;
-    if(info.bytes>FAST_PATCH_THRESHOLD&&typeof setTimeout==='function'){
+    if(typeof setTimeout==='function'){
       inFlightTimer=setTimeout(()=>{
         inFlightTimer=null;
         if(inFlight===ticket&&client===transport)dropAndRetry(transport,'远程同步发送超时，正在重连重发');
@@ -542,8 +599,8 @@
       if(wasActive){inFlight=null;clearInFlightTimer();}
       if(transport!==client)return;
       const stored=read();
-      const curPayload=S.fingerprint(env);
-      if(!stored||S.fingerprint(stored)!==payload||curPayload!==payload){
+      const curPayload=fpOf(env);
+      if(!stored||fpOf(stored)!==payload||curPayload!==payload){
         // 若发送期间产生了更新的状态，立刻续发最新一帧
         if(wasActive&&env.pending&&curPayload!==payload)send();
         return;
@@ -572,24 +629,27 @@
     }
     if(!data||!M.scenes.includes(data.scene)||!Number.isSafeInteger(data.revision)||data.revision<0)return;
     const incoming=S.decode(data),stored=read(),base=stored?S.merge(env,stored):env;
-    const baseWire=S.fingerprint(base),next=S.merge(base,incoming),wire=S.fingerprint(next),remoteWire=S.fingerprint(incoming);
+    const baseWire=fpOf(base),next=S.merge(base,incoming),wire=fpOf(next),remoteWire=fpOf(incoming);
+    const echoedInFlight=!fromStorage&&inFlight?.transport===client&&inFlight?.payload===remoteWire;
+    if(echoedInFlight){inFlight=null;clearInFlightTimer();}
     // 非 retained 的迟到旧回显（没有任何新字段且本机已发/正在发更新快照）绝不重新置 pending=true，彻底杜绝发送中<->已连接死循环
     const isStaleLiveEcho=!fromStorage&&ready&&!packet?.retain&&wire===baseWire&&wire!==remoteWire&&(
-      (inFlight&&inFlight.transport===client&&inFlight.payload===wire)||
+      echoedInFlight||(inFlight&&inFlight.transport===client&&inFlight.payload===wire)||
       (lastAckedWire===wire&&(Date.now()-lastAckedAt)<15000)
     );
-    if(isStaleLiveEcho)return;
+    if(isStaleLiveEcho){if(echoedInFlight)send();return;}
     next.pending=writable&&(wire===remoteWire?(fromStorage?incoming.pending:false):true);
-    if(wire===S.fingerprint(env)&&next.pending===env.pending){
+    if(wire===fpOf(env)&&next.pending===env.pending){
       // Matching retained data after a reload confirms this exact snapshot
       // even if no local content changed. Local storage alone proves no delivery.
       if(!fromStorage&&!confirmed&&!next.pending&&wire===remoteWire){confirmed=true;lastAckedWire=wire;lastAckedAt=Date.now();clearStorageSendTimer();notify();}
+      if(echoedInFlight&&env.pending)send();
       return;
     }
     sendFailed=false;
     confirmed=!fromStorage&&!next.pending&&wire===remoteWire;
     if(confirmed){lastAckedWire=wire;lastAckedAt=Date.now();clearStorageSendTimer();}
-    if(fromStorage&&stored&&wire===S.fingerprint(stored)){
+    if(fromStorage&&stored&&wire===fpOf(stored)){
       env={...next,pending:writable&&stored.pending};status=netStatus;notify();
       // 同浏览器另一标签（如 studio.html）刚写入 pending=true 时由写入标签自己发送；
       // 本标签（如 control.html）不抢发重复 200KB 大包，仅挂 4.5s 兜底重发防止写入标签意外关闭。
@@ -611,7 +671,7 @@
     const forceFields=opts&&opts.force&&changes&&typeof changes==='object'?Object.keys(changes):null;
     return S.edit(base,changes,actor,Date.now(),forceFields);
   }
-  function commit(makeNext){
+  function commit(makeNext,opts=null){
     if(!writable){status='只读身份：比分与场景由主导播控制';notify();return false;}
     const base=currentBase(),next=makeNext(base);
     if(next===null)return false;
@@ -621,12 +681,28 @@
       notify();return false;
     }
     if(!persist(next))return false;
-    env=next;sendFailed=false;confirmed=false;clearStorageSendTimer();status=netStatus;notify();sendFastPatch(base,next);send();return true;
+    env=next;sendFailed=false;confirmed=false;clearStorageSendTimer();status=netStatus;notify();
+    const waitMs=Number(opts?.debouncePublish)||0;
+    if(waitMs>0&&typeof setTimeout==='function'){
+      if(publishDebounceBase===null)publishDebounceBase=base;
+      if(publishDebounceTimer!==null&&typeof clearTimeout==='function')clearTimeout(publishDebounceTimer);
+      publishDebounceTimer=setTimeout(()=>{
+        publishDebounceTimer=null;
+        const firstBase=publishDebounceBase||base;
+        publishDebounceBase=null;
+        sendFastPatch(firstBase,env);
+        send();
+      },Math.min(1000,waitMs));
+      return true;
+    }
+    flushDebouncedPublish(base,next);
+    return true;
   }
   window.BroadcastSession={
     get:()=>M.normalize(env.state),
     subscribe(fn){listeners.add(fn);fn(M.normalize(env.state),status);return ()=>listeners.delete(fn);},
     syncInfo,
+    flushPublish(){if(publishDebounceTimer!==null){flushDebouncedPublish(env,env);return true;}return false;},
     preview(patch){
       const base=currentBase(),result=inspect(base,edited(base,patch)||base);
       return {...result,groups:{...result.groups}};
@@ -635,10 +711,11 @@
       if(!writable||syncInfo().phase!=='failed')return false;
       // Never replay an older tab's failed write over a more recent edit.
       const latest=read();
-      if(!latest||S.fingerprint(latest)!==S.fingerprint(env)||!latest.pending)return false;
+      if(!latest||fpOf(latest)!==fpOf(env)||!latest.pending)return false;
+      clearPublishDebounce();
       sendFailed=false;status=netStatus;notify();send();return true;
     },
-    set(patch,opts){return commit(base=>edited(base,patch,opts));},
+    set(patch,opts){return commit(base=>edited(base,patch,opts),opts);},
     counter(kind,action,player=env.state.activeSource,team=env.state['squad'+player]){return commit(base=>S.consume(base,kind,action,actor,Date.now(),player,team));}
   };
   addEventListener('storage',e=>{if(e.key===key)accept(e.newValue,true);});
@@ -648,51 +725,61 @@
       if(detail){status='同步被拒绝：'+detail;notify();}
     });
   }catch(_){}
+  let retryTimer=null,probeTimer=null;
+  function clearProbe(){
+    probe=null;
+    if(probeTimer!==null&&typeof clearTimeout==='function')clearTimeout(probeTimer);
+    probeTimer=null;
+  }
+  function scheduleReconnect(){
+    if(retryTimer||client)return;
+    if(typeof setTimeout==='function')retryTimer=setTimeout(()=>{retryTimer=null;if(!client)connect();},3000);
+  }
+  function dropAndRetry(transport,msgText){
+    if(transport!==client)return;
+    ready=false;clearProbe();client=null;confirmed=false;sendFailed=false;inFlight=null;clearInFlightTimer();clearStorageSendTimer();clearPublishDebounce();
+    if(fastRetryTimer!==null&&typeof clearTimeout==='function'){clearTimeout(fastRetryTimer);fastRetryTimer=null;}
+    // Never let mqtt.js replay its old retained outgoingStore before our
+    // application-level handshake on a reused connection.
+    try{transport.end?.(true);}catch(_){}
+    netStatus=msgText;status=netStatus;notify();
+    scheduleReconnect();
+  }
+  function connect(){
+  if(retryTimer){if(typeof clearTimeout==='function')clearTimeout(retryTimer);retryTimer=null;}
+  const transport=mqtt.connect(window.MQTT_BROKER||'wss://broker.emqx.io:8084/mqtt',{clientId:'jyb_show_'+actor,reconnectPeriod:0,keepalive:20,connectTimeout:10000,clean:true,resubscribe:false});
+  client=transport;
+  transport.on('connect',()=>{
+    if(transport!==client)return;
+    ready=false;syncBlocked=false;clearProbe();probe=actor+'_'+Math.random().toString(36).slice(2);
+    const token=probe;
+    if(typeof setTimeout==='function')probeTimer=setTimeout(()=>{
+      if(transport===client&&probe===token)dropAndRetry(transport,'远程同步核对超时，正在重连');
+    },5000);
+    netStatus='远程同步准备中';status=netStatus;notify();
+    transport.subscribe(topic,{qos:1},error=>{
+      if(transport!==client||probe!==token)return;
+      if(error){dropAndRetry(transport,'远程同步订阅失败，正在重连');return;}
+      // Echo on the same ordered topic is a barrier after retained delivery.
+      // Never overwrite retained state merely because SUBACK has arrived.
+      try{transport.publish(topic,JSON.stringify({_syncProbe:token}),{qos:1,retain:false},e=>{
+        if(e&&probe===token&&transport===client)dropAndRetry(transport,'远程同步握手失败，正在重连');
+      });}catch(e){dropAndRetry(transport,'远程同步握手失败，正在重连');}
+    });
+  });
+  transport.on('message',(_,msg,packet)=>{
+    if(transport!==client)return;
+    const raw=msg.toString();let data;try{data=JSON.parse(raw);}catch(e){return;}
+    if(data?._syncProbe){
+      if(probe&&data._syncProbe===probe&&!syncBlocked&&client.connected){clearProbe();ready=true;netStatus='远程同步已连接';status=netStatus;notify();flushFastPatch();send();}
+      return;
+    }
+    accept(raw,false,packet);
+  });
+  transport.on('close',()=>dropAndRetry(transport,'远程同步断开，正在重连'));
+  transport.on('error',()=>dropAndRetry(transport,'远程同步暂不可用，正在重连'));
+  }
   if(topic&&window.mqtt){
-    let retryTimer=null;
-    function scheduleReconnect(){
-      if(retryTimer||client)return;
-      if(typeof setTimeout==='function')retryTimer=setTimeout(()=>{retryTimer=null;if(!client)connect();},3000);
-    }
-    function dropAndRetry(transport,msgText){
-      if(transport!==client)return;
-      ready=false;probe=null;client=null;confirmed=false;sendFailed=false;inFlight=null;clearInFlightTimer();clearStorageSendTimer();
-      // Never let mqtt.js replay its old retained outgoingStore before our
-      // application-level handshake on a reused connection.
-      try{transport.end?.(true);}catch(_){}
-      netStatus=msgText;status=netStatus;notify();
-      scheduleReconnect();
-    }
-    function connect(){
-    if(retryTimer){if(typeof clearTimeout==='function')clearTimeout(retryTimer);retryTimer=null;}
-    const transport=mqtt.connect(window.MQTT_BROKER||'wss://broker.emqx.io:8084/mqtt',{clientId:'jyb_show_'+actor,reconnectPeriod:0,keepalive:20,clean:true,resubscribe:false});
-    client=transport;
-    transport.on('connect',()=>{
-      if(transport!==client)return;
-      ready=false;syncBlocked=false;probe=actor+'_'+Math.random().toString(36).slice(2);netStatus='远程同步准备中';status=netStatus;notify();
-      transport.subscribe(topic,{qos:1},error=>{
-        if(transport!==client)return;
-        if(error){dropAndRetry(transport,'远程同步订阅失败，正在重连');return;}
-        // Echo on the same ordered topic is a barrier after retained delivery.
-        // Never overwrite retained state merely because SUBACK has arrived.
-        const token=probe;
-        try{transport.publish(topic,JSON.stringify({_syncProbe:token}),{qos:1,retain:false},e=>{
-          if(e&&probe===token&&transport===client)dropAndRetry(transport,'远程同步握手失败，正在重连');
-        });}catch(e){dropAndRetry(transport,'远程同步握手失败，正在重连');}
-      });
-    });
-    transport.on('message',(_,msg,packet)=>{
-      if(transport!==client)return;
-      const raw=msg.toString();let data;try{data=JSON.parse(raw);}catch(e){return;}
-      if(data?._syncProbe){
-        if(probe&&data._syncProbe===probe&&!syncBlocked&&client.connected){ready=true;netStatus='远程同步已连接';status=netStatus;notify();flushFastPatch();send();}
-        return;
-      }
-      accept(raw,false,packet);
-    });
-    transport.on('close',()=>dropAndRetry(transport,'远程同步断开，正在重连'));
-    transport.on('error',()=>dropAndRetry(transport,'远程同步暂不可用，正在重连'));
-    }
     connect();
     try{
       if(typeof addEventListener==='function'){
@@ -1300,10 +1387,10 @@
     }
   });
   host.querySelectorAll('[data-source]').forEach(b=>b.onclick=()=>window.BroadcastSession.set({activeSource:Number(b.dataset.source)},{force:true}));
-  let waitingDraft=false;
+  let waitingDraft=false,latestSessionState=window.BroadcastSession.get();
   document.getElementById('waiting-duration').oninput=()=>waitingDraft=true;
   function waitingDisplay(){
-    const c=window.BroadcastSession.get().waitingClock,left=window.BroadcastModel.waitingRemaining(c);
+    const c=latestSessionState.waitingClock,left=window.BroadcastModel.waitingRemaining(c);
     document.getElementById('waiting-time').textContent=String(Math.floor(left/60)).padStart(2,'0')+':'+String(left%60).padStart(2,'0');
     document.getElementById('waiting-start').disabled=c.startedAt!==null&&left>0;
     document.getElementById('waiting-pause').disabled=c.startedAt===null||left===0;
@@ -1611,11 +1698,12 @@
         feedback.textContent=(p===1?'A':'B')+' 方第 '+t+' 队请输入完整的非负数，原比分保持不变。';return;
       }
       input.setAttribute('aria-invalid','false');teamScoreDirty.delete(id);
-      const saved=window.BroadcastSession.set(current=>({['teamStats'+p]:current['teamStats'+p].map((team,i)=>i===t-1?{...team,score}:team)}));
+      const saved=window.BroadcastSession.set(current=>({['teamStats'+p]:current['teamStats'+p].map((team,i)=>i===t-1?{...team,score}:team)}),{debouncePublish:350});
       if(saved===false){teamScoreDirty.add(id);feedback.textContent='本地保存失败，请检查存储空间后重新输入。';return;}
       feedback.textContent=(p===1?'A':'B')+' 方第 '+t+' 队比分已实时更新'+(score===null?'（未录入）。':'。');
     };
     input.onblur=()=>{
+      window.BroadcastSession.flushPublish?.();
       if(!teamScoreDirty.has(id))input.value=window.BroadcastSession.get()['teamStats'+p][t-1].score??'';
     };
   }
@@ -1847,11 +1935,23 @@
       }
     };
     const vIn=document.getElementById('stu-live-vol-'+p);
-    if(vIn)vIn.oninput=()=>{
-      const pct=Math.max(0,Math.min(100,Number(vIn.value)||0));
-      const pctEl=document.getElementById('stu-live-pct-'+p);if(pctEl)pctEl.textContent=pct+'%';
-      window.BroadcastSession.set({...(pct>0?{muteLiveAudio:false}:{}),['liveVol'+p]:pct/100,['liveMuted'+p]:pct===0});
-    };
+    if(vIn){
+      let volTimer=null;
+      const commitVol=()=>{
+        if(volTimer!==null){clearTimeout(volTimer);volTimer=null;}
+        const pct=Math.max(0,Math.min(100,Number(vIn.value)||0));
+        window.BroadcastSession.set({...(pct>0?{muteLiveAudio:false}:{}),['liveVol'+p]:pct/100,['liveMuted'+p]:pct===0});
+      };
+      vIn.oninput=()=>{
+        const pct=Math.max(0,Math.min(100,Number(vIn.value)||0));
+        const pctEl=document.getElementById('stu-live-pct-'+p);if(pctEl)pctEl.textContent=pct+'%';
+        if(typeof setTimeout==='function'){
+          if(volTimer!==null)clearTimeout(volTimer);
+          volTimer=setTimeout(commitVol,120);
+        }else commitVol();
+      };
+      vIn.onchange=commitVol;
+    }
     const rBtn=host.querySelector('[data-av-reload="'+p+'"]');
     if(rBtn)rBtn.onclick=()=>{
       const s=window.BroadcastSession.get(),src=s['source'+p];
@@ -2146,7 +2246,21 @@
     }catch(err){msg('无法加载头像：'+err.message);}finally{if(url)URL.revokeObjectURL(url);e.target.value='';}
   });
   const cutout=document.getElementById('warmup-cutout');if(cutout)cutout.onchange=()=>window.BroadcastSession.set({warmupCutout:cutout.checked});
-  document.getElementById('show-volume').oninput=e=>window.BroadcastSession.set({volume:Number(e.target.value)});
+  {
+    const showVolEl=document.getElementById('show-volume');
+    let showVolTimer=null;
+    const commitShowVol=()=>{
+      if(showVolTimer!==null){clearTimeout(showVolTimer);showVolTimer=null;}
+      window.BroadcastSession.set({volume:Number(showVolEl.value)});
+    };
+    showVolEl.oninput=()=>{
+      if(typeof setTimeout==='function'){
+        if(showVolTimer!==null)clearTimeout(showVolTimer);
+        showVolTimer=setTimeout(commitShowVol,120);
+      }else commitShowVol();
+    };
+    showVolEl.onchange=commitShowVol;
+  }
   document.getElementById('enable-audio').onclick=async()=>{
     try{await window.JiuyuSFX.unlock();window.dispatchEvent(new Event('jiuyu-audio-unlock'));msg('本页面音效已启用；纯净播出页也需单独启用。');}catch(e){msg('音效未能启用，请检查浏览器设置。');}
   };
@@ -2305,7 +2419,17 @@
     window.BroadcastSession.set({['squad'+p]:t});
     msg((p===1?'A':'B')+' 方当前队伍已设为第 '+t+' 队');
   });
-  function readBpStateObj(){try{return JSON.parse(localStorage.getItem((window.BP_STATE_KEY||'wuwa_bp_state'))||'{}')||{};}catch(e){return {};}}
+  let cachedBpRaw=null,cachedBpObj={};
+  function readBpStateObj(){
+    try{
+      const raw=localStorage.getItem((window.BP_STATE_KEY||'wuwa_bp_state'));
+      if(!raw){cachedBpRaw=null;cachedBpObj={};return cachedBpObj;}
+      if(raw===cachedBpRaw)return cachedBpObj;
+      const parsed=JSON.parse(raw);
+      cachedBpRaw=raw;cachedBpObj=parsed&&typeof parsed==='object'?parsed:{};
+      return cachedBpObj;
+    }catch(e){return {};}
+  }
   function effectiveMatchScores(s,bp){
     const bTs=Number(s?.matchScoreAt)||0,bpTs=Number(bp?.scoreUpdatedAt)||0;
     if(bpTs>bTs)return [Number(bp?.scoreP1)||0,Number(bp?.scoreP2)||0];
@@ -3038,6 +3162,7 @@
   };
 
   window.BroadcastSession.subscribe((s,status)=>{
+    latestSessionState=s;
     if(flowScenes.has(s.scene))lastFlowScene=s.scene;
     host.querySelectorAll('[data-scene]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.scene===s.scene)));
     (host.querySelectorAll?.('[data-float-scene]')||[]).forEach(b=>{
@@ -3181,9 +3306,11 @@
     document.getElementById('show-volume').value=s.volume;
     document.getElementById('show-sync').textContent=status+' · 当前：'+({prematch:'赛前候场大屏',bp:'BP 选角',versus:'BP结束 PK页面',warmup:'选手热身',predict:'比分预测',ready:'比赛实况',result:'本场赛果',schedule_today:'今日赛程',schedule_future:'未来赛程',promotion:'选手晋级'}[s.scene]||s.scene);
   });
-  function updateSourceNames(){try{const s=readBpStateObj(),bs=window.BroadcastSession.get();renderMatchScoreInputs(bs,s);for(const p of [1,2]){const name=s['p'+p+'name']||'玩家'+(p===1?'一':'二');const b=host.querySelector('[data-source="'+p+'"]');b.textContent=(p===1?'A':'B')+' · '+name+' · '+(bs.activeSource===p?'当前直播':'切换直播');document.getElementById('team-player-'+p).textContent=(p===1?'A':'B')+' · '+name;document.getElementById('score-player-'+p).textContent=(p===1?'A':'B')+' · '+name;const at=document.getElementById('stu-avatar-title-'+p);if(at)at.textContent=(p===1?'A':'B')+' 方 · '+name;const ai=document.getElementById('avatar-preview-init-'+p);if(ai)ai.textContent=Array.from(name).slice(0,1).join('');(host.querySelectorAll?.('[data-plat-owner="'+p+'"]')||[]).forEach(el=>{const caption=(p===1?'A':'B')+' 方 · '+name;if(el.textContent!==caption)el.textContent=caption;});}}catch(e){}}
-  function updateNamesAndContext(){updateSourceNames();renderAttemptContext(window.BroadcastSession.get());updateBpDirectorBanner();}
-  window.BroadcastSession.subscribe(updateNamesAndContext);addEventListener('storage',updateNamesAndContext);setInterval(updateNamesAndContext,500);
+  let lastSourceNamesSig='';
+  function setTextIfChanged(el,val){if(el&&el.textContent!==val)el.textContent=val;}
+  function updateSourceNames(force=false){try{const s=readBpStateObj(),bs=latestSessionState,sig=[cachedBpRaw||'',bs?.activeSource||'',bs?.matchScore1??'',bs?.matchScore2??'',bs?.matchScoreTouched?'1':'0',s?.scoreP1??'',s?.scoreP2??''].join('|');if(!force&&sig===lastSourceNamesSig)return;lastSourceNamesSig=sig;renderMatchScoreInputs(bs,s);for(const p of [1,2]){const name=s['p'+p+'name']||'玩家'+(p===1?'一':'二');const b=host.querySelector('[data-source="'+p+'"]');setTextIfChanged(b,(p===1?'A':'B')+' · '+name+' · '+(bs.activeSource===p?'当前直播':'切换直播'));setTextIfChanged(document.getElementById('team-player-'+p),(p===1?'A':'B')+' · '+name);setTextIfChanged(document.getElementById('score-player-'+p),(p===1?'A':'B')+' · '+name);setTextIfChanged(document.getElementById('stu-avatar-title-'+p),(p===1?'A':'B')+' 方 · '+name);setTextIfChanged(document.getElementById('avatar-preview-init-'+p),Array.from(name).slice(0,1).join(''));(host.querySelectorAll?.('[data-plat-owner="'+p+'"]')||[]).forEach(el=>{setTextIfChanged(el,(p===1?'A':'B')+' 方 · '+name);});}}catch(e){}}
+  function updateNamesAndContext(){updateSourceNames();renderAttemptContext(latestSessionState);updateBpDirectorBanner();}
+  window.BroadcastSession.subscribe(s=>{latestSessionState=s;updateNamesAndContext();});addEventListener('storage',updateNamesAndContext);setInterval(updateNamesAndContext,500);
 })();
 
 
@@ -3382,14 +3509,16 @@
        row.append(av,who,sc,pick);grid.append(row);
      });
    }
+  let lastClockText='',lastPmClockText='';
   function renderWaitingClock(){
     const left=window.BroadcastModel.waitingRemaining(state.waitingClock);
     const clock=document.getElementById('warmup-clock');
-    if(clock)clock.textContent=String(Math.floor(left/60)).padStart(2,'0')+':'+String(left%60).padStart(2,'0');
+    if(clock){const nextText=String(Math.floor(left/60)).padStart(2,'0')+':'+String(left%60).padStart(2,'0');if(nextText!==lastClockText){lastClockText=nextText;clock.textContent=nextText;}}
     const pmClock=document.getElementById('pm-countdown');
     if(pmClock){
       const hh=Math.floor(left/3600),mm=Math.floor((left%3600)/60),ss=left%60;
-      pmClock.textContent=String(hh).padStart(2,'0')+':'+String(mm).padStart(2,'0')+':'+String(ss).padStart(2,'0');
+      const nextPm=String(hh).padStart(2,'0')+':'+String(mm).padStart(2,'0')+':'+String(ss).padStart(2,'0');
+      if(nextPm!==lastPmClockText){lastPmClockText=nextPm;pmClock.textContent=nextPm;}
     }
   }
   setInterval(renderWaitingClock,250);
@@ -4021,17 +4150,17 @@
       close();const peer=createPeer();pc=peer;
       sessionId=Date.now().toString(36)+'_'+Math.random().toString(36).slice(2);const id=sessionId;
       const current=()=>pc===peer&&expectedEpoch===epoch;
-      stream.getTracks().forEach(track=>peer.addTrack(track,stream));
-      await applyVideoParams(peer);
-      if(!current())return;
-      peer.onicecandidate=e=>{if(current()&&e.candidate)send({type:'ice',sessionId:id,candidate:e.candidate.toJSON()});};
-      peer.onconnectionstatechange=()=>{if(current())notify();};
       try{
+        stream.getTracks().forEach(track=>peer.addTrack(track,stream));
+        await applyVideoParams(peer);
+        if(!current())return;
+        peer.onicecandidate=e=>{if(current()&&e.candidate)send({type:'ice',sessionId:id,candidate:e.candidate.toJSON()});};
+        peer.onconnectionstatechange=()=>{if(current())notify();};
         const description=await peer.createOffer();if(!current())return;
         const cfg=typeof options.getVideoConfig==='function'?options.getVideoConfig():videoEnc;
         const finalDesc=cfg?.bitrate?{type:description.type,sdp:tuneSdpBitrate(description.sdp,cfg.bitrate,cfg.minBitrate)}:description;
         await peer.setLocalDescription(finalDesc);if(!current())return;
-        await applyVideoParams(peer);
+        await applyVideoParams(peer);if(!current())return;
         send({type:'offer',sessionId:id,sdp:peer.localDescription.sdp});
       }catch(err){
         if(current()){close();sessionId='';}
@@ -4042,9 +4171,13 @@
       start(value,encCfg){epoch++;stream=value;if(encCfg)videoEnc=encCfg;const expected=epoch;close();return enqueue(()=>offer(expected));},
       replaceVideoTrack(track){
         if(!pc||typeof pc.getSenders!=='function'||!track)return Promise.resolve(false);
-        const vSender=pc.getSenders().find(s=>s.track?.kind==='video');
+        const peer=pc,vSender=peer.getSenders().find(s=>s.track?.kind==='video');
         if(!vSender||typeof vSender.replaceTrack!=='function')return Promise.resolve(false);
-        return vSender.replaceTrack(track).then(()=>applyVideoParams(pc)).then(()=>true).catch(()=>false);
+        return vSender.replaceTrack(track).then(async()=>{
+          if(pc!==peer)return false;
+          await applyVideoParams(peer);
+          return pc===peer;
+        }).catch(()=>false);
       },
       getPeer(){return pc;},
       receive(data){
@@ -4075,7 +4208,8 @@
     let pc=null,sessionId='',epoch=0;
     const pending=new Map(),retired=new Set();
     function retire(id){if(id){retired.add(id);if(retired.size>32)retired.delete(retired.values().next().value);}}
-    function close(){if(pc){const old=pc;pc=null;old.onicecandidate=null;old.ontrack=null;old.onconnectionstatechange=null;old.close();}}
+    function dispose(peer){peer.onicecandidate=null;peer.ontrack=null;peer.onconnectionstatechange=null;peer.close();}
+    function close(){if(pc){const old=pc;pc=null;dispose(old);}}
     function queue(id,candidate){
       if(retired.has(id))return;
       if(!pending.has(id)){if(pending.size>=8)pending.delete(pending.keys().next().value);pending.set(id,[]);}
@@ -4089,7 +4223,9 @@
           if(expected!==epoch)return;
           const id=sessionKey(data);if(!id||retired.has(id))return;
           if(data.type==='stop'){
-            if(pc&&(!id||id===sessionId)){retire(sessionId);close();sessionId='';options.onStop?.();}return;
+            retire(id);pending.delete(id);
+            if(pc&&id===sessionId){close();sessionId='';options.onStop?.();}
+            return;
           }
           if(data.type==='ice'&&data.candidate){
             if(pc&&id===sessionId&&pc.remoteDescription){try{await pc.addIceCandidate(data.candidate);}catch(_){}}
@@ -4098,27 +4234,45 @@
           }
           if(data.type!=='offer'||typeof data.sdp!=='string')return;
           if(pc&&id&&id===sessionId)return;
-          // Validate the incoming offer on a candidate PC first so a malformed SDP never tears down a healthy stream.
+          // Keep the current stream while negotiating its replacement.
           const candidate=createPeer();
+          const earlyTracks=[],earlyIce=[];
           let swapped=false;
           const isStale=()=>expected!==epoch||(swapped&&pc!==candidate);
-          candidate.onicecandidate=e=>{if(swapped&&pc===candidate&&expected===epoch&&e.candidate)send({type:'ice',sessionId:id,candidate:e.candidate.toJSON()});};
-          candidate.ontrack=e=>{if(swapped&&pc===candidate&&expected===epoch)options.onTrack?.(e,candidate);};
+          candidate.onicecandidate=e=>{
+            if(isStale()||!e.candidate)return;
+            const packet={type:'ice',sessionId:id,candidate:e.candidate.toJSON()};
+            if(swapped)send(packet);else earlyIce.push(packet);
+          };
+          candidate.ontrack=e=>{
+            if(isStale())return;
+            if(swapped)options.onTrack?.(e,candidate);else earlyTracks.push(e);
+          };
           candidate.onconnectionstatechange=()=>{if(swapped&&pc===candidate&&expected===epoch)options.onState?.(candidate.connectionState,candidate);};
           try{
             await candidate.setRemoteDescription({type:'offer',sdp:data.sdp});
-            if(isStale()){candidate.onicecandidate=null;candidate.ontrack=null;candidate.onconnectionstatechange=null;candidate.close();return;}
+            if(isStale()){dispose(candidate);return;}
+            const queuedIce=pending.get(id)||[];
+            pending.delete(id);
+            for(const ice of queuedIce){
+              try{await candidate.addIceCandidate(ice);}catch(_){}
+              if(isStale()){dispose(candidate);return;}
+            }
+            const answer=await candidate.createAnswer();
+            if(isStale()){dispose(candidate);return;}
+            await candidate.setLocalDescription(answer);
+            if(isStale()){dispose(candidate);return;}
             if(sessionId!==id)retire(sessionId);
             close();
             pc=candidate;sessionId=id;swapped=true;
             options.onConnecting?.();
-            for(const ice of pending.get(id)||[]){try{await candidate.addIceCandidate(ice);}catch(_){}if(isStale())return;}pending.delete(id);
-            const answer=await candidate.createAnswer();if(isStale())return;
-            await candidate.setLocalDescription(answer);if(isStale())return;
+            if(isStale())return;
             send({type:'answer',sessionId:id,sdp:candidate.localDescription.sdp});
+            for(const packet of earlyIce)if(!isStale())send(packet);
+            for(const event of earlyTracks)if(!isStale())options.onTrack?.(event,candidate);
+            if(!isStale()&&candidate.connectionState!=='new')options.onState?.(candidate.connectionState,candidate);
           }catch(err){
-            candidate.onicecandidate=null;candidate.ontrack=null;candidate.onconnectionstatechange=null;
-            candidate.close();
+            dispose(candidate);
             if(swapped&&pc===candidate){pc=null;sessionId='';}
             throw err;
           }
@@ -4145,7 +4299,7 @@
 (function(){
   if(!document.getElementById('stage'))return;
   const channel=window.SYNC_CHANNEL;if(!channel||!window.mqtt)return;
-  const client=mqtt.connect(window.MQTT_BROKER||'wss://broker.emqx.io:8084/mqtt',{clientId:'jyb_receiver_'+Math.random().toString(36).slice(2),reconnectPeriod:3000,clean:true});
+  const client=mqtt.connect(window.MQTT_BROKER||'wss://broker.emqx.io:8084/mqtt',{clientId:'jyb_receiver_'+Math.random().toString(36).slice(2),reconnectPeriod:3000,keepalive:20,connectTimeout:10000,clean:true});
   const send=(p,data)=>{if(client.connected)client.publish(channel+'_stream_obs_p'+p,JSON.stringify(data));};
   const status=(p,text)=>{document.getElementById('feed-status-'+p).textContent=text;};
   const isProjection=p=>window.BroadcastSession.get()['source'+p].kind==='webrtc';
@@ -4556,17 +4710,34 @@
       }
     };
     const volSlider=document.getElementById('feed-vol-'+p);
-    if(volSlider)volSlider.oninput=()=>{
-      const pct=Math.max(0,Math.min(100,Number(volSlider.value)||0));
-      const v=pct/100;
-      const lbl=document.getElementById('feed-vol-val-'+p);if(lbl)lbl.textContent=pct+'%';
-      if(pct>0)window.JiuyuSoundLock?.unlock?.();
-      window.BroadcastSession.set?.({
-        ...(pct>0?{muteLiveAudio:false}:{}),
-        ['liveVol'+p]:v,
-        ['liveMuted'+p]:pct===0
-      });
-    };
+    if(volSlider){
+      let volTimer=null;
+      const commitVol=()=>{
+        if(volTimer!==null){clearTimeout(volTimer);volTimer=null;}
+        const pct=Math.max(0,Math.min(100,Number(volSlider.value)||0));
+        const v=pct/100;
+        const lbl=document.getElementById('feed-vol-val-'+p);if(lbl)lbl.textContent=pct+'%';
+        if(pct>0)window.JiuyuSoundLock?.unlock?.();
+        window.BroadcastSession.set?.({
+          ...(pct>0?{muteLiveAudio:false}:{}),
+          ['liveVol'+p]:v,
+          ['liveMuted'+p]:pct===0
+        });
+      };
+      volSlider.oninput=()=>{
+        const pct=Math.max(0,Math.min(100,Number(volSlider.value)||0));
+        const v=pct/100;
+        const lbl=document.getElementById('feed-vol-val-'+p);if(lbl)lbl.textContent=pct+'%';
+        const video=document.getElementById('feed-video-'+p);
+        if(video){video.volume=v;video.muted=pct===0||Boolean(window.JiuyuSoundLock?.locked);}
+        if(pct>0)window.JiuyuSoundLock?.unlock?.();
+        if(typeof setTimeout==='function'){
+          if(volTimer!==null)clearTimeout(volTimer);
+          volTimer=setTimeout(commitVol,120);
+        }else commitVol();
+      };
+      volSlider.onchange=commitVol;
+    }
     const fitBtn=document.getElementById('feed-fit-'+p);
     if(fitBtn)fitBtn.onclick=()=>{
       const scr=document.getElementById('feed-screen-'+p);if(!scr)return;

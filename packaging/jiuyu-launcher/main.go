@@ -299,26 +299,17 @@ func extractZipReader(zr *zip.Reader, destDir, fp string) error {
 	return fmt.Errorf("准备运行环境失败（目录可能被杀毒软件或旧进程占用）: %w", renameErr)
 }
 
-func cleanupOldVersions(roleDir, keepDirName string) {
+func cleanupAbandonedExtractions(roleDir string) {
 	entries, err := os.ReadDir(roleDir)
 	if err != nil {
 		return
 	}
 	for _, entry := range entries {
-		if !entry.IsDir() {
-			continue
-		}
 		name := entry.Name()
-		if name == keepDirName {
+		if !entry.IsDir() || !strings.HasPrefix(name, "v-") || !strings.Contains(name, ".tmp-") {
 			continue
 		}
-		if strings.HasPrefix(name, "v-") {
-			if strings.Contains(name, ".tmp-") {
-				if info, err := entry.Info(); err == nil && time.Since(info.ModTime()) > 24*time.Hour {
-					_ = os.RemoveAll(filepath.Join(roleDir, name))
-				}
-				continue
-			}
+		if info, err := entry.Info(); err == nil && time.Since(info.ModTime()) > 24*time.Hour {
 			_ = os.RemoveAll(filepath.Join(roleDir, name))
 		}
 	}
@@ -460,7 +451,8 @@ func runLauncherWithArchive(exePath string, opts cliOptions) error {
 	}
 
 	if managedCache {
-		cleanupOldVersions(filepath.Dir(extractDir), filepath.Base(extractDir))
+		// Completed versions can still serve an active browser session.
+		cleanupAbandonedExtractions(filepath.Dir(extractDir))
 	}
 
 	exeDir := filepath.Dir(exePath)

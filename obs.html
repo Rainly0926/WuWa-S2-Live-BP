@@ -870,7 +870,7 @@ html, body {
 </style>
 <script src="./characters-data.js"></script>
 <script src="bp-rules.js"></script>
-<script src="./fast-tick.js"></script><script src="./mqtt.min.js"></script><script src="sync-security.js"></script>
+<script src="./fast-tick.js"></script><script src="./mqtt.min.js"></script><script src="sync-security.js?v=20261231r5"></script>
 <script src="./sync-config.js?v=20261024audit"></script>
 <script>
 // 远程 MQTT 同步与权威裁决保护
@@ -941,18 +941,31 @@ html, body {
       (activeConflict.step===null || activeConflict.step===r.step) &&
       Number.isInteger(incoming.epoch) && incoming.epoch>activeConflict.epoch);
   }
+  function clearConflict(){
+    activeConflict=null;
+    try{localStorage.removeItem(conflictKey);}catch(_){}
+    notifyConflict(false);
+  }
   if(activeConflict)notifyConflict(true);
   try {
     const client = mqtt.connect(window.MQTT_BROKER || 'wss://broker.emqx.io:8084/mqtt', {
       clientId: 'wuwa_obs_' + (Math.random()*1e9|0).toString(36),
-      reconnectPeriod: 3000, connectTimeout: 10000, clean: true
+      reconnectPeriod: 3000, connectTimeout: 10000, keepalive: 20, clean: true
     });
     const cmdTopics = [ch + '_bp_preview_p1', ch + '_bp_preview_p2', ch + '_bp_cmd_p1', ch + '_bp_cmd_p2'];
+    let cachedObsBpRaw = null, cachedObsBpObj = null;
+    function readObsBpState(k) {
+      const raw = localStorage.getItem(k);
+      if (!raw) { cachedObsBpRaw = null; cachedObsBpObj = null; return null; }
+      if (raw === cachedObsBpRaw && cachedObsBpObj) return cachedObsBpObj;
+      try { const parsed = JSON.parse(raw); cachedObsBpRaw = raw; cachedObsBpObj = parsed; return parsed; } catch (_) { return null; }
+    }
     function directPreview(topic, msg) {
       let c; try { c = JSON.parse(msg.toString()); } catch (_) { return; }
       if (!c || c._bpPreview !== true || typeof c.char !== 'string') return;
       const player = topic.endsWith('_p1') ? 1 : 2; if (c.player !== player) return;
-      let S = null; try { S = JSON.parse(localStorage.getItem(window.BP_STATE_KEY || 'wuwa_bp_state') || 'null'); } catch (_) { return; }
+      const S = readObsBpState(window.BP_STATE_KEY || 'wuwa_bp_state');
+      if (!S) return;
       const a = S && S._authority; if (!a || c.owner !== a.owner || c.term !== a.term) return;
       if (S.done || c.expectedStep !== S.step) return;
       const seq = typeof window.seqFor === 'function' ? window.seqFor(S.mode || 'ban_pick') : null, cur = seq && seq[S.step];
@@ -997,8 +1010,8 @@ html, body {
     client.on('connect', () => {
       obsLive = false;
       obsProbe = 'obs_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2);
-      client.subscribe(ch);
-      cmdTopics.forEach(t => client.subscribe(t));
+      client.subscribe(ch, { qos: 1 });
+      cmdTopics.forEach(t => client.subscribe(t, { qos: 1 }));
       try { client.publish(ch, JSON.stringify({ _bpSyncProbe: obsProbe }), { qos: 1, retain: false }); } catch (_) {}
       console.log('%c✓ 鸣潮旧雨杯OBS播出流已就绪 · 频道:' + ch, 'color:#00d2ff;font-weight:700');
     });
@@ -1006,22 +1019,25 @@ html, body {
       if (cmdTopics.includes(t)) { directPreview(t, msg); return; }
       const j = msg.toString();
       let incoming; try { incoming = JSON.parse(j); } catch(_) { return; }
+      if (!incoming || typeof incoming !== 'object') return;
       if (incoming && incoming._bpSyncProbe) {
         if (incoming._bpSyncProbe === obsProbe) obsLive = true;
         return;
       }
       const incomingSeq = typeof window.seqFor === 'function' ? window.seqFor(incoming.mode) : (window.JiuyuBPRules ? window.JiuyuBPRules.sequenceFor(incoming.mode) : null);
-      if (!incoming || typeof incoming !== 'object' || !Number.isSafeInteger(incoming.step) || incoming.step < 0 || (Array.isArray(incomingSeq) && incoming.step > incomingSeq.length)) return;
+      if (!Number.isSafeInteger(incoming.step) || incoming.step < 0 || (Array.isArray(incomingSeq) && incoming.step > incomingSeq.length)) return;
       if (!['p1bans','p2bans','p1picks','p2picks'].every(k => incoming[k] === undefined || Array.isArray(incoming[k]))) return;
       if (incoming.bpTimeline !== undefined && !Array.isArray(incoming.bpTimeline)) return;
       const isLive = obsLive ? !packet?.retain : packet?.retain === false;
 
       const key = (window.BP_STATE_KEY || 'wuwa_bp_state');
-      let current = null;
-      try { current = JSON.parse(localStorage.getItem(key) || 'null'); } catch(_) {}
+      const current = readObsBpState(key);
 
       // 迟到的旧事件不能重新冻结已处理的状态；权威任期更高时允许跨局或 broker 清空后从新 epoch 起步。
-      if (hasAuth(current) && hasAuth(incoming)) {
+      const currentIsAuthoritative=hasAuth(current), incomingIsAuthoritative=hasAuth(incoming);
+      // 与导播控台一致，进入权威同步后不再用旧版快照判定争议或覆盖进度。
+      if (currentIsAuthoritative && !incomingIsAuthoritative) return;
+      if (currentIsAuthoritative && incomingIsAuthoritative) {
         const a = current._authority, b = incoming._authority;
         if (b.term < a.term) return;
         if (b.term === a.term && b.owner === a.owner && incoming._revision < current._revision) return;
@@ -1046,6 +1062,9 @@ html, body {
           });
           if (normCanon(stripLocal(current)) !== normCanon(stripLocal(incoming))) {
             freeze(null, conflictingStep(current, incoming), Math.max(current?.epoch||0, incoming.epoch||0));
+          } else if (activeConflict && resolvedBy(incoming)) {
+            // 同机导播可能先写入裁决。收到相同的远端裁决仍要解除播出冻结。
+            clearConflict();
           }
           return;
         }
@@ -1064,9 +1083,7 @@ html, body {
       if(activeConflict){
         const resetUnfreeze = isCleanReset(incoming) && authAdvances(current, incoming);
         if(!resolvedBy(incoming) && !resetUnfreeze)return;
-        activeConflict=null;
-        try{localStorage.removeItem(conflictKey);}catch(_){}
-        notifyConflict(false);
+        clearConflict();
       }else{
         const step=conflictingStep(current,incoming);
         if(step!==null){freeze(null,step,Math.max(current?.epoch||0,incoming.epoch||0));return;}
@@ -1092,6 +1109,8 @@ html, body {
           (current._authority.term === incoming._authority.term && (current._revision || 0) >= (incoming._revision || 0)));
       if (!localPendingSameOrNewer && j !== localStorage.getItem(key)) {
         localStorage.setItem(key, j);
+        cachedObsBpRaw = j;
+        cachedObsBpObj = incoming;
         window.dispatchEvent(new StorageEvent('storage', { key: key }));
       }
     });
@@ -2513,7 +2532,7 @@ function syncObsView(force){
 
 renderFromState(loadState() || OBS_FALLBACK_STATE);
 
-setInterval(() => syncObsView(false), 300);
+setInterval(() => syncObsView(false), 1000);
 
 window.addEventListener('storage', () => syncObsView(false));
 </script>

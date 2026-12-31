@@ -2,6 +2,7 @@
 
 const fs = require('node:fs');
 const path = require('node:path');
+const { buildLiveSlotInitScript } = require('./live-preload.js');
 
 const LIVE_PARTITION = 'persist:live-embed';
 const LIVE_PRELOAD_PATH = path.join(__dirname, 'live-preload.js');
@@ -44,44 +45,7 @@ const LIVE_ACCEPT_LANGUAGE_LIST = 'zh-CN,zh';
 
 // 注入直播间页面：保持 Page Visibility 常驻 visible，防止后台待命的那一路被平台 JS 暂停或断流；
 // 并在切回台前瞬间自动续播 + 追平积压缓冲区到最新实时帧，消除 A/B 切直播间卡顿与卡在暂停 ▶。
-const LIVE_KEEPALIVE_SCRIPT = `(function(){
-  if (window.__jiuyuLiveKeepAlive) return;
-  window.__jiuyuLiveKeepAlive = true;
-  var lastInteractAt = 0;
-  var mark = function(){ lastInteractAt = Date.now(); };
-  window.addEventListener('pointerdown', mark, true);
-  window.addEventListener('mousedown', mark, true);
-  window.addEventListener('keydown', mark, true);
-  try {
-    Object.defineProperty(document, 'hidden', { configurable: true, get: function(){ return false; } });
-    Object.defineProperty(document, 'webkitHidden', { configurable: true, get: function(){ return false; } });
-    Object.defineProperty(document, 'visibilityState', { configurable: true, get: function(){ return 'visible'; } });
-  } catch (_) {}
-  var blockVis = function(e){ try { e.stopImmediatePropagation(); } catch (_) {} };
-  document.addEventListener('visibilitychange', blockVis, true);
-  document.addEventListener('webkitvisibilitychange', blockVis, true);
-  window.__jiuyuWakeVideo = function(forcePlay){
-    var userRecent = (Date.now() - lastInteractAt) < 8000;
-    var vids = document.querySelectorAll('video');
-    for (var i = 0; i < vids.length; i++) {
-      var v = vids[i];
-      if (!v || (!v.src && !v.srcObject && (!v.buffered || !v.buffered.length))) continue;
-      try {
-        if (v.buffered && v.buffered.length > 0) {
-          var end = v.buffered.end(v.buffered.length - 1);
-          var start = v.buffered.start(0);
-          if (Number.isFinite(end) && (end - v.currentTime) > 2.5) {
-            v.currentTime = Math.max(start, end - 0.5);
-          }
-        }
-      } catch (_) {}
-      if (v.paused && !v.ended && (forcePlay || !userRecent)) {
-        try { var p = v.play(); if (p && typeof p.catch === 'function') p.catch(function(){}); } catch (_) {}
-      }
-    }
-  };
-  setInterval(function(){ try { window.__jiuyuWakeVideo(false); } catch (_) {} }, 2000);
-})();`;
+const LIVE_KEEPALIVE_SCRIPT = buildLiveSlotInitScript();
 
 const LIVE_WAKE_NOW_SCRIPT = `(function(){
   try {
@@ -91,15 +55,6 @@ const LIVE_WAKE_NOW_SCRIPT = `(function(){
     for (var i = 0; i < vids.length; i++) {
       var v = vids[i];
       if (!v) continue;
-      try {
-        if (v.buffered && v.buffered.length > 0) {
-          var end = v.buffered.end(v.buffered.length - 1);
-          var start = v.buffered.start(0);
-          if (Number.isFinite(end) && Number.isFinite(start) && (end - start) > 0.5 && (end - v.currentTime) > 1.8) {
-            v.currentTime = Math.max(start, end - 0.35);
-          }
-        }
-      } catch (_) {}
       if (v.paused && !v.ended) {
         var p = v.play(); if (p && typeof p.catch === 'function') p.catch(function(){});
       }
@@ -298,6 +253,12 @@ function createLiveViewManager(electronMod, opts = {}) {
           const secChUaVal = `"Chromium";v="${chromeMajor}", "Google Chrome";v="${chromeMajor}", "Not?A_Brand";v="99"`;
           const secChFullVal = `"Chromium";v="${chromeMajor}.0.0.0", "Google Chrome";v="${chromeMajor}.0.0.0", "Not?A_Brand";v="99.0.0.0"`;
           sess.webRequest.onBeforeSendHeaders((details, callback) => {
+            // 视频分片、图片、字体和样式表已继承 cleanUA，跳过高频请求头克隆以降低直播播放 CPU 与内存抖动
+            const rt = details && details.resourceType;
+            if (rt === 'media' || rt === 'image' || rt === 'font' || rt === 'stylesheet') {
+              callback({});
+              return;
+            }
             const headers = { ...(details.requestHeaders || {}) };
             let sawAcceptLang = false;
             for (const k of Object.keys(headers)) {

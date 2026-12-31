@@ -11,7 +11,9 @@
  function unbase64(s){
   if(typeof s!=='string'||s.length>MAX_WIRE||! /^[A-Za-z0-9+/]*={0,2}$/.test(s))throw Error('同步数据编码无效');
   if(typeof Buffer!=='undefined')return new Uint8Array(Buffer.from(s,'base64'));
-  return Uint8Array.from(atob(s),c=>c.charCodeAt(0));
+  const bin=atob(s),len=bin.length,out=new Uint8Array(len);
+  for(let i=0;i<len;i++)out[i]=bin.charCodeAt(i);
+  return out;
  }
  function pureProbe(data,key){return data&&typeof data[key]==='string'&&data[key].length>0&&data[key].length<180&&Object.keys(data).length===1;}
  function allowed(role,topic,data,options={},channel){
@@ -67,9 +69,7 @@
   if(wire.length>MAX_WIRE)throw Error('同步信封过大，请减少或压缩头像后重试');
   return wire;
  }
- async function open(topic,wire,auth,channel,packet={}){
-  if(typeof wire!=='string'||wire.length>MAX_WIRE)throw Error('同步信封无效');
-  let e;try{e=JSON.parse(wire);}catch(err){throw Error('同步信封无效');}
+ async function openParsed(topic,e,auth,channel,packet={}){
   if(!e||e._jybSigned!==1||e.room!==channel||e.topic!==topic||!roles.includes(e.role)||typeof e.id!=='string'||e.id.length===0||e.id.length>80||!Number.isSafeInteger(e.time)||typeof e.retained!=='boolean')throw Error('拒绝未认证或跨频道同步消息');
   const age=Date.now()-e.time;if((!e.retained||!packet.retain)&&(age>MAX_CLOCK_SKEW_MS||age<-MAX_CLOCK_SKEW_MS))throw Error('同步消息已过期，请检查系统时间');
   if(packet.retain&&!e.retained)throw Error('拒绝保留的操作命令');
@@ -80,7 +80,12 @@
   const text=decoder.decode(plain);
   if(plain.byteLength>MAX_BODY)throw Error('同步消息过大');
   const body=JSON.parse(text);if(!allowed(e.role,topic,body,{retain:e.retained},channel))throw Error('签名身份无权执行此操作');
-  return text;
+  return {text,byteLength:plain.byteLength};
+ }
+ async function open(topic,wire,auth,channel,packet={}){
+  if(typeof wire!=='string'||wire.length>MAX_WIRE)throw Error('同步信封无效');
+  let e;try{e=JSON.parse(wire);}catch(err){throw Error('同步信封无效');}
+  return (await openParsed(topic,e,auth,channel,packet)).text;
  }
  function install(mqtt,options={}){
   if(!mqtt?.connect||mqtt._jiuyuSecure)return mqtt;
@@ -92,37 +97,53 @@
     const failed={connected:false,on(n,f){if(!handlers.has(n))handlers.set(n,[]);handlers.get(n).push(f);return failed;},subscribe(t,o,cb){(typeof o==='function'?o:cb)?.(error);return failed;},publish(t,p,o,cb){(typeof o==='function'?o:cb)?.(error);return failed;},end(){ended=true;return failed;}};
     if(typeof setTimeout==='function')setTimeout(()=>{if(!ended)for(const fn of handlers.get('error')||[])fn(error);},0);return failed;
    }
-   const transport=connect(url,settings),messages=new Set(),seen=new Map();let outgoing=Promise.resolve(),incoming=Promise.resolve(),pendingIncoming=0,ended=false,generation=0;
+   const transport=connect(url,settings),messages=new Set(),seen=new Map();
+   const outgoingQueues=new Map(),incomingQueues=new Map();
+   let pendingIncoming=0,ended=false,generation=0,lastPruneNow=0,lastSweepAt=0;
+   function enqueue(queues,queueKey,task){
+    const prev=queues.get(queueKey)||Promise.resolve();
+    const next=prev.then(task);
+    const tail=next.catch(()=>{});
+    queues.set(queueKey,tail);
+    tail.finally(()=>{if(queues.get(queueKey)===tail)queues.delete(queueKey);});
+    return next;
+   }
    function pruneSeen(now){
-    for(const [id,ts] of seen.entries()){if(now-ts>MAX_CLOCK_SKEW_MS)seen.delete(id);}
+    const fullScan=now<lastPruneNow||seen.size>=MAX_SEEN||(now-lastSweepAt)>=2000;
+    lastPruneNow=now;
+    if(fullScan){
+     lastSweepAt=now;
+     for(const [id,ts] of seen.entries()){if(now-ts>MAX_CLOCK_SKEW_MS)seen.delete(id);}
+    }
     while(seen.size>MAX_SEEN)seen.delete(seen.keys().next().value);
    }
    const client={get connected(){return !ended&&transport.connected;},on(name,fn){if(name==='message')messages.add(fn);else transport.on(name,fn);return client;},subscribe(...args){transport.subscribe(...args);return client;},ping(){if(!ended&&transport.connected&&typeof transport._sendPacket==='function'){try{transport._sendPacket({cmd:'pingreq'});}catch(_){}}return client;},publish(topic,payload,opts,callback){
     if(typeof opts==='function'){callback=opts;opts={};}opts=opts||{};const current=generation;
-    outgoing=outgoing.then(async()=>{try{const wire=await seal(topic,payload,opts,auth,channel);if(ended||current!==generation||!transport.connected)throw Error('同步连接已改变，请重新提交');transport.publish(topic,wire,opts,callback);}catch(e){callback?.(e);}});return client;
-   },end(...args){ended=true;generation++;transport.end(...args);return client;}};
-   transport.on('close',()=>{generation++;pruneSeen(Date.now());});
+    enqueue(outgoingQueues,topic,async()=>{try{const wire=await seal(topic,payload,opts,auth,channel);if(ended||current!==generation||!transport.connected)throw Error('同步连接已改变，请重新提交');transport.publish(topic,wire,opts,callback);}catch(e){callback?.(e);}});return client;
+   },end(...args){ended=true;generation++;outgoingQueues.clear();incomingQueues.clear();transport.end(...args);return client;}};
+   transport.on('close',()=>{generation++;outgoingQueues.clear();incomingQueues.clear();pruneSeen(Date.now());});
    transport.on('message',(topic,payload,packet)=>{
     if(ended)return;
     const rawLen=typeof payload==='string'?encoder.encode(payload).length:(payload?.byteLength??payload?.length??0);
     if(!rawLen||rawLen>MAX_WIRE||pendingIncoming>=MAX_INCOMING_QUEUE){options.onRejected?.(Error('同步消息过大或接收队列已满'));return;}
     const current=generation;
     pendingIncoming++;
-    incoming=incoming.then(async()=>{try{
+    enqueue(incomingQueues,topic,async()=>{try{
      if(ended||current!==generation)return;
      const wire=typeof payload==='string'?payload:(payload instanceof Uint8Array?decoder.decode(payload):String(payload));
      if(wire.length>MAX_WIRE)throw Error('同步信封过大');
-     const env=JSON.parse(wire);
+     let env;try{env=JSON.parse(wire);}catch(err){throw Error('同步信封无效');}
      const id=env?.id;
      const now=Date.now();
      pruneSeen(now);
      if(typeof id==='string'&&seen.has(id))return;
-     const plain=await open(topic,wire,auth,channel,packet);
+     const opened=await openParsed(topic,env,auth,channel,packet);
      if(ended||current!==generation)return;
-     pruneSeen(Date.now());
+     const doneNow=Date.now();
+     pruneSeen(doneNow);
      if(seen.has(id))return;
-     seen.set(id,Date.now());
-     const data=(typeof Buffer!=='undefined'&&payload instanceof Buffer)?Buffer.from(plain):{toString:()=>plain,length:encoder.encode(plain).length};
+     seen.set(id,doneNow);
+     const data=(typeof Buffer!=='undefined'&&payload instanceof Buffer)?Buffer.from(opened.text):{toString:()=>opened.text,length:opened.byteLength};
      for(const fn of messages){try{fn(topic,data,packet);}catch(error){if(typeof setTimeout==='function')setTimeout(()=>{throw error;},0);}}
     }catch(error){options.onRejected?.(error);}finally{pendingIncoming--;}});
    });return client;

@@ -53,7 +53,8 @@ test('broadcast navigation and legacy index entry forward broker',()=>{
 test('legacy draw pages use bundled signed transport and unified config',()=>{
  for(const name of ['draw_A.html','draw_B.html','draw_A_obs.html','draw_B_obs.html']){
   const html=fs.readFileSync(require.resolve('../'+name),'utf8');assert.doesNotMatch(html,/https:\/\/unpkg\.com|fonts\.googleapis|114514/);
-  for(const file of ['mqtt.min.js','sync-security.js','sync-config.js','draw-sync.js'])assert.ok(html.includes('src="'+file+'"'),name+' '+file);
+  const scripts=[...html.matchAll(/src="([^"]+)"/g)].map(match=>match[1].split('?')[0]);
+  for(const file of ['mqtt.min.js','sync-security.js','sync-config.js','draw-sync.js'])assert.ok(scripts.includes(file),name+' '+file);
   assert.ok(html.includes('DrawSync.'),name);
  }
 });

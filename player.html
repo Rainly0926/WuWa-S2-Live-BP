@@ -283,7 +283,7 @@ body::before {
 <script src="./characters-data.js"></script>
 <script src="bp-rules.js"></script>
 <script src="./fast-tick.js"></script><script src="./mqtt.min.js"></script>
-<script src="sync-security.js"></script><script src="./bp-authority.js"></script>
+<script src="sync-security.js?v=20261231r5"></script><script src="./bp-authority.js?v=20261231r5"></script>
 <script src="./sync-config.js"></script>
 </head>
 <body>
@@ -507,7 +507,10 @@ function bpWaitWatch(pending){
   if(pending){
     if(!bpWaitSince){bpWaitSince=Date.now();bpWaitTimer=setInterval(()=>{
       const sec=Math.floor((Date.now()-bpWaitSince)/1000),node=document.getElementById('sync-dot');
-      if(sec>=5&&node&&!String(node.textContent||'').includes('回合已变化'))node.textContent='● 已等待主导播确认 '+sec+' 秒仍无响应：请联系导播检查“导播页”是否在前台运行';
+      if(sec>=5){
+        if(node&&!String(node.textContent||'').includes('回合已变化'))node.textContent='● 已等待主导播确认 '+sec+' 秒仍无响应：请联系导播检查“导播页”是否在线';
+        const btn=document.getElementById('bp-discard-command');if(btn)btn.hidden=false;
+      }
     },1000);}
   }else{bpWaitSince=0;if(bpWaitTimer){clearInterval(bpWaitTimer);bpWaitTimer=null;}}
 }
@@ -651,7 +654,7 @@ function publishPendingState(done = () => {}){
 
   function connect(){
     let transport;
-    try{transport=mqtt.connect(window.MQTT_BROKER||'wss://broker.emqx.io:8084/mqtt',{clientId:'wuwa_player_'+(Math.random()*1e9|0).toString(36),reconnectPeriod:0,clean:true,resubscribe:false});}
+    try{transport=mqtt.connect(window.MQTT_BROKER||'wss://broker.emqx.io:8084/mqtt',{clientId:'wuwa_player_'+(Math.random()*1e9|0).toString(36),reconnectPeriod:0,keepalive:20,connectTimeout:10000,clean:true,resubscribe:false});}
     catch(e){bpReady=false;bpStatus('● 同步连接失败，请检查网络');return;}
     mqttClient=transport;
     transport.on('connect',()=>{
@@ -819,7 +822,10 @@ function syncSelectedThumb(){
   }catch(e){}
 }
 function selectHero(name){
-  if(!bpCanEdit()) return;
+  if(!bpCanEdit()){
+    showToast(bpConflict?'状态有冲突，请暂停并与主导播核对':(bpAuthoritySession?.hasPendingCommand?.()?'上一手锁定确认中，若超过5秒请点上方「核对后清除待确认请求」':'同步未就绪或主导播未上线，请联系导播点「成为／接管主导播」'));
+    return;
+  }
   if(isCharUsed(name)) return;
   const VS = effectiveViewState();
   const seq = seqFor(VS.mode);

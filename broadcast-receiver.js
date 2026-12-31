@@ -10,7 +10,7 @@
 (function(){
   if(!document.getElementById('stage'))return;
   const channel=window.SYNC_CHANNEL;if(!channel||!window.mqtt)return;
-  const client=mqtt.connect(window.MQTT_BROKER||'wss://broker.emqx.io:8084/mqtt',{clientId:'jyb_receiver_'+Math.random().toString(36).slice(2),reconnectPeriod:3000,clean:true});
+  const client=mqtt.connect(window.MQTT_BROKER||'wss://broker.emqx.io:8084/mqtt',{clientId:'jyb_receiver_'+Math.random().toString(36).slice(2),reconnectPeriod:3000,keepalive:20,connectTimeout:10000,clean:true});
   const send=(p,data)=>{if(client.connected)client.publish(channel+'_stream_obs_p'+p,JSON.stringify(data));};
   const status=(p,text)=>{document.getElementById('feed-status-'+p).textContent=text;};
   const isProjection=p=>window.BroadcastSession.get()['source'+p].kind==='webrtc';

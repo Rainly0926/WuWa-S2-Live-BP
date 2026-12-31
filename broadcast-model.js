@@ -23,10 +23,17 @@
       return { name, handle, avatar, score1, score2, enabled };
     });
   }
+  const VALID_AVATAR_CACHE=new Map(),VALID_POSTER_CACHE=new Map(),MAX_IMG_CACHE=64;
+  function rememberValid(cache,value){
+    if(cache.size>=MAX_IMG_CACHE)cache.delete(cache.keys().next().value);
+    cache.set(value,true);
+    return value;
+  }
   function safeAvatar(value){
     if(typeof value !== 'string' || value.length > 70000) return '';
     const s = value.trim();
-    if(/^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(s)) return s;
+    if(VALID_AVATAR_CACHE.has(s)) return s;
+    if(/^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(s)) return rememberValid(VALID_AVATAR_CACHE,s);
     if(/^https:\/\/[^\s<>"']+$/.test(s)) return s;
     if(/^(?:\.\/)?[\p{L}\p{N}_ .\/-]+\.(?:png|jpe?g|webp)$/iu.test(s) && !s.startsWith('/') && !s.includes('..')) return s;
     return '';
@@ -34,7 +41,8 @@
   function safePoster(value){
     if(typeof value !== 'string' || value.length > 96000) return '';
     const s = value.trim();
-    if(/^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(s)) return s;
+    if(VALID_POSTER_CACHE.has(s)) return s;
+    if(/^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(s)) return rememberValid(VALID_POSTER_CACHE,s);
     if(/^https:\/\/[^\s<>"']+$/.test(s)) return s;
     if(/^(?:\.\/)?[\p{L}\p{N}_ .\/-]+\.(?:png|jpe?g|webp)$/iu.test(s) && !s.startsWith('/') && !s.includes('..')) return s;
     return '';
@@ -321,7 +329,9 @@
         }
         put(state,path,counterValue(counters[path]));
       }else{
-        const va=at(a.state,path),vb=at(b.state,path);put(state,path,cmp>0?va:cmp<0?vb:JSON.stringify(va)>=JSON.stringify(vb)?va:vb);
+        const va=at(a.state,path),vb=at(b.state,path);
+        const picked=cmp>0?va:cmp<0?vb:va===vb?va:(JSON.stringify(va)>=JSON.stringify(vb)?va:vb);
+        put(state,path,picked);
       }
     }
     state.revision=Math.max(a.state.revision,b.state.revision);
@@ -332,10 +342,11 @@
     const desired=update(base.state,patch,clock);let changed=false;
     const forced=forceFields&&typeof forceFields==='object'?(forceFields instanceof Set?forceFields:new Set(forceFields)):null;
     for(const path of fields){
-      const valChanged=JSON.stringify(at(base.state,path))!==JSON.stringify(at(desired,path));
+      const prevVal=at(base.state,path),nextVal=at(desired,path);
+      const valChanged=prevVal!==nextVal&&JSON.stringify(prevVal)!==JSON.stringify(nextVal);
       if(valChanged||(forced&&forced.has(path))){
-        changed=true;next.versions[path]=[clock,actor];put(next.state,path,at(desired,path));
-        if(limitOf(path))next.counters[path]={reset:[clock,actor],base:at(desired,path),used:{}};
+        changed=true;next.versions[path]=[clock,actor];put(next.state,path,nextVal);
+        if(limitOf(path))next.counters[path]={reset:[clock,actor],base:nextVal,used:{}};
       }
     }
     if(!changed)return base;

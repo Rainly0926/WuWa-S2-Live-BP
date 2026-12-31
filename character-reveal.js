@@ -485,7 +485,7 @@
     bytes[o+3]=Math.round(clamp(torso[i],0,1)*255);
    }
    const result={N,bytes,anchor:chestAnchor,face:[faceX,faceY]};
-   if(mapCache.size>=24)mapCache.delete(mapCache.keys().next().value);
+   if(mapCache.size>=64)mapCache.delete(mapCache.keys().next().value);
    mapCache.set(cacheKey,result);
    return result;
   }

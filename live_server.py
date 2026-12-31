@@ -853,6 +853,7 @@ class BoundedThreadingHTTPServer(ThreadingHTTPServer):
 
 
 class Handler(SimpleHTTPRequestHandler):
+    protocol_version = 'HTTP/1.1'
     # Explicit MIME table shields Windows clients from polluted HKCR\.js registry
     # entries (e.g. text/plain) that would be blocked by X-Content-Type-Options: nosniff.
     extensions_map = {
@@ -924,6 +925,8 @@ class Handler(SimpleHTTPRequestHandler):
 
     def send_head(self):
         self._static_range = None
+        self._cache_control_override = None
+        self._static_etag = None
         if not self._static_allowed():
             self.send_error(403)
             return None
@@ -934,8 +937,30 @@ class Handler(SimpleHTTPRequestHandler):
         except OSError:
             self.send_error(403)
             return None
+        rel_posix = ''
+        try:
+            rel_posix = path.resolve().relative_to(Path(self.directory).resolve()).as_posix()
+        except (ValueError, OSError):
+            rel_posix = ''
+        cacheable = bool(is_file and re.match(r'^(?:images|media|vendor)/', rel_posix, re.I))
+        if cacheable:
+            self._cache_control_override = 'private, max-age=3600'
+            try:
+                st_cache = path.stat()
+                etag = f'"{st_cache.st_size:x}-{int(st_cache.st_mtime_ns // 1000000):x}"'
+                self._static_etag = etag
+                inm = self.headers.get('If-None-Match', '')
+                if not range_value and inm and any(tag.strip() in (etag, '*') for tag in inm.split(',')):
+                    self.send_response(304)
+                    self.end_headers()
+                    return None
+            except OSError:
+                pass
         if self.command != 'GET' or not range_value.startswith('bytes=') or not is_file:
-            return super().send_head()
+            resp = super().send_head()
+            if resp is not None and not is_file:
+                self.close_connection = True
+            return resp
         try:
             file = path.open('rb')
         except OSError:
@@ -993,7 +1018,13 @@ class Handler(SimpleHTTPRequestHandler):
 
     def end_headers(self):
         self.connection.settimeout(RESPONSE_WRITE_TIMEOUT)
-        self.send_header('Cache-Control','no-store')
+        cc = getattr(self, '_cache_control_override', None) or 'no-store'
+        etag = getattr(self, '_static_etag', None)
+        self._cache_control_override = None
+        self._static_etag = None
+        self.send_header('Cache-Control', cc)
+        if etag:
+            self.send_header('ETag', etag)
         self.send_header('Cross-Origin-Resource-Policy','same-origin')
         self.send_header('X-Content-Type-Options','nosniff')
         self.send_header('X-Frame-Options','SAMEORIGIN')
@@ -1276,6 +1307,8 @@ class Handler(SimpleHTTPRequestHandler):
                 if is_manifest:
                     self.send_header('Content-Length',str(len(body)))
                 else:
+                    if not response.headers.get('Content-Length'):
+                        self.close_connection = True
                     for key in ('Content-Length','Content-Range','Accept-Ranges'):
                         if response.headers.get(key):self.send_header(key,response.headers[key])
                 self.end_headers();response_started=True

@@ -475,6 +475,39 @@ test('OBS 新冲突即使含历史仲裁也冻结，只有对应的新裁决可�
   assert.equal(JSON.parse(obs.data.get(obs.key))._bpResolution.id,'case-2');
 });
 
+test('OBS 已读到同机写入的裁决时，收到相同的远端裁决仍解除冻结', () => {
+  const base=timed({epoch:20,_authority:{owner:'director',term:2},_revision:7,_bpVersion:0});
+  const resolved={...base,epoch:21,_revision:8,conflict:false,_bpResolution:{id:'case-1',step:0}};
+  const obs=bootOBS({initial:base,persistedConflict:{id:'case-1',step:0,epoch:20}});
+  obs.connect();
+  obs.data.set(obs.key,JSON.stringify({...resolved,_bpLocalPending:true,_bpLocalArbitration:true}));
+
+  obs.message(obs.channel,{...resolved,_bpResolution:{id:'different-case',step:0}});
+  assert.equal(obs.element('obs-conflict-freeze').hidden,false);
+  obs.message(obs.channel,resolved);
+
+  assert.equal(obs.element('obs-conflict-freeze').hidden,true);
+  assert.equal(obs.data.has(obs.key+'__obs_conflict'),false);
+  assert.equal(obs.messagesToParent.at(-1).msg.active,false);
+  assert.equal(JSON.parse(obs.data.get(obs.key))._bpLocalPending,true);
+});
+
+test('OBS 已跟随主导播后忽略旧版状态，但同一权威版本禁选分歧仍冻结', () => {
+  const turn={step:0,player:1,phase:'ban',char:{name:'安可'}};
+  const base=timed({step:1,epoch:20,p1bans:[turn.char],bpTimeline:[turn]});
+  const authority={_authority:{owner:'director',term:2},_revision:7,_bpVersion:1};
+  const obs=bootOBS({initial:{...base,...authority}});
+  obs.connect();
+  const different={...turn,char:{name:'今汐'}};
+  const incoming={...base,p1bans:[different.char],bpTimeline:[different]};
+
+  obs.message(obs.channel,{...incoming,epoch:21});
+  assert.equal(obs.element('obs-conflict-freeze').hidden,true);
+  assert.equal(JSON.parse(obs.data.get(obs.key)).p1bans[0].name,'安可');
+  obs.message(obs.channel,{...incoming,...authority});
+  assert.equal(obs.element('obs-conflict-freeze').hidden,false);
+});
+
 test('选手端冲突时不会因历史仲裁或普通新状态解除保护', () => {
   const initial=timed({step:1,epoch:20,bpTimeline:[{step:0,player:1,phase:'ban',char:{name:'安可'}}],arbitrations:{0:{settledChar:'安可'}}});
   const p=bootControlOrPlayer('player.html',{initial});p.run('loadState()');p.handshake(initial);

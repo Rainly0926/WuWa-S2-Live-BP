@@ -159,7 +159,7 @@ function sendText(res, statusCode, message) {
   res.end(body);
 }
 
-function serveFileWithRange(req, res, filePath) {
+function serveFileWithRange(req, res, filePath, opts = {}) {
   let stat;
   try {
     stat = fs.statSync(filePath);
@@ -172,17 +172,28 @@ function serveFileWithRange(req, res, filePath) {
     return;
   }
 
+  const cacheable = Boolean(opts.cacheable);
+  const etag = cacheable ? `"${stat.size.toString(16)}-${Math.trunc(stat.mtimeMs).toString(16)}"` : '';
   const baseHeaders = {
     'Content-Type': guessMime(filePath),
-    'Cache-Control': 'no-store',
+    'Cache-Control': cacheable ? 'private, max-age=3600' : 'no-store',
     'Accept-Ranges': 'bytes',
     'Last-Modified': stat.mtime.toUTCString(),
     'Cross-Origin-Resource-Policy': 'same-origin',
     'X-Content-Type-Options': 'nosniff',
     'X-Frame-Options': 'SAMEORIGIN',
+    ...(etag ? { ETag: etag } : {}),
   };
 
   const rangeHeader = String(req.headers.range || '').trim();
+  if (cacheable && !rangeHeader && (req.method === 'GET' || req.method === 'HEAD')) {
+    const inm = String(req.headers['if-none-match'] || '').trim();
+    if (inm && inm.split(',').some(tag => tag.trim() === etag || tag.trim() === '*')) {
+      res.writeHead(304, baseHeaders);
+      res.end();
+      return;
+    }
+  }
   if (req.method === 'GET' && rangeHeader.startsWith('bytes=')) {
     const match = /^bytes=(\d*)-(\d*)$/.exec(rangeHeader);
     const total = stat.size;
@@ -523,7 +534,8 @@ function createDesktopServer(options = {}) {
       sendText(res, 403, 'Forbidden');
       return;
     }
-    serveFileWithRange(req, res, realStatic);
+    const isStaticAsset = /^(?:images|media|vendor)\//i.test(relReal);
+    serveFileWithRange(req, res, realStatic, { cacheable: isStaticAsset });
   });
 
   function listenOnPort(port) {

@@ -111,3 +111,50 @@ test('接收端与发送端协商抛出异常时释放破损连接并允许恢�
   await receiver.receive({type:'offer',sessionId:'fail-then-recover',sdp:'good'});
   assert.equal(sent.some(d=>d.type==='answer'&&d.sessionId==='fail-then-recover'),true);
 });
+
+test('发送端在最后一轮异步编码设置期间停止时不发旧 offer',async()=>{
+  const {createSender}=require('../stream-signaling.js');
+  const started=deferred(),gate=deferred(),sent=[],pc=new Peer();
+  let calls=0;
+  pc.getSenders=()=>[{track:{kind:'video'},getParameters:()=>({encodings:[{}]}),setParameters:()=>{
+    if(++calls===2){started.resolve();return gate.promise;}
+    return Promise.resolve();
+  }}];
+  const sender=createSender({createPeer:()=>pc,send:data=>sent.push(data)});
+  const starting=sender.start({getTracks:()=>[{}]},{bitrate:1000000});
+  await started.promise;
+  sender.stop();
+  gate.resolve();
+  await starting;
+  assert.equal(sent.some(data=>data.type==='offer'),false);
+  assert.ok(pc.closed);
+});
+
+test('投屏接收端转发协商期间提前到达的轨道，同时保留协商失败前的画面',async()=>{
+  const {createReceiver}=require('../stream-signaling.js');
+  const events=[],pc1=new Peer(),pc2=new Peer(),candidates=[pc1,pc2];
+  pc1.setRemoteDescription=async desc=>{
+    await Peer.prototype.setRemoteDescription.call(pc1,desc);
+    pc1.ontrack({track:{id:'early-video'}});
+  };
+  pc2.createAnswer=async()=>{throw new Error('answer failed');};
+  const receiver=createReceiver({
+    createPeer:()=>candidates.shift(),send:data=>events.push(data.type),
+    onConnecting:()=>events.push('connecting'),onTrack:event=>events.push(event.track.id),
+  });
+  await receiver.receive({type:'offer',sessionId:'one',sdp:'first'});
+  assert.ok(events.includes('early-video'));
+  assert.ok(events.indexOf('connecting')<events.indexOf('early-video'));
+  await assert.rejects(receiver.receive({type:'offer',sessionId:'two',sdp:'second'}),/answer failed/);
+  assert.equal(pc1.closed,false,'active picture must survive failed renegotiation');
+  assert.equal(pc2.closed,true);
+  assert.equal(events.filter(x=>x==='connecting').length,1);
+});
+
+test('stop 先于同会话 offer 到达时不会启动已结束的投屏',async()=>{
+  const {createReceiver}=require('../stream-signaling.js'),sent=[];
+  const receiver=createReceiver({createPeer:()=>new Peer(),send:data=>sent.push(data)});
+  await receiver.receive({type:'stop',sessionId:'stopped'});
+  await receiver.receive({type:'offer',sessionId:'stopped',sdp:'late-offer'});
+  assert.deepEqual(sent,[]);
+});

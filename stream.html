@@ -4,9 +4,9 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>旧雨杯 · 选手投屏</title>
-<script src="./fast-tick.js"></script><script src="./mqtt.min.js"></script><script src="sync-security.js"></script>
+<script src="./fast-tick.js"></script><script src="./mqtt.min.js"></script><script src="sync-security.js?v=20261231r5"></script>
 <script src="./sync-config.js?v=20261024audit"></script>
-<script src="./stream-signaling.js?v=20261022signaling"></script>
+<script src="./stream-signaling.js?v=20261231r4"></script>
 <style>
 *{margin:0;padding:0;box-sizing:border-box;}
 html,body{min-height:100vh;
@@ -350,7 +350,7 @@ function initMQTT(){
   if(!CH){setMqttStatus(false,'本机离线模式，投屏需远程信令');return;}
   mqttClient=mqtt.connect(window.MQTT_BROKER||'wss://broker.emqx.io:8084/mqtt',{
     clientId:`wuwa_stream_p${myPlayer}_`+(Math.random()*1e9|0).toString(36),
-    reconnectPeriod:3000,connectTimeout:10000,clean:true,
+    reconnectPeriod:3000,connectTimeout:10000,keepalive:20,clean:true,
   });
   mqttClient.on('connect',()=>{
     // 订阅 OBS 发给我的信令

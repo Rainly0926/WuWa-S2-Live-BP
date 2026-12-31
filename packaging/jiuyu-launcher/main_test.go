@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 func buildFakeSFX(t *testing.T, stubLen int, files map[string]string) string {
@@ -38,9 +39,9 @@ func buildFakeSFX(t *testing.T, stubLen int, files map[string]string) string {
 
 func TestSFXExtractCacheAndRoleIsolation(t *testing.T) {
 	sfx := buildFakeSFX(t, 65536, map[string]string{
-		"比赛频道.txt":              "default_chan_123\n",
-		"程序文件/启动本端.py":          "print('ok')\n",
-		"程序文件/live_server.py":   "print('srv')\n",
+		"比赛频道.txt":                "default_chan_123\n",
+		"程序文件/启动本端.py":            "print('ok')\n",
+		"程序文件/live_server.py":     "print('srv')\n",
 		"程序文件/runtime/python.exe": "fake",
 	})
 
@@ -62,13 +63,19 @@ func TestSFXExtractCacheAndRoleIsolation(t *testing.T) {
 		t.Fatalf("roles must isolate cache dirs: A=%s B=%s", dirA, dirB)
 	}
 
-	// Simulate an old version of player-a and an active director dir
+	// A running bridge may still be serving browser assets from the previous version.
 	oldA := filepath.Join(baseDir, "player-a", "v-oldversion00")
+	staleTmp := filepath.Join(baseDir, "player-a", "v-stale.tmp-1-1")
+	freshTmp := filepath.Join(baseDir, "player-a", "v-fresh.tmp-1-1")
 	dirDirector := filepath.Join(baseDir, "director", "v-active123456")
-	for _, d := range []string{oldA, dirDirector} {
+	for _, d := range []string{oldA, staleTmp, freshTmp, dirDirector} {
 		if err := os.MkdirAll(d, 0o755); err != nil {
 			t.Fatal(err)
 		}
+	}
+	yesterday := time.Now().Add(-48 * time.Hour)
+	if err := os.Chtimes(staleTmp, yesterday, yesterday); err != nil {
+		t.Fatal(err)
 	}
 
 	if err := extractZipReader(zr, dirA, fp); err != nil {
@@ -84,9 +91,15 @@ func TestSFXExtractCacheAndRoleIsolation(t *testing.T) {
 	if isExtractedValid(dirA, fp, zr) {
 		t.Fatalf("expected missing runtime/python.exe to invalidate extracted cache")
 	}
-	cleanupOldVersions(filepath.Dir(dirA), filepath.Base(dirA))
-	if _, err := os.Stat(oldA); !os.IsNotExist(err) {
-		t.Fatalf("expected oldA to be cleaned up")
+	cleanupAbandonedExtractions(filepath.Dir(dirA))
+	if _, err := os.Stat(oldA); err != nil {
+		t.Fatalf("previous version may still be running: %v", err)
+	}
+	if _, err := os.Stat(staleTmp); !os.IsNotExist(err) {
+		t.Fatalf("abandoned temporary cache should be cleaned up: %v", err)
+	}
+	if _, err := os.Stat(freshTmp); err != nil {
+		t.Fatalf("another launch may still be extracting: %v", err)
 	}
 	if _, err := os.Stat(dirDirector); err != nil {
 		t.Fatalf("director cache must NOT be touched when cleaning player-a: %v", err)
